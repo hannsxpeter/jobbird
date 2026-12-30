@@ -1,1 +1,1 @@
-"""Discover job openings on public company boards."""
+"""Discover jobs across employers from a resume or a saved watchlist."""

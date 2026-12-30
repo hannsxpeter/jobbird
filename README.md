@@ -9,89 +9,94 @@
   <a href="docs/assistants.md"><img src="https://img.shields.io/badge/MCP-stdio-0078BF" alt="Optional MCP over stdio"></a>
 </p>
 
-**Which jobs are worth opening today?** Give Jobbird the roles you want,
-where you can work and what matters to you. Get a shortlist with direct
-employer links and a reason for each match. You decide where to apply.
+**Give Jobbird your resume. Get five jobs worth a closer look.**
 
-[Start in chat](#start-in-chat) · [Run locally](#run-a-local-search) · [Connect an agent](docs/assistants.md) · [Search settings](docs/boards.md)
+Jobbird picks out the work you've done, searches across employers and
+shows why each opening fits. You can start without a company list, a
+target title or a configuration file. You decide where to apply.
+
+[Start in chat](#start-in-chat) · [Run locally](#run-a-local-search) · [Connect email](docs/assistants.md#job-alerts-and-recruiter-emails) · [Use MCP](docs/assistants.md#local-mcp-clients)
 
 ## Start in chat
 
-Copy this into ChatGPT, Claude or another assistant with web access.
-Change the role and constraints to your own.
+Download [Jobbird's instructions](https://github.com/hannsxpeter/jobbird/releases/latest/download/SKILL.md) once.
+Attach them with your resume to ChatGPT, Claude or another assistant that can read files and search the web.
+Or [copy the instructions](skills/jobbird/SKILL.md) into your chat. Then ask one question.
 
 ```text
-Use Jobbird to find five product design jobs in Toronto or remote within
-Canada. Prioritize accessibility and design systems. No management roles.
-
-Check each employer's posting. Give me the link, why it fits, and one
-thing to verify. Flag unclear location rules. Don't apply or contact anyone.
-If you can't browse, ask me for a Jobbird report instead.
+Find jobs for me using my resume. Choose the roles and companies yourself.
+Show me five current openings with a link, why each fits and one thing
+I should check. Don't apply or contact anyone.
 ```
 
-For the full instructions, [open the skill](skills/jobbird/SKILL.md) or
-[download the skill ZIP](https://github.com/hannsxpeter/jobbird/releases/latest/download/jobbird-skill.zip).
-In a web chat, the assistant does the browsing. In a chat without web access,
-paste a [JSON shortlist](docs/assistants.md) from the local tool.
+Want your job alerts included? Add **"Check my Gmail job alerts from the
+last 14 days too."** Swap Gmail for Outlook or another connected mail tool.
+Jobbird checks leads against public vacancies. It leaves your mail alone
+unless you ask for a search.
+
+[Download the skill ZIP](https://github.com/hannsxpeter/jobbird/releases/latest/download/jobbird-skill.zip) · [Get Jobbird with Voiceprint](https://github.com/hannsxpeter/jobbird/releases/latest/download/jobbird-writing-pack.zip)
+
+### What a match looks like
+
+> **Data Analyst at Example Works** · Remote within Canada · Fictional example
+>
+> You built a weekly SQL report for store managers. This team needs someone
+> to own its retail dashboard and explain changes to regional leads.
+> The listing asks for Power BI. Your resume mentions Tableau, so check
+> whether they accept experience with a different tool.
+
+The [writing pack](docs/assistants.md#companion-skills) includes Voiceprint,
+which combines Authenticity Check and Humanizer. It can edit the reasons for
+a match while leaving the job details, your resume and the ranking intact.
 
 ## Run a local search
 
-The local tool checks a list of employers on Greenhouse, Ashby and Lever.
-It runs with **Python 3.11+**, without an AI account or API key.
+Use Python 3.11 or later. No model account or API key is required.
 
 ```sh
 git clone https://github.com/hannsxpeter/jobbird.git
 cd jobbird
-python3 -m jobbird demo
+python3 -m jobbird discover ~/Documents/resume.docx --limit 5
 ```
 
-The demo works offline. Here is its fictional shortlist.
-
-| Role at Example Works | Location | Why it ranked here |
-| --- | --- | --- |
-| Python Engineer | Remote, Canada | Matched the title and location, plus Python and SQL |
-| Product Designer | Toronto, Canada | Matched the title and location, with no keyword points |
-
-For live results, copy [the starter profile](jobbird.example.toml) once,
-then edit `jobbird.toml` with your titles, locations and employers.
+Text, Markdown and DOCX work with the standard library. For a PDF with a
+text layer, install the PDF reader in a virtual environment.
 
 ```sh
-cp -n jobbird.example.toml jobbird.toml
-python3 -m jobbird search --limit 5
+python3 -m venv .venv
+.venv/bin/python -m pip install '.[pdf]'
+.venv/bin/jobbird discover ~/Documents/resume.pdf --limit 5
 ```
 
-On Windows, use `Copy-Item jobbird.example.toml jobbird.toml` on first
-setup and `py -3` in place of `python3`.
+On Windows use `py -3` for `python3` and `.venv\Scripts\jobbird.exe`
+for the installed command. For an offline preview, run `python3 -m jobbird demo`.
 
-Run this next time to see only jobs you haven't seen before.
+## Choose your coverage
 
-```sh
-python3 -m jobbird search --new --limit 5
-```
-
-Jobbird remembers only the results it returned. If 30 jobs match and you
-ask for five, the other 25 can still appear on later runs. **New** means
-new to your local history. A posting may have been open for weeks.
-
-## Choose how to use it
-
-| Your setup | What to use |
+| Where you run it | What it searches |
 | --- | --- |
-| ChatGPT, Claude or another web-enabled chat | [Copy the search brief](docs/assistants.md#chatgpt-claude-or-another-chat) and let the assistant check employer pages. |
-| A local agent with shell access | Run `python3 -m jobbird search --json`. Read the `errors` field for missing sources. |
-| A client that launches local MCP servers | [Connect Jobbird](docs/assistants.md#local-mcp-clients) and call `search_jobs`. |
-| A model without tools | Paste a saved report and ask it to compare the openings. |
-| No AI | Run the CLI directly. Each result includes the words that matched. |
+| [Web-enabled assistant](docs/assistants.md) | Employer career pages, public job boards, on-site, hybrid and remote roles. Optional connected mail provides leads. |
+| `jobbird discover` or `discover_jobs` over [MCP](docs/assistants.md#local-mcp-clients) | Remote openings across employers from [Himalayas](https://himalayas.app), plus any supported [public links from alerts](docs/assistants.md#job-alerts-and-recruiter-emails). |
+| `jobbird search` or `search_jobs` | [Your saved employer boards](docs/boards.md) on Greenhouse, Lever and Ashby. |
+| Chat without tools | Compare a report from `python3 -m jobbird discover resume.txt --json` or pasted postings. Live searches require a source of current listings. |
 
-## What stays on your machine
+The CLI uses a [fixed English vocabulary](jobbird/resume.py) and ranks by
+matching skills. Web search can cover other titles and languages. Check
+each listing's location and work requirements. Remote jobs can be restricted
+to a single country.
 
-The CLI requests public listings for your chosen employers and filters them
-locally. It keeps seen posting IDs and links in `.jobbird/` next to your profile.
-Both that directory and `jobbird.toml` are ignored by Git. Reports you share
-with an assistant go to that assistant. Review them first.
+Add `--new` to skip jobs you've seen. Only returned roles count as seen.
+A new result can be an older posting. [See the ranking and history rules](docs/boards.md).
 
-Jobbird doesn't apply, send messages or ask for a resume. A location match
-cannot establish work eligibility. Check the employer's terms before applying.
+## What stays private
+
+Local discovery reads your file on your machine. It sends generic role
+titles to Himalayas and, if you include public alert links, employer board
+identifiers to the relevant providers. It stores returned posting IDs and
+links in `.jobbird/` alongside the input. Keep resumes and reports outside
+this checkout. Files shared with a chat follow that service's data policies.
+
+Jobbird never submits applications, sends mail or contacts employers.
 
 ## About the project
 

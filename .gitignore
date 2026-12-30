@@ -1,5 +1,13 @@
 # Personal search profile and shortlists
 jobbird.toml
+*.pdf
+*.docx
+[Rr]esume*.txt
+[Rr]esume*.md
+[Cc][Vv].txt
+[Cc][Vv].md
+alerts*.json
+private/
 .jobbird/
 shortlist*.json
 shortlist*.txt

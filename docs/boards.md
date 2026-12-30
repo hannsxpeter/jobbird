@@ -1,5 +1,36 @@
 # Set up your search
 
+## Start with a resume
+
+```sh
+python3 -m jobbird discover ~/Documents/resume.docx --limit 5
+python3 -m jobbird discover ~/Documents/resume.docx --new --json
+```
+
+No employer list or TOML file is read in this mode. Use a UTF-8 text or
+Markdown file, DOCX or a text PDF with the [PDF extra](../README.md#run-a-local-search).
+Use files up to 5 MiB and PDFs of at most 25 pages. Export scans as text first.
+
+The [local reader](../jobbird/resume.py) selects up to three English job
+titles from a built-in vocabulary and looks for skills. A title and a few
+skills are enough. If the role is unclear, add a target title to a private
+text copy, or use [web search](assistants.md) for roles outside this vocabulary.
+
+Jobbird checks one page per role on [Himalayas](https://himalayas.app)
+and drops expired listings. This is a sample of remote jobs. Check country
+and time zone restrictions before deciding whether to apply. You can add
+[public links from alerts](assistants.md#check-alert-links-locally) for
+openings on supported boards, including on-site work. The CLI matches
+the inferred titles and their synonyms, then counts matching skills. It
+doesn't infer location eligibility or filter for seniority.
+
+The JSON report adds `profile` (inferred titles and keywords), `attribution`,
+`alert_links` and `alerts_found`. Each role search or alert board counts as
+one source in `boards_total`. HTTP 429 stops further Himalayas queries for
+that run. Alert boards can still return results.
+
+## Optional employer watchlist
+
 Copy [jobbird.example.toml](../jobbird.example.toml) to `jobbird.toml`.
 Start with a broad role, check the wording in the results, then add constraints.
 The example employers are a starting point. Add your own to change coverage.
@@ -69,7 +100,7 @@ Each returned role includes a URL, source, employer, location, score and
 reasons. Deduplication uses the URL and, when supplied, the board's
 posting ID. Reposts with a new ID and URL can appear again.
 
-Profiles in one folder share `.jobbird/history.sqlite3`. Use separate
+Resumes and profiles in the same folder share `.jobbird/history.sqlite3`. Use separate
 folders for independent histories. Keep personal profiles and exported
 reports outside version control. The default names are in `.gitignore`.
 
@@ -77,7 +108,7 @@ reports outside version control. The default names are in `.gitignore`.
 | --- | --- |
 | `0` | Demo or at least one board succeeded. Check `errors` for partial failures. An empty list can be a valid result. |
 | `1` | All boards failed or there was a local history or output failure. |
-| `2` | Invalid arguments or profile. Check the file path, TOML keys and board slugs. |
+| `2` | Invalid arguments or input. Check the resume, alert links or TOML settings. |
 
 With `--json` a search report contains `sample`, `mode`, `new_only`,
 `ranking`, `boards_total`, `boards_succeeded`, `errors` and `jobs`.

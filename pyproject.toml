@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "jobbird"
-version = "0.1.0"
-description = "Search employer job boards and rank a shortlist locally."
+version = "0.2.0"
+description = "Find jobs from a resume across employers and check public job alerts."
 requires-python = ">=3.11"
 readme = "README.md"
 license = "AGPL-3.0-only"
@@ -13,6 +13,7 @@ license-files = ["LICENSE", "NOTICE"]
 dependencies = []
 
 [project.optional-dependencies]
+pdf = ["pypdf>=6,<7"]
 mcp = ["mcp>=2.0,<3"]
 
 [project.scripts]

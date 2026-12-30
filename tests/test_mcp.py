@@ -24,9 +24,17 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                 async with ClientSession(reader, writer) as client:
                     await client.initialize()
                     tools = {t.name: t for t in (await client.list_tools()).tools}
-                    self.assertEqual(set(tools), {"search_jobs", "demo_jobs"})
+                    self.assertEqual(set(tools), {"search_jobs", "demo_jobs", "discover_jobs"})
                     self.assertEqual(set(tools["search_jobs"].input_schema["properties"]),
                                      {"limit", "new_only"})
+                    fields = tools["discover_jobs"].input_schema["properties"]
+                    self.assertEqual(set(fields), {"resume_text", "alert_links", "limit", "new_only"})
+                    empty = await client.call_tool("discover_jobs", {})
+                    self.assertTrue(empty.is_error)
+                    self.assertIn("resume_text", empty.structured_content["errors"][0])
+                    invalid = await client.call_tool("discover_jobs", {
+                        "resume_text": "Software Engineer", "alert_links": ["https://example.com/mail"]})
+                    self.assertTrue(invalid.is_error)
                     demo = await client.call_tool("demo_jobs", {})
                     self.assertFalse(demo.is_error)
                     self.assertTrue(demo.structured_content["sample"])
@@ -68,3 +76,27 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                 more = await server.call_tool("search_jobs", {"new_only": True})
                 self.assertEqual([j["url"] for j in more.structured_content["jobs"]],
                                  [jobs[1]["hostedUrl"]])
+
+    async def test_discovery_uses_local_file_or_supplied_text_and_public_alerts(self):
+        from unittest.mock import patch
+        from jobbird.mcp import make_server
+
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        resume = folder / "resume.md"
+        resume.write_text("Data Analyst\nSQL Excel", encoding="utf-8")
+        server = make_server(folder / "missing.toml", resume)
+        feed = self.enterContext(patch("jobbird.discovery.read_himalayas", return_value=[]))
+        board = self.enterContext(patch("jobbird.boards.fetch", return_value={"jobs": [{
+            "title": "Data Analyst", "id": 12, "absolute_url": "https://example.com/12"}]}))
+        args = {"alert_links": ["https://boards.greenhouse.io/sample/jobs/12"]}
+        async with asyncio.timeout(10):
+            first = await server.call_tool("discover_jobs", args)
+            self.assertFalse(first.is_error)
+            self.assertEqual(first.structured_content["jobs"][0]["title"], "Data Analyst")
+            self.assertEqual(board.call_count, 1)
+            self.assertEqual(feed.call_args_list[0].args[0], "Data Analyst")
+            repeat = dict(args, new_only=True, resume_text="Data Analyst SQL Excel")
+            second = await server.call_tool("discover_jobs", repeat)
+            self.assertFalse(second.is_error)
+            self.assertEqual(second.structured_content["jobs"], [])
+            self.assertEqual(second.structured_content["alerts_found"], 1)

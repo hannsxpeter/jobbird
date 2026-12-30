@@ -38,10 +38,14 @@ class Posting:
 
 def fetch(board: Board):
     host, path = ENDPOINTS[board.provider]
+    return _fetch_json(host, path.format(board.slug))
+
+
+def _fetch_json(host: str, path: str):
     deadline = monotonic() + 15
     connection = http.client.HTTPSConnection(host, timeout=8)
     try:
-        connection.request("GET", path.format(board.slug), headers={"Accept": "application/json"})
+        connection.request("GET", path, headers={"Accept": "application/json"})
         with connection.getresponse() as response:
             if response.status != 200:  # Includes redirects. Never follow a supplied URL.
                 raise BoardError(f"HTTP {response.status}")
