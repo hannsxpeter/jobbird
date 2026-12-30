@@ -1,0 +1,19 @@
+titles = ["Engineer", "Developer", "Designer", "Product Manager", "Analyst", "Sales", "Marketing", "Support"]
+locations = []
+exclude = ["Intern", "Internship"]
+keywords = ["Python", "SQL", "TypeScript", "Product"]
+
+[[boards]]
+provider = "greenhouse"
+slug = "stripe"
+company = "Stripe"
+
+[[boards]]
+provider = "ashby"
+slug = "linear"
+company = "Linear"
+
+[[boards]]
+provider = "lever"
+slug = "matchgroup"
+company = "Match Group"

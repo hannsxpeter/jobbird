@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jobbird"
+version = "0.1.0"
+description = "Search employer job boards and rank a shortlist locally."
+requires-python = ">=3.11"
+readme = "README.md"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE", "NOTICE"]
+dependencies = []
+
+[project.optional-dependencies]
+mcp = ["mcp>=2.0,<3"]
+
+[project.scripts]
+jobbird = "jobbird.cli:main"
+jobbird-mcp = "jobbird.mcp:main"
+
+[project.urls]
+Repository = "https://github.com/hannsxpeter/jobbird"
+Issues = "https://github.com/hannsxpeter/jobbird/issues"
+
+[tool.setuptools]
+packages = ["jobbird"]

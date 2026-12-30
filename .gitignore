@@ -1,0 +1,20 @@
+# Personal search profile and shortlists
+jobbird.toml
+.jobbird/
+shortlist*.json
+shortlist*.txt
+.env
+.env.*
+*.sqlite*
+*.db
+
+# Local Python builds and tools
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.DS_Store
