@@ -29,6 +29,8 @@ location and requisition ID before treating two links as the same job.
 | LinkedIn jobs and hiring posts | Finds indexed leads and checks link type locally. Verify vacancies with employers | Supplied labels only, including questions you can see in Easy Apply |
 | Other public HTTPS links | Identifies the host as unknown | Supplied labels only |
 
+Use `decision.next_step` to see what to check or which route to take.
+The [decision tree](decision-tree.md) explains how Jobbird estimates effort.
 A board match means the provider returned the posting when checked. Check
 the employer's deadline, location and eligibility rules. Later steps and
 conditional questions can be invisible. **Unknown does not mean optional.**
@@ -108,7 +110,8 @@ opens returned URLs, reads a private feed or operates a LinkedIn account.
 You get two groups of **unverified leads**. Each search requests up to ten
 results. The default displays up to five per group. Change that with
 `--limit`. Within each group, Jobbird merges repeated IDs and sorts by
-matching skills, then publication date. Snippets can omit requirements.
+[priority, fit and effort](decision-tree.md), then matching skills
+and publication date. Each group has its own ranks. Snippets can omit requirements.
 The command filters obvious job seekers, advice, closed roles and dates
 outside the last 30 days. It can use an activity ID to reject an old post
 when the published date is missing. An unknown date stays unknown.
@@ -147,7 +150,7 @@ python3 -m jobbird linkedin ~/Documents/resume.docx --saved ~/Documents/saved.js
 ```
 
 Use up to 25 entries. Jobbird strips tracking parameters, merges repeated IDs
-within the same kind of lead and sorts by matching skill count. Duplicate
+within the same kind of lead and ranks by the same decision rules. Duplicate
 descriptions contribute distinct terms once. If no title can be inferred,
 Jobbird still compares saved leads and returns an empty search list. URLs alone
 cannot establish fit. Keep the employer's original posting as the final

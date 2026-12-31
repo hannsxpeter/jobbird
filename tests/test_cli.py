@@ -51,6 +51,7 @@ class CliTests(unittest.TestCase):
         self.path.write_text(CONFIG, encoding="utf-8")
         fetch = patch("jobbird.boards.fetch")
         self.fetch = fetch.start()
+        self.details = self.enterContext(patch("jobbird.boards._fetch_json", side_effect=OSError("offline")))
         self.addCleanup(fetch.stop)
 
     def search(self, *args):
@@ -86,7 +87,11 @@ class CliTests(unittest.TestCase):
         status, doc = self.search("--json")
         self.assertEqual(status, 0)
         self.assertEqual(doc["errors"], [])
-        self.assertEqual(doc["jobs"][0], {
+        first = doc["jobs"][0]
+        self.assertEqual(first["decision"]["fit"], "moderate")
+        self.assertEqual(first["decision"]["route"], "form")
+        self.assertEqual(first["rank"], 1)
+        self.assertEqual({k: v for k, v in first.items() if k not in ("decision", "rank")}, {
             "title": "Python Engineer", "location": "Remote, US",
             "company": "North", "provider": "greenhouse", "slug": "north",
             "url": "https://example.com/jobs/6", "score": 2,
@@ -186,7 +191,9 @@ class CliTests(unittest.TestCase):
         self.fetch.side_effect = feeds * 2
         status, doc = self.search("--new", "--json")
         self.assertEqual(status, 0)
-        self.assertEqual(doc["jobs"], [{
+        self.assertEqual(doc["jobs"][0]["decision"]["fit"], "unknown")
+        self.assertEqual(doc["jobs"][0]["rank"], 1)
+        self.assertEqual([{k: v for k, v in j.items() if k not in ("decision", "rank")} for j in doc["jobs"]], [{
             "company": "North", "provider": "greenhouse", "slug": "north", "url": url,
             "title": "Engineer", "location": "", "score": 0, "reasons": ["Title matches Engineer"],
         }])

@@ -25,9 +25,9 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                     await client.initialize()
                     tools = {t.name: t for t in (await client.list_tools()).tools}
                     self.assertEqual(set(tools), {"search_jobs", "demo_jobs", "discover_jobs",
-                                                  "inspect_job", "linkedin_scout"})
+                                                  "inspect_job", "linkedin_scout", "rank_jobs"})
                     self.assertEqual(set(tools["search_jobs"].input_schema["properties"]),
-                                     {"limit", "new_only"})
+                                     {"limit", "new_only", "resume_text"})
                     fields = tools["discover_jobs"].input_schema["properties"]
                     self.assertEqual(set(fields), {"resume_text", "alert_links", "limit", "new_only"})
                     empty = await client.call_tool("discover_jobs", {})
@@ -58,6 +58,17 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(report.structured_content["skills"]["not_seen"], ["Power BI"])
                     self.assertEqual(report.structured_content, json.loads(report.content[0].text))
                     self.assertNotIn("resume_path", tools["inspect_job"].input_schema["properties"])
+                    ranked = await client.call_tool("rank_jobs", {
+                        "resume_text": "Data Analyst SQL", "openings": [{
+                            "company": "Example", "url": "https://example.org/role",
+                            "title": "Data Analyst", "description": "SQL", "status": "open",
+                            "routes": [{"kind": "email", "minutes": 7}]}]})
+                    self.assertFalse(ranked.is_error)
+                    decision = ranked.structured_content["jobs"][0]["decision"]
+                    self.assertEqual(decision["route"], "email")
+                    self.assertEqual(decision["priority"], "opportunistic")
+                    self.assertEqual(ranked.structured_content, json.loads(ranked.content[0].text))
+                    self.assertNotIn("resume_path", tools["rank_jobs"].input_schema["properties"])
                     demo = await client.call_tool("demo_jobs", {})
                     self.assertFalse(demo.is_error)
                     self.assertTrue(demo.structured_content["sample"])
@@ -108,6 +119,7 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
         resume = folder / "resume.md"
         resume.write_text("Data Analyst\nSQL Excel", encoding="utf-8")
         server = make_server(folder / "missing.toml", resume)
+        self.enterContext(patch("jobbird.boards._fetch_json", side_effect=OSError("network disabled")))
         feed = self.enterContext(patch("jobbird.discovery.read_himalayas", return_value=[]))
         board = self.enterContext(patch("jobbird.boards.fetch", return_value={"jobs": [{
             "title": "Data Analyst", "id": 12, "absolute_url": "https://example.com/12"}]}))

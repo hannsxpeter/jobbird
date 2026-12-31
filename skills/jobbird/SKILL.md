@@ -1,6 +1,6 @@
 ---
 name: jobbird
-description: Find jobs from a resume. Compare ATS terms, inspect application forms, find public LinkedIn jobs and hiring posts automatically and optionally search job alerts through connected mail tools. Use for job hunting and repeated searches. Stop before applications or outreach.
+description: Find jobs from a resume, rank by fit and effort and recommend how to apply. Compare ATS terms, inspect application forms, find public LinkedIn jobs and hiring posts automatically and optionally search job alerts through connected mail tools. Use for job hunting and repeated searches. Stop before applications or outreach.
 license: AGPL-3.0-only
 ---
 
@@ -65,7 +65,9 @@ start there. Say which sources you could search.
   title, employer, location and a current opportunity. Drop closed roles,
   login walls, stale copies and snippets without accessible postings.
 - **Jobbird MCP.** Call `discover_jobs` with `resume_text` containing only
-  relevant titles and skills. Omit the text if a local resume was configured.
+  titles, skills and brief redacted examples of past work. Omit the text
+  if a local resume was configured. Keep examples local. Never put them
+  in a search query.
   Include approved alert links in the same call. Check `errors`, `profile`,
   `alerts_found` and `jobs`. For a saved employer list use `search_jobs`.
   Use `new_only` only on repeat runs.
@@ -95,7 +97,7 @@ pick companies, connect a mailbox or supply links. Search results are leads.
    Prefer the past 30 days. If results are sparse, try an evidenced synonym,
    another local language or "join our team". Look for a specific open role.
 2. With Jobbird MCP, call `linkedin_scout` with `{}` for the configured
-   resume or pass only role and skills in `resume_text`. With shell access
+   resume or pass the same redacted `resume_text`. With shell access
    run `python3 -m jobbird linkedin "/path/to/resume.docx" --json`.
    These routes search Exa's public index with a generic role only.
    A `linkedin_searches` list in `discover_jobs` only contains query links.
@@ -140,23 +142,61 @@ a shell command. Check the result's `source`, `errors` and `form.source`.
 - Compare advertised skills with actual resume evidence. Use `matched`
   and `not_seen` as prompts to check synonyms, negation and context. Separate
   mandatory requirements from preferences. Never invent experience, an ATS
-  pass score or a rejection prediction. Use only redacted role and skill
-  text for `resume_text`, or the resume already configured locally.
+  pass score or a rejection prediction. Use the same local resume or
+  redacted `resume_text` as in discovery.
 - For each strong match, summarize required documents, relevant screening
   questions and unknowns. Flag authorization, sponsorship, compensation,
   consent and demographic questions for the person. Never infer answers.
   If the form is inaccessible or incomplete, say so. Do not assume there
   are zero questions or that later steps will be identical.
 
+## Rank by fit and effort before limiting the list
+
+Merge evidence for the same requisition. Keep other postings separate.
+When using Jobbird tools, read each `decision` and update it with verified
+evidence. For a combined list, the assistant can call local `rank_jobs`
+with the same resume and `openings`, up to 50 distinct records. Include
+`company`, `title`, public HTTPS `url`, `description`, `location` and
+`status` (`open`, `unverified` or `closed`). Include visible `fields`
+or a list of accepted `routes` with `kind` (`form`, `email` or
+`easy_apply`), `preference` (`required`, `preferred` or `accepted`)
+and total `minutes` when known. Never ask the person to build this list.
+
+Apply these rules directly when tools are unavailable.
+
+1. Skip closed openings. Verify unconfirmed leads with the employer.
+   Skip firm conflicts. Flag unresolved requirements before recommending
+   action. Do not infer work rights, pay preferences or eligibility.
+2. Compare work examples to core duties and seniority. Strong fits show
+   similar work at a similar level. Moderate fits have transferable work
+   with a learnable gap. Skip weak fits. Flag insufficient evidence.
+3. Follow any required route, then the employer's preferred route, then
+   the shortest complete accepted route. Email or a message only counts
+   when expressly accepted as the application. Exclude optional outreach.
+4. Count required work once. Use stated total time first. Allow about
+   five minutes for a ready resume and contact details, then add required
+   questions, writing, uploads and assessments. Estimate very low up to
+   5 minutes, low for 6 to 10, medium for 11 to 20, high for 21 to 44
+   and very high from 45. Flag an unknown route, hidden steps or a time
+   range crossing 10 minutes for checking. Never treat unknown as free.
+5. At most 10 minutes makes a strong match a quick win and a moderate
+   match opportunistic. Longer applications are worth investing in for
+   strong matches. Defer longer moderate matches as skip for now.
+   Order quick wins, worth investing, opportunistic, needs checking,
+   skip for now, then skips. Break ties by stronger fit, shorter known
+   time and then matched terms.
+
 ## Return a shortlist
 
 - State the inferred target and any location assumptions in one line.
-  Remove conflicts with hard requirements. Deduplicate by requisition ID or
-  canonical link. Combine sources for the same job. Keep distinct postings.
-- Return up to five strong matches by default. For each give title, employer,
+  Omit closed openings, firm conflicts and weak fits from recommendations.
+- Return up to five matches in priority order by default. For each give title, employer,
   location, source link, posted pay if available, one concrete piece of
   evidence connecting the person's experience to the job, and one gap or
-  question to verify. Put uncertain eligibility in a separate group.
+  question to verify. Include priority, fit, estimated minutes or unknown,
+  the best accepted route, why it wins and one next step. Group unresolved
+  checks separately. Lead with verification for unconfirmed openings.
+  Never apply, send a message or fill in a form.
 - Rank on the evidence. A keyword score is not an interview probability.
   Keep unknown pay, work rights and posting dates unknown. Mention failed
   sources. If nothing qualifies, explain what limited the results. Never

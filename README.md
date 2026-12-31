@@ -12,7 +12,8 @@
 **Give Jobbird your resume. Get five jobs worth a closer look.**
 
 Jobbird picks out the work you've done, searches across employers and
-shows why each opening fits. You can start without a company list, a
+ranks openings by fit and application effort. Each result recommends a
+next step. You can start without a company list, a
 target title or a configuration file. You decide where to apply.
 
 [Start in chat](#start-in-chat) · [Run locally](#run-a-local-search) · [Check an application](docs/review.md) · [LinkedIn](docs/review.md#linkedin-without-email) · [Email](docs/assistants.md#job-alerts-and-recruiter-emails) · [Use MCP](docs/assistants.md#local-mcp-clients)
@@ -25,8 +26,8 @@ Or [copy the instructions](skills/jobbird/SKILL.md) into your chat. Then ask one
 
 ```text
 Find jobs for me using my resume. Choose the roles and companies yourself.
-Show me five current openings with a link, why each fits and one thing
-I should check. Don't apply or contact anyone.
+Rank five openings by fit and application effort. Show the best route,
+the time estimate and one thing I should check. Don't apply or contact anyone.
 ```
 
 Jobbird also looks for **LinkedIn job listings and hiring posts** in public
@@ -42,8 +43,9 @@ unless you ask for a search.
 
 ### Check the job before you apply
 
-- **Is it worth your time?** Follow the [decision tree](docs/decision-tree.md)
-  to compare application routes and decide which openings to prioritize.
+- **Is it worth your time?** Jobbird uses the [decision tree](docs/decision-tree.md)
+  to compare accepted routes, estimate the work and prioritize your shortlist.
+  Unverified listings and hidden requirements get a specific check first.
 - **ATS and skills.** Compare your resume with the posting. See which skills
   appear in both and which terms deserve a second look.
 - **Forms.** Preview required documents, screening questions and consent
@@ -58,6 +60,11 @@ unless you ask for a search.
 ### What a match looks like
 
 > **Data Analyst at Example Works** · Remote within Canada · Fictional example
+>
+> **Worth investing** · Strong fit · High effort · About 25 minutes
+>
+> **Best route** · The employer requires a form and a cover letter.
+> The hiring manager's email is for questions.
 >
 > You built a weekly SQL report for store managers. This team needs someone
 > to own its retail dashboard and explain changes to regional leads.
@@ -111,14 +118,19 @@ The MCP equivalents are [`linkedin_scout` and `inspect_job`](docs/review.md#use-
 | `jobbird search` or `search_jobs` | [Your saved employer boards](docs/boards.md) on Greenhouse, Lever and Ashby. |
 | Chat without tools | Compare a report from `python3 -m jobbird discover resume.txt --json` or pasted postings. Live searches require a source of current listings. |
 
-The CLI uses a [fixed English vocabulary](jobbird/resume.py) and ranks by
-matching skills. Web search can cover other titles and languages. Check
+The CLI compares work examples, titles and skills using
+[English matching rules](jobbird/fit.py). Keyword counts help break ties.
+Web search can cover other titles and languages. Check
 each listing's location and work requirements. Remote jobs can be restricted
 to a single country.
 
 For `discover` or `search`, add `--new` to skip jobs you've seen. Only
 returned roles count as seen. A new result can be an older posting.
 [See the ranking and history rules](docs/boards.md).
+
+Already have listings from different sources? Use
+[`jobbird rank` or `rank_jobs`](docs/decision-tree.md#rank-a-supplied-shortlist)
+to compare them offline, including different application routes for one job.
 
 ## What stays private
 

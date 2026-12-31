@@ -31,6 +31,7 @@ class DiscoverTests(unittest.TestCase):
         self.feed = self.enterContext(patch("jobbird.discovery.read_himalayas"))
         self.board = self.enterContext(patch("jobbird.boards.fetch"))
         self.network = self.enterContext(patch("http.client.HTTPSConnection"))
+        self.enterContext(patch("jobbird.boards._fetch_json", side_effect=OSError("offline")))
         self.feed.return_value = [
             (config.Board("lever", "first", "First"),
              boards.Posting("Software Engineer", "Remote", "https://example.com/first")),

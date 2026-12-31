@@ -21,16 +21,19 @@ and drops expired listings. This is a sample of remote jobs. Check country
 and time zone restrictions before deciding whether to apply. You can add
 [public links from alerts](assistants.md#check-alert-links-locally) for
 openings on supported boards, including on-site work. The CLI matches
-the inferred titles and their synonyms, then counts matching skills. It
-doesn't infer location eligibility or filter for seniority.
+inferred titles and their synonyms, then compares work examples, skills
+and level of responsibility. Verify location eligibility separately.
 
 For resume searches, each opening includes `skills.matched` and
-`skills.not_seen`. These use a fixed vocabulary. They do not change
-ranking. `linkedin_searches` provides manual search links for the
-inferred roles. [`jobbird linkedin`](review.md#linkedin-without-email) searches
+`skills.not_seen`. These use a fixed vocabulary. Skill overlap can
+support a fit estimate. Missing words alone never disqualify a job.
+`linkedin_searches` provides manual search links for the inferred roles. [`jobbird linkedin`](review.md#linkedin-without-email) searches
 for actual listings and hiring posts. If a board result includes a
-`review_url`, pass it to [`jobbird inspect`](review.md). Form checks are
-separate so a normal search makes no extra requests per job.
+`review_url`, pass it to [`jobbird inspect`](review.md). Jobbird checks up
+to five distinct matching Greenhouse IDs for public form details before
+final ranking. A rate limit stops further form checks. `form_checks` records
+attempts and failures. A form response with no description keeps the
+listing's requirements. Other providers receive no per-job requests.
 
 The JSON report adds `profile` (inferred titles and keywords), `attribution`,
 `alert_links` and `alerts_found`. Each role search or alert board counts as
@@ -90,7 +93,9 @@ and request limits.
   remote status in the posting.
 - Any `exclude` phrase in the title removes that role.
 - Each distinct `keywords` phrase in the title or description adds one point.
-  Repetition adds nothing. Ties sort by company, title, location and URL.
+  Repetition adds nothing. This score breaks ties after
+  [priority, fit and estimated effort](decision-tree.md). Remaining ties
+  sort by company, title, location and URL.
 
 Matching ignores case and uses word boundaries. `US` won't match `Austin`.
 It also won't match `United States`. Add both variants if you want both.
@@ -100,13 +105,15 @@ A score measures text matches. It cannot tell whether you will get an interview.
 
 ```sh
 python3 -m jobbird search --config jobbird.toml --limit 10
+python3 -m jobbird search --config jobbird.toml --resume ~/Documents/resume.docx
 python3 -m jobbird search --new --json > shortlist.json
 ```
 
 The CLI defaults to 20 results and accepts limits from 1 to 100.
-Each returned role includes a URL, source, employer, location, score and
-reasons. Deduplication uses the URL and, when supplied, the board's
-posting ID. Reposts with a new ID and URL can appear again.
+Use `--resume` to compare work examples against a saved watchlist. Without
+one, fit describes your search preferences. Each returned role includes
+`rank`, a `decision`, URL, source, employer, location, score and reasons.
+Deduplication uses the URL and, when supplied, the board's posting ID. Reposts with a new ID and URL can appear again.
 
 Resumes and profiles in the same folder share `.jobbird/history.sqlite3`. Use separate
 folders for independent histories. Keep personal profiles and exported

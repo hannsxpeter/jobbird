@@ -1,6 +1,6 @@
 """Read-only posting checks and LinkedIn research. Result links are never fetched."""
 
-from . import boards, forms, links, resume, scout
+from . import boards, fit, forms, links, priority, resume, scout
 from .config import Board
 
 
@@ -55,6 +55,18 @@ def _public_job(info):
     raise boards.BoardError("Posting ID absent from this public board. Check the employer page.")
 
 
+def check_form(job):
+    """Refresh effort only from a validated public Greenhouse listing ID."""
+    info = links.identify(job["review_url"])
+    if info["provider"] != "greenhouse" or info["slug"] != job["slug"]:
+        raise ValueError("Invalid board for public form.")
+    posting, row = _public_job(info)
+    try:
+        return posting, forms.from_greenhouse(row)
+    except ValueError:
+        return posting, None
+
+
 def _form(source, questions):
     if not questions:
         return {"source": "unknown", "questions": [], "required": None, "optional": None,
@@ -81,14 +93,22 @@ def inspect_job(url, *, resume_text=None, job_text=None, fields=None):
         "form": _form("supplied", forms.from_labels(fields) if fields is not None else []),
         "skills": compare(job_text, skills), "errors": [],
     }
-    if supplied or info["kind"] != "job" or info["provider"] not in ("greenhouse", "lever", "ashby"):
+    def finish(text):
+        report["decision"] = priority.evaluate(
+            fit.profile(resume_text) if resume_text is not None else None,
+            report.get("title", ""), text, provider=info["provider"], location=report.get("location", ""),
+            status="open" if report["source"] == "public_board" else "unverified",
+            skills=report["skills"], questions=report["form"]["questions"] or None)
         return report
+
+    if supplied or info["kind"] != "job" or info["provider"] not in ("greenhouse", "lever", "ashby"):
+        return finish(job_text or "")
 
     try:
         job, row = _public_job(info)
     except (boards.BoardError, OSError) as exc:
         report["errors"].append(str(exc) if isinstance(exc, boards.BoardError) else "Board unavailable.")
-        return report
+        return finish("")
     report.update(source="public_board", title=job.title, location=job.location, posting_url=job.url,
                   skills=compare(job.title + "\n" + job.description, skills))
     if row is not None:
@@ -96,7 +116,7 @@ def inspect_job(url, *, resume_text=None, job_text=None, fields=None):
             report["form"] = _form("greenhouse", forms.from_greenhouse(row))
         except ValueError:
             report["errors"].append("Could not interpret Greenhouse questions. Check the employer form.")
-    return report
+    return finish(job.description)
 
 
 def linkedin(resume_text, saved=None, *, offline=False, limit=5, index_hits=None):
@@ -105,14 +125,17 @@ def linkedin(resume_text, saved=None, *, offline=False, limit=5, index_hits=None
         raise ValueError("Choose either assistant search results or offline review.")
     if saved is None and not offline:
         profile = resume.infer(resume_text)
-        return scout.find(profile, resume.resume_skills(resume_text), limit=limit, index_hits=index_hits)
+        return scout.find(profile, resume.resume_skills(resume_text), person=fit.profile(resume_text),
+                          limit=limit, index_hits=index_hits)
     if saved is None:
         saved = []
     if not isinstance(saved, list) or len(saved) > 25:
         raise ValueError("Supply a list of up to 25 LinkedIn job or post links.")
     profile = resume.infer(resume_text, require_title=not saved)
     skills = resume.resume_skills(resume_text)
+    person = fit.profile(resume_text)
     leads = {}
+    fragments = {}
     for item in saved:
         if not isinstance(item, dict) or set(item) not in ({"url"}, {"url", "text"}):
             raise ValueError("Each saved lead needs a public URL and optional public text only.")
@@ -128,12 +151,19 @@ def linkedin(resume_text, saved=None, *, offline=False, limit=5, index_hits=None
         lead = leads.setdefault(key, {"url": info["url"], "kind": info["kind"],
                                       "skills": None, "matches": 0})
         if evidence is not None:
+            fragments.setdefault(key, []).append(item["text"])
             if lead["skills"] is None:
                 lead["skills"] = evidence
             else:
                 for group, terms in evidence.items():
                     lead["skills"][group] = list(dict.fromkeys(lead["skills"][group] + terms))
             lead["matches"] = len(lead["skills"]["matched"])
-    ranked = sorted(leads.values(), key=lambda lead: (-lead["matches"], not lead["skills"]))
+    for key, lead in leads.items():
+        lead["decision"] = priority.evaluate(
+            person, "", " ".join(fragments.get(key, [])), provider="linkedin",
+            status="unverified", skills=lead["skills"])
+    ranked = sorted(leads.values(), key=lambda lead: (
+        priority.key(lead["decision"]), -lead["matches"], not lead["skills"]))
+    priority.numbered(ranked)
     return {"mode": "linkedin", "source": "offline", "searches": links.searches(profile.titles), "leads": ranked,
             "verified": False, "errors": []}

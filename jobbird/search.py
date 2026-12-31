@@ -1,14 +1,17 @@
 """Filter public listings, then select previously unseen results in rank order."""
 
 from contextlib import closing, contextmanager
+from dataclasses import replace
 import re
 import sqlite3
 
+from . import boards, priority, review, shortlist
 from .config import Board, Config
 from .boards import Posting
 
 
-RANKING = "One point per distinct keyword in the title or description. Ties sort by company, title, location and link."
+FORM_LIMIT = 5
+ALERT_REASON = "Alert ID found on public board"
 
 
 def _matches(phrases, *texts):
@@ -20,7 +23,8 @@ def _matches(phrases, *texts):
                 break
 
 
-def match(config: Config, board: Board, job: Posting):
+def match(config: Config, board: Board, job: Posting, *, person=None, resume_terms=None, rank=False,
+          questions=None):
     title = job.title.casefold()
     required = next(_matches(config.titles, title), None)
     if not required or any(_matches(config.exclude, title)):
@@ -43,23 +47,88 @@ def match(config: Config, board: Board, job: Posting):
         "title": job.title, "location": job.location, "url": job.url,
         "score": len(hits), "reasons": reasons,
     }
+    if rank:
+        if person is not None:
+            result["skills"] = review.compare(job.title + "\n" + job.description, resume_terms)
+        result["decision"] = priority.evaluate(
+            person, job.title, job.description, provider=board.provider, location=job.location,
+            status="unverified" if board.provider == "himalayas" else "open",
+            title_match=person is None or board.provider == "himalayas",
+            skills=result.get("skills", {"matched": hits}), questions=questions,
+        )
     return keys, result
 
 
 def _order(candidate):
-    keys, job = candidate
-    return (-job["score"], job["company"].casefold(), job["title"].casefold(),
+    keys, job, _ = candidate
+    return (priority.key(job["decision"]), -job["score"], job["company"].casefold(),
+            job["title"].casefold(),
             job["location"].casefold(), job["url"], job["provider"], job["slug"],
             job["title"], job["location"], job["reasons"], keys)
 
 
+def _seen(db, keys):
+    return any(db.execute("SELECT 1 FROM seen WHERE key=?", (key,)).fetchone() for key in keys)
+
+
+def _refine(candidates, db, new, checks, person, terms, settings):
+    """Read a bounded set of public forms before opening the write transaction."""
+    if not any(job.get("review_url") and job["provider"] == "greenhouse" for _, job, _ in candidates):
+        return
+    history = new and db.execute("SELECT 1 FROM sqlite_master WHERE name='seen'").fetchone()
+    checked = {}
+    limited = False
+    for keys, job, original in candidates:
+        url = job.get("review_url")
+        if (not url or job["provider"] != "greenhouse" or job["decision"]["priority"] == "skip"
+                or (history and _seen(db, keys))):
+            continue
+        if url not in checked and not limited and len(checked) < FORM_LIMIT:
+            checks["attempted"] += 1
+            try:
+                posting, questions = review.check_form(job)
+                if not questions or posting.title != job["title"]:
+                    checks["failed"] += 1
+                checked[url] = posting, questions
+            except (OSError, boards.BoardError, ValueError) as exc:
+                checked[url] = (None, None) if str(exc) in ("HTTP 404", "HTTP 410") else None
+                checks["failed"] += 1
+                if isinstance(exc, OSError) or str(exc) in ("HTTP 429", "Request timed out",
+                                                            "Could not read board"):
+                    limited = True
+        if checked.get(url) is None:
+            continue
+        posting, questions = checked[url]
+        if (posting is None or posting.title != job["title"] or
+                (posting.location and job["location"] and posting.location != job["location"])):
+            job["decision"] = priority.unconfirmed(job["decision"])
+            continue
+        # A question-only response supplements the board description.
+        # Use the same evidence for fit, effort and keyword tie breakers.
+        board = Board("greenhouse", job["slug"], job["company"])
+        current = replace(posting, description=posting.description or original,
+                          location=posting.location or job["location"])
+        refreshed = match(settings, board, current, person=person, resume_terms=terms,
+                          rank=True, questions=questions)
+        if not refreshed:
+            job["decision"] = priority.unconfirmed(job["decision"])
+            continue
+        _, updated = refreshed
+        if ALERT_REASON in job["reasons"]:
+            updated["reasons"].append(ALERT_REASON)
+        updated["url"] = job["url"]
+        job.update(updated)
+    candidates.sort(key=_order)
+
+
 @contextmanager
-def select(path, candidates, new, limit):
+def select(path, candidates, new, limit, checks, *, settings, person=None, terms=None):
     """Lock across the seen check, delivery and insert. Failed output rolls back."""
     directory = path.parent / ".jobbird"
     directory.mkdir(exist_ok=True)
     candidates.sort(key=_order)
     with closing(sqlite3.connect(directory / "history.sqlite3", timeout=5)) as db, db:
+        _refine(candidates, db, new, checks, person, terms, settings)
         db.execute("BEGIN IMMEDIATE")
         if db.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone() is None:
             db.execute("CREATE TABLE seen (key TEXT PRIMARY KEY NOT NULL)")
@@ -67,25 +136,33 @@ def select(path, candidates, new, limit):
             raise sqlite3.DatabaseError("Incompatible history table")
         shown = set()
         jobs = []
-        for keys, job in candidates:
+        for keys, job, _ in candidates:
             if shown.intersection(keys):
                 continue
-            if new and any(db.execute("SELECT 1 FROM seen WHERE key=?", (key,)).fetchone()
-                           for key in keys):
+            if new and _seen(db, keys):
                 continue
             shown.update(keys)
             jobs.append(job)
             if len(jobs) == limit:
                 break
         db.executemany("INSERT OR IGNORE INTO seen (key) VALUES (?)", ((key,) for key in shown))
-        yield jobs
+        yield priority.numbered(jobs)
 
 
 def demo():
-    board = Board("greenhouse", "sample", "Example Works")
-    config = Config(("Engineer", "Designer"), (board,), ("Canada",), keywords=("Python", "SQL"))
-    rows = [
-        Posting("Product Designer", "Toronto, Canada", "https://example.com/jobs/design"),
-        Posting("Python Engineer", "Remote, Canada", "https://example.com/jobs/engineering", "SQL"),
+    bio = "Senior Data Analyst\nBuilt sales dashboards in SQL. Automated revenue reports with Excel."
+    entries = [
+        ("Example Works", "Senior Data Analyst", "Build SQL dashboards. Automate sales reports in Excel.",
+         [{"kind": "email", "minutes": 5}, {"kind": "form", "minutes": 25}]),
+        ("Sample Labs", "Senior Data Analyst", "Build SQL dashboards. Automate sales reports in Excel.",
+         [{"kind": "email", "minutes": 5}, {"kind": "form", "minutes": 25, "preference": "required"}]),
+        ("Example Studio", "Data Analyst", "Analyze shipping costs with SQL and Excel.",
+         [{"kind": "form", "minutes": 8}]),
+        ("Sample Foods", "Data Analyst", "Analyze shipping costs with SQL and Excel.",
+         [{"kind": "form", "minutes": 45}]),
     ]
-    return [job for _, job in sorted((match(config, board, row) for row in rows), key=_order)]
+    return shortlist.rank(bio, [
+        {"url": f"https://example.com/jobs/{i}", "title": title, "company": company,
+         "description": text, "routes": options, "status": "open", "location": "Remote"}
+        for i, (company, title, text, options) in enumerate(entries, 1)
+    ])

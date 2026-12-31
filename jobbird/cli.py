@@ -7,7 +7,7 @@ from pathlib import Path
 import sqlite3
 import sys
 
-from . import alerts, boards, config, discovery, links, resume, review, search
+from . import alerts, boards, config, discovery, fit, links, priority, resume, review, search, shortlist
 
 
 def _limit(value):
@@ -35,7 +35,11 @@ def _arguments(argv):
     linkedin.add_argument("--offline", action="store_true", help="build manual searches without any web requests")
     linkedin.add_argument("--limit", type=_limit, default=5, help="maximum indexed leads per kind (default 5)")
     linkedin.add_argument("--saved", type=Path, help="review a JSON list of shared leads offline")
-    for command in (demo, live, auto, inspect, linkedin):
+    rank = commands.add_parser("rank", help="rank supplied openings offline from a resume", allow_abbrev=False)
+    rank.add_argument("resume", type=Path)
+    rank.add_argument("openings", type=Path, help="JSON array of public openings")
+    live.add_argument("--resume", type=Path, help="compare work examples as well as saved preferences")
+    for command in (demo, live, auto, inspect, linkedin, rank):
         command.add_argument("--json", action="store_true", help="print one JSON document")
     live.add_argument("--config", type=Path, default=Path("jobbird.toml"), help="default jobbird.toml")
     for command in (live, auto):
@@ -90,8 +94,8 @@ def _render_review(report):
                 lines.append("No qualifying results in this search.")
             for lead in report["leads"]:
                 if lead["kind"] == kind:
-                    lines.extend([lead["headline"], lead["published"] or "Publication date unknown",
-                                  lead["url"], *_terms(lead["skills"])])
+                    lines.extend([f"#{lead['rank']} {lead['headline']}", lead["published"] or "Publication date unknown",
+                                  lead["url"], *_terms(lead["skills"]), *priority.describe(lead["decision"])])
     elif "searches" in report:
         if report["searches"]:
             lines.append("Open these searches yourself. Saved leads are unverified.")
@@ -101,7 +105,8 @@ def _render_review(report):
             lines.extend(["", item["title"], "Jobs | " + item["jobs"], "Hiring posts | " + item["posts"],
                           "People | " + item["people"]])
         for lead in report["leads"]:
-            lines.extend(["", lead["kind"] + " | " + lead["url"], *_terms(lead["skills"])])
+            lines.extend(["", f"#{lead['rank']} {lead['kind']} | {lead['url']}",
+                          *_terms(lead["skills"]), *priority.describe(lead["decision"])])
     if "link" in report:
         info, form = report["link"], report["form"]
         lines.extend([info["provider"] + " | " + report["source"], info["url"]])
@@ -110,6 +115,7 @@ def _render_review(report):
         elif report["source"] == "link_only":
             lines.append("Listing unverified. Use --text or --fields for an offline review.")
         lines.extend(_terms(report["skills"]))
+        lines.extend(priority.describe(report["decision"]))
         if form["source"] == "unknown":
             lines.append("Form unknown. Check the employer's application page.")
         else:
@@ -123,16 +129,22 @@ def _render_review(report):
 
 def review_command(mode, output, *, resume_path=None, resume_text=None, url=None,
                    job_text=None, fields=None, saved=None, text_path=None, fields_path=None, saved_path=None,
-                   offline=False, limit=5, index_hits=None):
+                   offline=False, limit=5, index_hits=None, openings_path=None, openings=None):
     try:
         if resume_text is None and resume_path is not None:
             resume_text = resume.read_resume(resume_path)
-        if mode == "linkedin":
+        if mode in ("linkedin", "rank"):
             if resume_text is None:
                 raise ValueError("Pass resume_text or start Jobbird with --resume.")
-            if saved_path is not None:
-                saved = _read_input(saved_path, json_list=True)
-            report = review.linkedin(resume_text, saved, offline=offline, limit=limit, index_hits=index_hits)
+            if mode == "rank":
+                if openings_path is not None:
+                    openings = _read_input(openings_path, json_list=True)
+                report = {"mode": mode, "source": "supplied", "ranking": priority.RANKING,
+                          "jobs": shortlist.rank(resume_text, openings), "errors": []}
+            else:
+                if saved_path is not None:
+                    saved = _read_input(saved_path, json_list=True)
+                report = review.linkedin(resume_text, saved, offline=offline, limit=limit, index_hits=index_hits)
         else:
             if text_path is not None:
                 job_text = _read_input(text_path)
@@ -152,7 +164,11 @@ def review_command(mode, output, *, resume_path=None, resume_text=None, url=None
 def _render(report):
     if report["mode"] in ("inspect", "linkedin"):
         return _render_review(report)
-    if report["sample"]:
+    if report["mode"] == "rank":
+        lines = ["Jobbird | Offline comparison of supplied evidence"]
+        if report["errors"]:
+            return "\n".join(lines + report["errors"])
+    elif report["sample"]:
         lines = ["Jobbird demo | Offline sample data with fictional jobs and links"]
     else:
         lines = [f"Jobbird search | {report['boards_succeeded']}/{report['boards_total']} boards read"]
@@ -163,12 +179,19 @@ def _render(report):
         if report["alert_links"]:
             lines.append(f"Alerts | {report['alerts_found']}/{report['alert_links']} IDs on public boards before filters")
     lines.extend(f"Error | {message}" for message in report["errors"])
+    checks = report.get("form_checks")
+    if checks and checks["attempted"]:
+        lines.append(f"Greenhouse forms | {checks['attempted']} checked, {checks['failed']} unavailable")
     if report["jobs"]:
-        lines.extend([report["ranking"], "Locations are listing text. Check eligibility with the employer."])
+        lines.extend([report["ranking"], "Estimates only. Check eligibility and hidden steps with the employer."])
         for job in report["jobs"]:
-            lines.extend(["", f"{job['title']} at {job['company']} | {job['provider']}/{job['slug']}",
-                          _show_location(job),
-                          f"Score {job['score']} | " + " | ".join(job["reasons"]), job["url"]])
+            source = job["provider"] + ("/" + job["slug"] if "slug" in job else "")
+            if source == "unknown":
+                source = "supplied"
+            lines.extend(["", f"#{job['rank']} {job['title']} at {job['company']} | {source}",
+                          _show_location(job), job["url"], *priority.describe(job["decision"])])
+            if "slug" in job:
+                lines.append(f"Score {job['score']} | " + " | ".join(job["reasons"]))
             if "skills" in job:
                 lines.extend(_terms(job["skills"]))
             if job.get("review_url"):
@@ -178,22 +201,21 @@ def _render(report):
     return "\n".join(lines)
 
 
-def _find(report, settings, groups, resume_terms=None):
+def _find(report, settings, groups, resume_terms=None, person=None):
     candidates = []
     queries = report.get("profile", {}).get("titles", [])
     report["boards_total"] = len(queries) + len(settings.boards) + len(groups)
 
     def add(source, job, from_alert=False):
-        candidate = search.match(settings, source, job)
+        candidate = search.match(settings, source, job, person=person, resume_terms=resume_terms, rank=True)
         if candidate:
             if from_alert:
-                candidate[1]["reasons"].append("Alert ID found on public board")
+                candidate[1]["reasons"].append(search.ALERT_REASON)
             check = review.review_url(source, job)
             if check:
                 candidate[1]["review_url"] = check
-            if resume_terms is not None:
-                candidate[1]["skills"] = review.compare(job.title + "\n" + job.description, resume_terms)
-            candidates.append(candidate)
+            original = job.description if check and source.provider == "greenhouse" else ""
+            candidates.append((*candidate, original))
 
     for title in queries:
         try:
@@ -233,8 +255,9 @@ def main(argv=None, *, on_report=None) -> int:
     def output(report):
         print(json.dumps(report) if args.json else _render(report), flush=True)
 
-    if args.mode in ("inspect", "linkedin"):
+    if args.mode in ("inspect", "linkedin", "rank"):
         return review_command(args.mode, on_report or output, resume_path=args.resume,
+                              openings_path=getattr(args, "openings", None),
                               offline=getattr(args, "offline", False), limit=getattr(args, "limit", 5),
                               url=getattr(args, "url", None), text_path=getattr(args, "text", None),
                               fields_path=getattr(args, "fields", None), saved_path=getattr(args, "saved", None))
@@ -249,7 +272,7 @@ def run(mode, output, *, config_path=None, resume_path=None, alerts_path=None,
     """Shared command and local MCP entry point. File paths come from startup arguments."""
     report = {
         "mode": mode, "sample": mode == "demo", "new_only": new,
-        "ranking": search.RANKING, "boards_total": 0, "boards_succeeded": 0,
+        "ranking": priority.RANKING, "boards_total": 0, "boards_succeeded": 0,
         "errors": [], "jobs": [],
     }
 
@@ -292,21 +315,30 @@ def run(mode, output, *, config_path=None, resume_path=None, alerts_path=None,
     else:
         try:
             settings = config.load(config_path)
+            if resume_text is None and resume_path is not None:
+                resume_text = resume.read_resume(resume_path)
         except OSError:
-            report["errors"].append("Cannot read config file. Check --config (default jobbird.toml).")
+            report["errors"].append("Cannot read config file or resume. Check --config (default jobbird.toml) and --resume.")
             return emit(2)
         except ValueError as exc:
             report["errors"].append(f"Invalid config. {exc}")
             return emit(2)
 
-    terms = resume.resume_skills(resume_text) if mode == "discover" else None
-    candidates = _find(report, settings, groups, terms)
+    try:
+        person = fit.profile(resume_text) if resume_text is not None else None
+        terms = resume.resume_skills(resume_text) if resume_text is not None else None
+    except ValueError as exc:
+        report["errors"].append(str(exc))
+        return emit(2)
+    candidates = _find(report, settings, groups, terms, person)
     if not report["boards_succeeded"]:
         return emit(1)
 
     output_started = False
     try:
-        with search.select(history_at, candidates, new, limit) as jobs:
+        report["form_checks"] = {"attempted": 0, "failed": 0}
+        with search.select(history_at, candidates, new, limit, report["form_checks"],
+                           person=person, terms=terms, settings=settings) as jobs:
             report["jobs"] = jobs
             output_started = True
             emit(0)

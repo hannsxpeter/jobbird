@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from time import sleep
 
-from . import boards, links, resume, signals, webindex
+from . import boards, links, priority, resume, signals, webindex
 
 
 _KINDS = ("job", "post")
@@ -21,12 +21,14 @@ def _validate_hits(rows):
     return [{"snippet": "", "published": "", **row} for row in rows]
 
 
-def _rank(rows, title, kind, skills, today, excluded):
+def _rank(rows, title, kind, skills, today, excluded, person):
+    fragments = {}
     leads = {}
     for row in rows:
         signal = signals.assess(row, title, kind, today=today)
         if not signal or signal["url"] in excluded:
             continue
+        fragments.setdefault(signal["url"], []).append(signal["text"])
         terms = resume.skill_terms(" ".join(signal["text"].split()))
         lead = leads.setdefault(signal["url"], {
             "url": signal["url"], "kind": kind, "headline": signal["headline"],
@@ -39,11 +41,16 @@ def _rank(rows, title, kind, skills, today, excluded):
             if term not in group:
                 group.append(term)
         lead["matches"] = len(lead["skills"]["matched"])
-    return sorted(leads.values(), key=lambda lead: (lead["matches"], lead["published"] or ""),
-                  reverse=True)
+    for lead in leads.values():
+        lead["decision"] = priority.evaluate(
+            person, lead["headline"], " ".join(fragments[lead["url"]])[:100000],
+            provider="linkedin", status="unverified", title_match=True, skills=lead["skills"])
+    # Stable sort retains newer dates ahead of ties.
+    dated = sorted(leads.values(), key=lambda lead: lead["published"] or "", reverse=True)
+    return sorted(dated, key=lambda lead: (priority.key(lead["decision"]), -lead["matches"]))
 
 
-def find(profile, skills, *, limit=5, index_hits=None):
+def find(profile, skills, *, person=None, limit=5, index_hits=None):
     """Check the two sources independently for the primary inferred role."""
     if type(limit) is not int or not 1 <= limit <= 100:
         raise ValueError("Use an integer limit from 1 to 100.")
@@ -84,7 +91,7 @@ def find(profile, skills, *, limit=5, index_hits=None):
     evidence = supplied if supplied is not None else [row for batch in batches.values() for row in batch]
     for kind, rows in batches.items():
         excluded = {url for row in evidence if (url := signals.disqualified_url(row, kind, today=today))}
-        accepted = _rank(rows, title, kind, skills, today, excluded)
+        accepted = _rank(rows, title, kind, skills, today, excluded, person)
         report["coverage"][kind].update(status="ok", accepted=len(accepted))
-        report["leads"].extend(accepted[:limit])
+        report["leads"].extend(priority.numbered(accepted[:limit]))
     return report
