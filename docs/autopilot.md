@@ -186,8 +186,10 @@ from the directory.
   Required letters, unknown questions and challenges stay manual.
 - JobHawk checks for previous attempts and allows at most **one employer
   action per rolling hour**, across both applications and outreach. The
-  default company cooldown is seven days. Employers are identified by
-  board account. Different brands or accounts can represent one company.
+  default company cooldown is seven days. JobHawk checks board accounts
+  and recorded employer aliases. [Connect your application log](assisted-apply.md#connect-a-markdown-log)
+  to include applications you made elsewhere. A second brand or hiring
+  account can make the same employer hard to recognize.
   The same posting or outreach recipient is never automatically tried twice.
   Reserving a slot before sending protects against simultaneous runners.
   Even a hold after reservation consumes that slot and attempt.
@@ -214,7 +216,12 @@ A plan alone grants no permission. Changes require setup again.
 - Set `apply` to `true` to request automatic form applications. Add
   `"platforms": ["lever", "greenhouse", "ashby", "workable", "workday"]`
   and remove any sites you don't want. Omitting the list keeps Lever only.
-  Use `hours` from 1 to 168 and `days` from 7 to 365. Setup preserves prior waiting periods.
+  Use `hours` from 1 to 168 and `days` from 1 to 365. The defaults are
+  one hour between employer actions and seven days per company.
+  In a plan, set `"days": 3` for a three-day wait. For setup with a CV,
+  use `--cooldown-days 3` instead. Review the value before enabling the
+  plan. Existing waiting periods still apply. A shorter wait never
+  authorizes another attempt at the same job.
 - The example selects the directory for discovery and lists Wikipedia
   for optional research. With `"research": false` and `"prospect_boards": []`
   it requests neither online lookup. [Choose research separately](#choose-research-sources).

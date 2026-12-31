@@ -394,6 +394,8 @@ def search_arguments(parser, group):
 
 
 def arguments(commands):
+    from .cli import _days
+
     profile = commands.add_parser("profile", help="build Profile DNA offline", allow_abbrev=False)
     source = profile.add_mutually_exclusive_group(required=True)
     source.add_argument("resume", type=Path, nargs="?")
@@ -425,6 +427,8 @@ def arguments(commands):
                         "Omitting search_providers keeps Exa only")
     search_arguments(setup, search)
     setup.add_argument("--apply", action="store_true")
+    setup.add_argument("--cooldown-days", type=_days, metavar="N",
+                       help="with a CV, days to wait per company after an attempt (1 to 365, default 7)")
     setup.add_argument("--platform", choices=tuple(platforms.BROWSER), action="append",
                        help="repeat for the exact --apply allowlist (default Lever only)")
     setup.add_argument("--research", action="store_true",

@@ -56,8 +56,9 @@ class AdapterTests(RecurringCase):
         for value in (False, 1, None, "approved", RuntimeError("private")):
             with self.subTest(value=value):
                 self.submit(allowed=Mock(side_effect=[value]))
-        for changes in (dict(allowed=None), dict(role=""), dict(location=" "), dict(days=6),
-                        dict(days=366), dict(days=True), dict(url=TARGET), dict(url=URL + "?private"),
+        for changes in (dict(allowed=None), dict(role=""), dict(location=" "),
+                        *(dict(days=n) for n in (0, -1, 366, True, 1.0, "1", None)),
+                        dict(url=TARGET), dict(url=URL + "?private"),
                         dict(url=URL.replace("jobs.lever.co", "jobs.ashbyhq.com")),
                         dict(contacts=DETAILS | {"answers": "private"}), dict(contacts={}),
                         dict(contacts=DETAILS | {"email": "invalid"}), dict(text=""),
@@ -69,6 +70,13 @@ class AdapterTests(RecurringCase):
         self.fetch.assert_not_called()
         self.open.assert_not_called()
         self.assertFalse(apply._folder().exists())
+
+    def test_one_day_grant_reaches_the_application_history(self):
+        with patch.object(ledger, "reserve", wraps=ledger.reserve) as reserve:
+            self.submit("submitted", days=1)
+        reserve.assert_called_once_with(apply._folder(), URL, mode="auto", days=1, company=None, with_row=True)
+        self.submit(days=1)
+        self.form.submit.assert_called_once()
 
     def test_exact_fresh_role_location_and_public_identity_required(self):
         for changes in (dict(role="Analyst"), dict(role="Senior Data Analyst"),

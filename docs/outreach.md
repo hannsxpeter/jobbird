@@ -69,12 +69,15 @@ whether LinkedIn received anything.
 
 For a supplied job the lab checks your [application log](assisted-apply.md#application-log)
 for the job ID and employer cooldown. Use the same public company identifier
-across job boards. A block is a reason to stop. No record is written.
+across job boards. A block is a reason to stop. A rehearsal checks connected
+log entries in memory and leaves your saved history alone.
 Chat cannot see your application log by default. If a rehearsal says
 **unchecked**, run `jobhawk applications --check URL --company COMPANY`
 using your own local installation and confirmed job details.
-After you submit personally and see confirmation, you can record it with
-`jobhawk applications --record URL --company COMPANY`.
+If you proceed personally, [reserve the job before filling the form](assisted-apply.md#apply-in-a-separate-browser).
+Confirm the reservation only after you see a receipt. For an earlier
+submission without a reservation, use `jobhawk applications --record URL
+--company COMPANY` or [connect an existing log](assisted-apply.md#connect-a-markdown-log).
 
 ### Draft a message
 

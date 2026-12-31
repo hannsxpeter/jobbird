@@ -171,6 +171,7 @@ def configure(raw, base, *, offer_research=False):
     _fields(raw, ("tracks",), ("apply", "platforms", "research", "hours", "days", "files", "mail",
                                "sheet", "outreach", "email_applications", "prospect_boards",
                                "search_providers", "fallback_boards", "research_providers"))
+    days = _bounded(raw.get("days", 7), 1, 365)
     search = _search(raw)
     if "research_providers" in raw:
         research_sources.validate(raw["research_providers"])
@@ -201,7 +202,7 @@ def configure(raw, base, *, offer_research=False):
         raise ValueError
     plan = dict(apply=auto, platforms=destinations, research=research, tracks=tracks, files=files,
                 prospect_queries=proposed, **search,
-                hours=_bounded(raw.get("hours", 1), 1, 168), days=_bounded(raw.get("days", 7), 7, 365))
+                hours=_bounded(raw.get("hours", 1), 1, 168), days=days)
     _destinations(raw, plan)
     return plan
 
@@ -363,7 +364,7 @@ def setup(args):
     defaults = not (args.plan or args.provider)
     if args.plan:
         if (cv or args.apply or args.platform or args.research or args.title or args.location
-                or args.research_provider or args.prospect_board):
+                or args.research_provider or args.prospect_board or args.cooldown_days is not None):
             raise ValueError
         raw = read_json(args.plan)
         plan = configure(raw, args.plan.resolve().parent, offer_research=True)
@@ -376,6 +377,8 @@ def setup(args):
             location = input("Exact job location to allow, such as Remote: ").strip()
         raw = dict(tracks=[dict(cv=str(cv), title=args.title, location=location)],
                    apply=args.apply, search_providers=providers, prospect_boards=args.prospect_board)
+        if args.cooldown_days is not None:
+            raw["days"] = args.cooldown_days
         if args.platform:
             raw["platforms"] = args.platform
         if args.research:
@@ -385,6 +388,9 @@ def setup(args):
         plan = configure(raw, Path.cwd(), offer_research=True)
     print("Proposed recurring plan. The runner can act until stopped. Local files include private information.")
     print(json.dumps(plan, indent=2, ensure_ascii=True))
+    days = plan["days"]
+    print(f"Company cooldown after each attempt is {days} day{'s' if days != 1 else ''}. "
+          "Longer existing waits still apply.")
     print("This replaces any active local plan.")
     if "search_providers" not in plan:
         print("Searches send a generic role to the public index.")

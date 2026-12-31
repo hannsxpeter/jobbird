@@ -12,7 +12,7 @@ A held role needs review before proceeding.
 
 | Where you found the job | Available route |
 | --- | --- |
-| Other public sites | Check the employer instructions and apply yourself. The local application log requires a supported posting ID. |
+| Other public sites | Check the employer instructions. [Reserve the job](#apply-in-a-separate-browser) before you fill it yourself. |
 | Lever global | Review one supported hosted form or authorize one automatic run. Recurring submission requires Autopilot. |
 | Greenhouse, Ashby, Workable | Try the public form with your own CV. Only [employer integrations](#employer-integrations) require employer credentials. |
 | Workday | Try a verified guest form. Handle Candidate Home, sign-in and multi-step applications personally. |
@@ -141,22 +141,108 @@ fictional. Use the exact URLs from your shortlist.
 .venv/bin/jobhawk applications --record "https://north.wd1.myworkdayjobs.com/Careers/job/City/Analyst_R-42"
 ```
 
-Use `--check` before applying outside JobHawk. Use `--record` after an
-outside submission and type `RECORD` to save it locally. A manual record
-takes effect at the time you enter it. It sends nothing. Both commands
-enforce the same duplicate and cooldown rules as `apply`.
+Use `--check` to look for a duplicate or an active wait. For an application
+you already made elsewhere without a reservation, use `--record` and type
+`RECORD`. That records the attempt at the time you enter it. For older
+submissions with known dates, [connect your log](#connect-a-markdown-log)
+to keep the original dates.
 
-A browser submission made outside JobHawk does not automatically create a
-ledger entry. Check your other records for that employer too. A different
-posting can still fall within the same waiting period. [Refreshing a
-profile](profile-dna.md#refresh-saved-profiles) never clears a cooldown
-or imports outside applications.
+### Apply in a separate browser
+
+JobHawk checks its own forms automatically. If you open a form separately,
+JobHawk cannot see your clicks. Before you enter any details or upload a
+file, reserve **one** verified posting. Use the same company identifier
+on every site. Replace the example URL and company below.
+
+```sh
+jobhawk applications --reserve-browser "https://job-boards.greenhouse.io/example/jobs/123" --company example
+```
+
+On sites without a supported board ID, use a direct public job URL.
+The local check uses the employer identifier and a fingerprint of the
+posting address. Avoid private links and links that depend on a login.
+This option does not add an automatic form integration for the site.
+
+A reservation records a possible attempt and starts the wait. It sends
+nothing. A second reservation at the same company must wait, even for
+a different job. Stop if the check fails. If you receive confirmation
+from the employer, confirm the reservation with the same link and company.
+
+```sh
+jobhawk applications --confirm-browser "https://job-boards.greenhouse.io/example/jobs/123" --company example
+```
+
+If you do not see a receipt, leave the reservation in place. Check the
+employer portal before doing anything else. A browser outside this
+workflow can still send an application without consulting JobHawk.
+
+### Connect a Markdown log
+
+Start with a preview. Use the absolute path to your existing log.
+The second command turns on one-way sync for this file. Both run locally.
+Back up your log and keep the file and ledger in folders you control.
+Update every copy of JobHawk that uses this account before connecting
+the log. Enabling sync upgrades the database format. Older versions
+cannot read the upgraded ledger.
+
+```sh
+jobhawk applications --sync-log "$HOME/Documents/LOG.md" --dry-run --json
+jobhawk applications --sync-log "$HOME/Documents/LOG.md" --json
+```
+
+Here is a fictional example. Use one row per application, the submission
+date, the employer first, and a direct posting link when possible.
+
+| Date | Company and role | Route | Package confidence | Interview odds | Result | Likely reason | Change next time |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 2026-01-05 | Example, Analyst | [Direct](https://job-boards.greenhouse.io/example/jobs/123) | 95% | Medium | Submitted once. | | |
+
+Keep the heading `# Application log` above the table. Use the columns
+shown here, in this order. The row numbers in the preview refer to lines
+in the file. Compare them with your log before you turn on sync.
+Start the Result with `Submitted once.` for a confirmed submission,
+`Sent once.` for an email or `Held` for a hold. Use `Submitted once,
+no confirmation received.` when the result is uncertain. Ambiguous rows
+can stop the check. Resolve the flagged line using your actual records.
+Use the same company name across sites. JobHawk checks public posting
+links in the company, route and result columns. Relative links to local
+notes stay local. Use one posting per row.
+
+For a result with extra prose, the ledger may show `unconfirmed` even
+if your notes describe a receipt. That status still blocks the job and
+starts the company wait. Keep the original receipt. JobHawk does not
+open inbox links or infer permission to try again from a missing receipt.
+
+The log uses calendar dates. JobHawk counts the wait from the end
+of the local day when an exact ledger time is unavailable. For example,
+a January 5 application with a seven-day wait becomes eligible at the
+start of January 13 if the clock stays on the same UTC offset.
+
+JobHawk reads the connected log before checking or reserving an application.
+There is no background watcher. It leaves the source file alone. Keep the
+log available. If JobHawk cannot verify it, resolve the problem before
+continuing. Imports retain separate attempts at one employer and skip
+summaries and applications that were only planned. Repeating the import
+does not restart a wait. Deleting a row cannot erase a recorded attempt.
+A record without a public posting link can help identify the employer,
+but cannot prove that two listings are the same job.
+
+To stop reading the file and keep the imported history, run
+`jobhawk applications --stop-log-sync`. Keep the whole applications
+folder together, including the enrollment marker. If the ledger goes
+missing, stop applying and restore your last complete backup. Deleting
+the whole folder removes local protection. [Refreshing a profile](profile-dna.md#refresh-saved-profiles)
+does not change these records.
+
+### Choose a company wait
 
 - The same provider and public posting ID stay blocked indefinitely.
   Workday requisition numbers also include the tenant. Use a public
   direct posting link with a recognizable requisition number.
 - A new job at that company waits **seven days** by default. Set
-  `--cooldown-days 1` through `--cooldown-days 365` when you apply or record.
+  `--cooldown-days 1` through `--cooldown-days 365` when you apply, record,
+  reserve a browser job or connect a log. For recurring work, set the
+  wait in [Autopilot setup](autopilot.md).
   The original wait stays in effect if you later choose a shorter interval.
 - Company matching uses normalized board identifiers. Case, hyphens and
   underscores are ignored. For a single posting, supply `--company example`
@@ -169,8 +255,9 @@ or imports outside applications.
   unconfirmed and blocked, with the wait measured from the reservation.
   Review the employer portal before taking any action.
 - Keep `~/.jobhawk/applications/` private. Its `ledger.sqlite3` contains
-  employer identifiers, public job IDs, timestamps, cooldowns, modes and
-  outcomes. It omits answers, documents, contact details and API keys.
+  employer identifiers, job identifiers, dates, cooldowns, modes and
+  outcomes. Sync remembers the selected local log path. The ledger omits
+  form answers, documents, contact details and API keys.
   Empty Lever `.attempt` markers for hashed posting URLs still block older
   attempts. Older markers lack company details and cannot be listed.
   Separate devices and operating system accounts do not share this log.

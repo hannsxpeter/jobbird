@@ -1,5 +1,5 @@
 """Fictional enrollment and run tests. No public requests or real messages."""
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from importlib.util import find_spec
 from io import StringIO
 import json
@@ -69,11 +69,13 @@ class PilotTests(unittest.TestCase):
 
     def test_setup_does_not_act_and_only_the_approved_version_can_run(self):
         self.assertEqual(self.setup_plan(apply=True), 0)
+        self.assertEqual(json.loads(plans.current()[1])["days"], 7)
         self.search.assert_not_called()
         self.submit.assert_not_called()
         report = pilot.once()
         self.assertEqual(report["jobs"][0]["status"], "submitted")
         self.assertEqual(self.submit.call_args.args[2]["buffer"], b"fictional version 1")
+        self.assertEqual(self.submit.call_args.kwargs["days"], 7)
         self.assertTrue(self.submit.call_args.kwargs["allowed"]())
         self.assertEqual(pilot.once()["jobs"], [])
         self.submit.assert_called_once()
@@ -145,10 +147,71 @@ class PilotTests(unittest.TestCase):
         self.consent.return_value = False
         self.assertEqual(self.setup_plan(apply=True), 2)
         self.consent.return_value = True
-        for case in ({"apply": "yes"}, {"hours": 0}, {"hours": True}, {"days": 6}, {"typo": "y"}):
+        for case in ({"apply": "yes"}, {"hours": 0}, {"hours": True}, {"typo": "y"},
+                     *({"days": n} for n in (True, False, 0, -1, 366, 1.0, "1", None))):
             with self.subTest(case=case):
                 self.assertEqual(self.setup_plan(**case), 2)
         self.assertNotEqual(cli.main(["autopilot", "run"]), 0)
+
+    def test_cv_cooldown_is_disclosed_before_approval_and_saved(self):
+        for args, days in (([str(self.doc), "--apply"], 7), (["--cv", str(self.doc), "--cooldown-days", "1"], 1),
+                           ([str(self.doc), "--apply", "--cooldown-days", "365"], 365)):
+            with self.subTest(days=days), redirect_stdout(StringIO()) as out:
+                def approve(*_):
+                    self.assertRegex(out.getvalue(), rf"(?i)company cooldown.*\b{days} days?\b")
+                    return True
+
+                self.consent.reset_mock()
+                self.consent.side_effect = approve
+                self.assertEqual(cli.main(["autopilot", "setup", *args, "--location", "Remote"]), 0)
+                self.consent.assert_called()
+                plan = json.loads(plans.current()[1])
+                self.assertEqual((plan["days"], plan["apply"]), (days, "--apply" in args))
+        self.search.assert_not_called()
+        self.submit.assert_not_called()
+
+    def test_invalid_or_mixed_cooldown_cannot_replace_an_approved_plan(self):
+        self.assertEqual(self.setup_plan(apply=True, days=365), 0)
+        before = plans.current()
+        self.consent.reset_mock()
+        with redirect_stderr(StringIO()), patch.object(plans, "_track", wraps=plans._track) as track:
+            for value in ("0", "-1", "366", "1.5", "true"):
+                with self.subTest(value=value), self.assertRaises(SystemExit) as stopped:
+                    cli.main(["autopilot", "setup", str(self.doc), "--cooldown-days", value])
+                self.assertEqual(stopped.exception.code, 2)
+            self.assertEqual(self.setup_plan(apply=True, days=0), 2)
+            track.assert_not_called()
+        with patch.object(plans, "read_json", side_effect=AssertionError("Mixed options read a plan")):
+            for value in ("1", "7"):
+                self.assertEqual(cli.main(["autopilot", "setup", "--plan", str(self.plan),
+                                           "--cooldown-days", value]), 2)
+        self.consent.assert_not_called()
+        self.assertEqual(plans.current(), before)
+
+    def test_shorter_json_plan_preserves_the_previous_schedule_and_company_wait(self):
+        start = 1_800_000_000
+        clock = self.enterContext(patch("time.time", return_value=start))
+        self.assertEqual(self.setup_plan(apply=True, days=10), 0)
+        first = pilot.once()
+        prior = self.submit.call_args.kwargs
+        self.assertEqual(prior["days"], 10)
+        clock.return_value += 60
+        self.consent.return_value = False
+        self.assertEqual(self.setup_plan(apply=True, days=1), 2)
+        self.assertTrue(prior["allowed"]())
+        self.consent.return_value = True
+        self.assertEqual(self.setup_plan(apply=True, days=1), 0)
+        self.assertFalse(prior["allowed"]())
+        waiting = pilot.once()
+        self.assertEqual((waiting["mode"], waiting["next_check"]), ("waiting", first["next_check"]))
+        self.search.return_value["jobs"] = [dict(HIT, url=URL[:-1] + "1")]
+        clock.return_value = start + 86400
+        self.assertIn("cooldown", pilot.once()["jobs"][0]["reason"])
+        self.submit.assert_called_once()
+        clock.return_value = start + 10 * 86400
+        self.assertEqual(pilot.once()["jobs"][0]["status"], "submitted")
+        self.assertEqual(self.submit.call_args.kwargs["days"], 1)
+        self.assertEqual(json.loads(plans.current()[1])["days"], 1)
 
     def test_unknown_routes_and_mismatched_titles_stay_manual(self):
         self.assertEqual(self.setup_plan(apply=True), 0)

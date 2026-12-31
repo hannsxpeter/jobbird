@@ -65,7 +65,9 @@ class ApprovalTests(unittest.TestCase):
             events.attach_mock(mock, name)
         markers = []
 
-        def submit(snapshot):
+        def submit(snapshot, *, still_authorized):
+            self.assertTrue(callable(still_authorized))
+            self.assertIs(still_authorized(), True)
             markers.extend(self.history.glob("*.attempt"))
             return True
 
@@ -74,7 +76,7 @@ class ApprovalTests(unittest.TestCase):
         self.assertEqual(events.mock_calls, [
             call.browser(URL, "Analyst"), call.recheck(), call.form.fill(CONTACTS, FILE),
             call.form.snapshot(), call.nonce(ANY), call.recheck(), call.form.snapshot(),
-            call.form.submit(STATE),
+            call.form.submit(STATE, still_authorized=ANY),
         ])
         preview, after = text.split(FILL)
         for value in (URL, "Analyst", *CONTACTS.values(), FILE["name"], "12 bytes", "may receive"):
@@ -208,7 +210,8 @@ class ApprovalTests(unittest.TestCase):
         self.recheck.side_effect = compete
         self.invoke(FILL, "", SUBMIT)
         self.assertEqual(self.form.fill.call_count, 2)
-        self.form.submit.assert_called_once_with(STATE)
+        self.form.submit.assert_called_once_with(STATE, still_authorized=ANY)
+        self.assertTrue(callable(self.form.submit.call_args.kwargs["still_authorized"]))
 
     def test_attempt_while_browser_opens_blocks_fill(self):
         @contextmanager
@@ -218,7 +221,8 @@ class ApprovalTests(unittest.TestCase):
 
         self.invoke(FILL, "", SUBMIT, open_form=slow_open)
         self.form.fill.assert_called_once_with(CONTACTS, FILE)
-        self.form.submit.assert_called_once_with(STATE)
+        self.form.submit.assert_called_once_with(STATE, still_authorized=ANY)
+        self.assertTrue(callable(self.form.submit.call_args.kwargs["still_authorized"]))
 
     def test_attempt_during_pre_fill_recheck_blocks_fill_and_submission(self):
         marker = self.history / (sha256(URL.encode()).hexdigest() + ".attempt")

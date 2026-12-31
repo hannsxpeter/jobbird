@@ -38,7 +38,7 @@ def _target(url, platforms=None):
 
 
 def _days(days):
-    return type(days) is int and 7 <= days <= 365
+    return type(days) is int and 1 <= days <= 365
 
 
 def _inputs(contacts, attachment, guest):

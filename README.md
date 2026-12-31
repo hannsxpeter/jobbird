@@ -42,6 +42,8 @@ Without the flag, `scout` searches the web through Exa. [Compare sources and see
 
 [Supported forms](docs/platforms.md#what-jobhawk-can-verify-and-submit) and [email applications](docs/autopilot.md#apply-by-email) each need your approval. The [report](docs/autopilot.md#reports) separates confirmed submissions, emails sent and steps that need you.
 
+**Avoid repeat applications.** JobHawk waits seven days between applications to the same employer by default. You can choose 1 to 365 days. [Connect an existing application log](docs/assisted-apply.md#connect-a-markdown-log) and [reserve a job before using a separate browser](docs/assisted-apply.md#apply-in-a-separate-browser). JobHawk cannot see clicks in unrelated tabs.
+
 ## What to do next
 
 - [See how jobs are ranked](docs/decision-tree.md) and [improve your CV](docs/profile-dna.md).

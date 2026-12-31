@@ -241,19 +241,18 @@ def _execute(*, slug, title, url, contacts, attachment, days, open_form=None, re
             ledger.check(history_dir, url, company=company)
             if recheck() is not True:
                 return _finish("The job could not be verified as unchanged.")
-            ledger.check(history_dir, url, company=company)
             if grant is not None:
                 grant.check()
-            identifier = None
+            identifier = claim = None
 
             def reserve():
-                nonlocal identifier, attempted
+                nonlocal identifier, claim, attempted
                 if identifier is not None:
                     return False
                 if grant is not None:
                     grant.check()
-                identifier = ledger.reserve(history_dir, url, mode="auto" if grant is not None else "review",
-                                            days=days, company=company)
+                identifier, claim = ledger.reserve(history_dir, url, mode="auto" if grant is not None else "review",
+                                                    days=days, company=company, with_row=True)
                 # Older Lever clients use a marker instead of the SQLite log.
                 if provider == "lever" and not _claim(marker):
                     raise ledger.Blocked(_DUPLICATE)
@@ -264,8 +263,20 @@ def _execute(*, slug, title, url, contacts, attachment, days, open_form=None, re
                 attempted = True
                 return True
 
+            def reserved():
+                return ledger.reserved(history_dir, url, company, claim)
+
+            def current():
+                if grant is not None:
+                    return grant.check() and reserved()
+                return sys.stdin.isatty() is True and sys.stdout.isatty() is True and reserved()
+
             if guest:
                 reserve()
+                if not reserved():
+                    return _finish()
+            else:
+                ledger.check(history_dir, url, company=company)
             if grant is not None and not employer_api:
                 form.fill_auto(contacts, attachment)
             else:
@@ -295,24 +306,6 @@ def _execute(*, slug, title, url, contacts, attachment, days, open_form=None, re
                 if not attempted:
                     return _finish("Stopped before API dispatch. Check the form, authorization and history.")
             elif guest:
-                def reserved():
-                    posting = ledger._posting(url, company)
-                    with ledger._journal(history_dir, posting=posting) as db:
-                        if db is None or db.execute(
-                            "SELECT company, alias, mode, status FROM applications WHERE provider=? AND job=?",
-                            (posting.provider, posting.key),
-                        ).fetchone() != (posting.company, posting.alias,
-                                         "auto" if grant is not None else "review", "unconfirmed"):
-                            return False
-                    return True
-
-                def current():
-                    if not reserved():
-                        return False
-                    if grant is not None:
-                        return grant.check()
-                    return sys.stdin.isatty() is True and sys.stdout.isatty() is True
-
                 if not current():
                     return _finish()
                 authorize = current
@@ -325,12 +318,9 @@ def _execute(*, slug, title, url, contacts, attachment, days, open_form=None, re
                     authorize = _RecurringPost(current, partial(scope.dispatch, locked_check))
                 receipt = form.submit(snapshot, still_authorized=authorize)
             else:
-                if not reserve():
+                if not reserve() or not reserved():
                     return _finish(_DUPLICATE)
-                if grant is None:
-                    receipt = form.submit(snapshot)
-                else:
-                    receipt = form.submit(snapshot, still_authorized=grant.check)
+                receipt = form.submit(snapshot, still_authorized=current)
             confirmed = receipt is True
             if confirmed:
                 ledger.confirm(history_dir, identifier)

@@ -141,7 +141,11 @@ Explain the separate choices for supported applicant forms, emailed CVs,
 cold pitches, text-only outreach, both kinds of company research, report
 email and Google Sheets. A computer must keep running.
 Automatic employer actions share a one-hour minimum and a seven-day
-employer cooldown by default. Leave unsupported steps to the applicant.
+employer cooldown by default. Use a different wait only at the applicant's
+explicit request. The supported range is 1 to 365 whole days. Show the
+requested `--cooldown-days` value for CV setup or `days` in a plan. Keep
+existing waits, the hourly minimum and the permanent duplicate block.
+Leave unsupported steps to the applicant.
 
 For a completed report the user shares, list confirmed form submissions,
 emailed applications, cold pitches, outreach, uncertain results, remaining manual steps, document versions
@@ -583,17 +587,28 @@ them to authorize a limited run once. For recurring runs explain Autopilot.
 Never launch it, answer a prompt or request credentials. Explain the local
 job block and seven-day company cooldown.
 
-Before a handoff, check for prior attempts at both the job and the employer
-across the user's authorized records, including applications made outside
-JobHawk. A new posting ID does not reset the company cooldown. A clear
-local check covers only recorded attempts. If history is incomplete,
-flag the check as incomplete. For multiple openings at one employer,
-recommend the strongest match and hold the others during the cooldown.
-Never switch to browser submission to get around a block.
+Check the job and the employer across authorized records before any
+handoff, including applications made outside JobHawk. When the applicant
+wants to include a Markdown log, show the [local preview and sync steps](https://github.com/hannsxpeter/jobhawk/blob/main/docs/assisted-apply.md#connect-a-markdown-log).
+Do not paste private logs into chat or treat a research report as a receipt.
+For a connected log, keep one row per application with the submission
+date, employer first, role and public job link. Distinguish `Submitted once.`
+from `Sent once.` and `Submitted once, no confirmation received.`.
+A new job ID does not reset an employer's waiting period. For multiple
+openings, recommend the strongest match and hold the others.
 
-For manual submissions, share
-the verified link and suggest `jobhawk applications --record URL`. LinkedIn
-records require `--company`. Employer APIs need separate authorization.
+For a separate browser, use the same verified employer identifier on
+every route. With permission, check `jobhawk applications --check URL
+--company SLUG` in the applicant's own installation. Stop if blocked,
+unavailable or incomplete. A clear check does not reserve the job.
+The applicant must run `jobhawk applications --reserve-browser URL
+--company SLUG` before entering information or uploading files. They
+can add `--cooldown-days N` only for a wait they choose explicitly.
+Never switch to another browser, job board or email route to bypass a
+block. If the result is uncertain, keep the reservation and do not retry.
+After a verified receipt, explain `jobhawk applications --confirm-browser
+URL --company SLUG`. Use `--record` only for an outside submission
+that was never reserved. Employer APIs need separate authorization.
 
 ## Use Hunter for one work contact on request
 

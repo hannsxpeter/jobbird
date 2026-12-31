@@ -40,6 +40,10 @@ flowchart TD
   Q -->|Himalayas leads| M
   A -->|Eligible| G["Check consent and history"]
   U -->|Separate permissions| G
+  LOG["Opted-in Markdown application log"] -->|One-way local sync| DB["Application ledger"]
+  DB -->|Posting and employer check| G
+  DB -->|Check and reserve| EXT["Separate browser handoff"]
+  EXT -->|Record outcome| DB
   G --> H["Reserve one shared hourly slot"]
   H -->|Form| L["Check guest form and receipt"]
   H -->|Mail| O["Email a CV or send a text introduction"]
@@ -309,7 +313,28 @@ never combines the two directories.
 | Search history | [Selection](../jobhawk/search.py) stores keys for returned jobs in `.jobhawk/history.sqlite3` beside the resume or configuration for `search`, `discover` and `watch`. A failed report write rolls back. `scout` and `rank` skip history. Supplemental chat results need the host's own history. |
 | Autopilot | Private settings, enrollment, pacing, Profile DNA, confirmed details and reports live in `~/.jobhawk/autopilot/`. See [data and controls](autopilot.md#data-and-controls) for what leaves the device. |
 | Connected services | The host reads [mail alerts](assistants.md#job-alerts-and-recruiter-emails) only on request. [Hunter](outreach.md) requires separate permission for a lookup. LinkedIn practice runs offline. |
-| Applications | [Assisted apply](assisted-apply.md) uses the [local application workflow](../jobhawk/apply.py). The separate [ledger](../jobhawk/ledger.py) in `~/.jobhawk/applications/` tracks attempts and manually recorded outcomes. It blocks repeat submissions and spaces applications to the same company by seven days by default. |
+| Applications | [Assisted apply](assisted-apply.md) uses the [local application workflow](../jobhawk/apply.py). The separate [ledger](../jobhawk/ledger.py) in `~/.jobhawk/applications/` tracks attempts, browser reservations and [imported application history](assisted-apply.md#connect-a-markdown-log). It blocks repeat postings and spaces attempts at one employer by seven days by default. The user can select 1 to 365 days. The recurring hourly limit is separate. |
+
+## Application history across routes
+
+On the applicant's explicit request, the [Markdown reader](../jobhawk/application_log.py)
+reads one local table. Links in the file identify postings. JobHawk
+never follows them during sync. The [ledger](../jobhawk/ledger.py)
+matches a public posting ID or a fingerprint and checks known employer
+aliases across previous observations. A later attempt keeps its own
+outcome and cannot shorten an existing wait.
+A date-only observation keeps its calendar date. The next local midnight
+serves as the upper bound for calculating the cooldown.
+
+The ledger checks the connected log when processing an attempt. JobHawk
+can record several past applications to one employer in a single import.
+Only the import can do this. A new attempt still needs a clear job and
+employer check. A separate browser must participate through
+[an explicit reservation](assisted-apply.md#apply-in-a-separate-browser).
+Unrelated browser tabs cannot be observed. Disconnecting the file retains
+the existing ledger. The separate enrollment marker tells JobHawk to stop
+if a registered database disappears. Keep it with the database during
+backups and upgrades. Profile refresh and the interview timeline stay separate.
 
 ## Check a change
 

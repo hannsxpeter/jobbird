@@ -143,9 +143,9 @@ jobhawk profile --refresh-saved "$HOME/Documents/Profiles" --auto-refresh off
 
 Refreshing a profile never runs a search or applies for a job. Review changed
 topics in [Autopilot setup](autopilot.md#choose-research-sources) before
-allowing online research. An application made outside JobHawk can be missing
-from the [application log](assisted-apply.md#application-log) even when it appears in your
-own notes. A profile refresh does not import those submissions.
+allowing online research. To include applications made outside JobHawk,
+[connect your application log](assisted-apply.md#connect-a-markdown-log)
+separately. Profile refresh never imports submissions.
 
 ### What a research plan means
 

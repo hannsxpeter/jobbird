@@ -36,6 +36,22 @@ FORM = """
 
 
 class GuardTests(unittest.TestCase):
+    def test_reviewed_post_requires_current_authorization_at_dispatch(self):
+        for check in (None, Mock(return_value=False), Mock(return_value=1), Mock(side_effect=ValueError)):
+            with self.subTest(check=check):
+                page, route = Mock(), Mock()
+                gate = lever._Gate(page, TARGET)
+                gate.ticket, gate.still_authorized = "once", check
+                route.request.frame, route.request.method, route.request.url = page.main_frame, "POST", TARGET
+                route.request.is_navigation_request.return_value = True
+                with patch.object(gate, "_upload", return_value=b"checked"):
+                    gate(route)
+                route.abort.assert_called_once()
+                route.fallback.assert_not_called()
+                self.assertIsNone(gate.sent)
+                if check is not None:
+                    check.assert_called_once_with()
+
     def test_canonical_role_only_before_launch(self):
         with patch.object(lever, "_browser") as launch:
             for url in (TARGET, URL + "/", URL + "#a", URL + "?a", URL.upper(),
@@ -100,6 +116,7 @@ class ChromiumTests(unittest.TestCase):
         cls.driver = cls.enterClassContext(sync_playwright())
 
     def setUp(self):
+        self.authorized = Mock(return_value=True)
         self.requests = []
         self.body = FORM
         self.response = "<h2>Application submitted!</h2>"
@@ -137,10 +154,11 @@ class ChromiumTests(unittest.TestCase):
         self.assertFalse(self.page.is_checked("[name=terms]"))
         self.assertEqual(self.page.input_value("[name=email]"), CONTACT["email"])
         self.assertEqual(self.page.input_value("[name=phone]"), "")
-        self.assertTrue(self.form.submit(state))
+        self.assertTrue(self.form.submit(state, still_authorized=self.authorized))
+        self.assertEqual(self.authorized.call_count, 2)
         self.assertTrue(self.uploaded)
         with self.assertRaises(ValueError):
-            self.form.submit(state)
+            self.form.submit(state, still_authorized=self.authorized)
         self.assertEqual(self.requests, [("GET", TARGET), ("POST", TARGET)])
 
     def test_unknown_outcome_never_retried(self):
@@ -149,28 +167,28 @@ class ChromiumTests(unittest.TestCase):
         self.body = FORM.replace("requestSubmit()", "submit()")
         self.open()
         state = self.form.snapshot()
-        self.assertFalse(self.form.submit(state))
+        self.assertFalse(self.form.submit(state, still_authorized=self.authorized))
         with self.assertRaises(ValueError):
-            self.form.submit(state)
+            self.form.submit(state, still_authorized=self.authorized)
         self.assertEqual(self.requests, [("GET", TARGET), ("POST", TARGET)])
 
     def test_conflicting_visible_outcomes_are_unconfirmed(self):
         self.response += "<h3>Application not submitted</h3>"
         self.open()
-        self.assertFalse(self.form.submit(self.form.snapshot()))
+        self.assertFalse(self.form.submit(self.form.snapshot(), still_authorized=self.authorized))
         self.assertEqual(self.requests, [("GET", TARGET), ("POST", TARGET)])
 
     def test_conflicting_lower_headings_are_unconfirmed(self):
         self.response += """<h4>Application not submitted</h4>
             <h5>Submission failed</h5><h6>Please try again</h6>"""
         self.open()
-        self.assertFalse(self.form.submit(self.form.snapshot()))
+        self.assertFalse(self.form.submit(self.form.snapshot(), still_authorized=self.authorized))
         self.assertEqual(self.requests, [("GET", TARGET), ("POST", TARGET)])
 
     def test_conflicting_aria_heading_is_unconfirmed(self):
         self.response += '<div role="heading" aria-level="4">Application not submitted</div>'
         self.open()
-        self.assertFalse(self.form.submit(self.form.snapshot()))
+        self.assertFalse(self.form.submit(self.form.snapshot(), still_authorized=self.authorized))
         self.assertEqual(self.requests, [("GET", TARGET), ("POST", TARGET)])
 
     def test_redirect_cannot_replay_upload(self):
@@ -185,7 +203,7 @@ class ChromiumTests(unittest.TestCase):
 
         self.context.route("**/*", respond)
         self.open()
-        self.assertFalse(self.form.submit(self.form.snapshot()))
+        self.assertFalse(self.form.submit(self.form.snapshot(), still_authorized=self.authorized))
         self.assertEqual(requests, [("GET", TARGET), ("POST", TARGET)])
 
     def test_preapproval_enter_click_scripts_and_cancellation(self):
@@ -259,7 +277,7 @@ class ChromiumTests(unittest.TestCase):
           history.replaceState(null, '', url)
         }""")
         with self.assertRaises(ValueError):
-            self.form.submit(state)
+            self.form.submit(state, still_authorized=self.authorized)
         self.assertEqual(self.requests, [("GET", TARGET)])
 
     def test_changed_answer_selection_terms_hidden_or_target_never_clicks(self):
@@ -277,7 +295,7 @@ class ChromiumTests(unittest.TestCase):
                 state = self.form.snapshot()
                 self.page.evaluate("f => { " + change + " }", self.page.query_selector("form"))
                 with self.assertRaises(ValueError):
-                    self.form.submit(state)
+                    self.form.submit(state, still_authorized=self.authorized)
                 self.page.evaluate("f => { " + undo + " }", self.page.query_selector("form"))
                 self.assertEqual(self.page.evaluate("window.clicks"), 0)
         self.assertEqual(self.requests, [("GET", TARGET)])
@@ -292,7 +310,7 @@ class ChromiumTests(unittest.TestCase):
           el.files = dt.files
         }""")
         with self.assertRaises(ValueError):
-            self.form.submit(state)
+            self.form.submit(state, still_authorized=self.authorized)
         self.assertEqual(self.page.evaluate("window.clicks"), 0)
         self.assertEqual(self.requests, [("GET", TARGET)])
 
@@ -309,9 +327,9 @@ class ChromiumTests(unittest.TestCase):
         self.assertEqual(state["missing"], ["option"])
         state["missing"].clear()
         with self.assertRaises(ValueError):
-            self.form.submit(state)
+            self.form.submit(state, still_authorized=self.authorized)
         self.page.check('[name=option][value=b]')
-        self.assertTrue(self.form.submit(self.form.snapshot()))
+        self.assertTrue(self.form.submit(self.form.snapshot(), still_authorized=self.authorized))
         self.assertEqual(self.requests, [("GET", TARGET), ("POST", TARGET)])
 
     def test_missing_required_answers_are_manual(self):
@@ -322,7 +340,7 @@ class ChromiumTests(unittest.TestCase):
         state = self.form.snapshot()
         self.assertCountEqual(state["missing"], ["location", "terms", "note"])
         with self.assertRaises(ValueError):
-            self.form.submit(state)
+            self.form.submit(state, still_authorized=self.authorized)
         self.assertEqual(self.page.evaluate("window.clicks"), 0)
         self.assertEqual(self.requests, [("GET", TARGET)])
 
@@ -338,7 +356,7 @@ class ChromiumTests(unittest.TestCase):
         state = self.form.snapshot()
         self.assertEqual(state["missing"], [])
         self.assertFalse(self.page.is_checked("[name=updates]"))
-        self.assertTrue(self.form.submit(state))
+        self.assertTrue(self.form.submit(state, still_authorized=self.authorized))
         self.assertEqual(self.requests, [("GET", TARGET), ("POST", TARGET)])
 
     def test_explicit_required_label_leaves_sibling_opt_in_optional(self):
@@ -355,7 +373,7 @@ class ChromiumTests(unittest.TestCase):
         state = self.form.snapshot()
         self.assertEqual(state["missing"], [])
         self.assertFalse(self.page.is_checked("#updates"))
-        self.assertTrue(self.form.submit(state))
+        self.assertTrue(self.form.submit(state, still_authorized=self.authorized))
         self.assertEqual(self.requests, [("GET", TARGET), ("POST", TARGET)])
 
     def test_reject_wrong_role_duplicate_and_prefill_before_touching_controls(self):
@@ -385,7 +403,7 @@ class ChromiumTests(unittest.TestCase):
           document.forms[0].addEventListener('formdata', e => e.formData.set('note', 'changed'))
         </script>"""
         self.open()
-        self.assertFalse(self.form.submit(self.form.snapshot()))
+        self.assertFalse(self.form.submit(self.form.snapshot(), still_authorized=self.authorized))
         self.assertEqual(self.requests, [("GET", TARGET)])
 
     def test_reordered_duplicate_answers_restored_during_formdata_are_blocked(self):
@@ -398,7 +416,7 @@ class ChromiumTests(unittest.TestCase):
           f.addEventListener('formdata', swap)
           </script>""")
         self.open()
-        self.assertFalse(self.form.submit(self.form.snapshot()))
+        self.assertFalse(self.form.submit(self.form.snapshot(), still_authorized=self.authorized))
         self.assertEqual(self.requests, [("GET", TARGET)])
 
     def test_replaced_file_restored_during_formdata_is_blocked(self):
@@ -414,12 +432,12 @@ class ChromiumTests(unittest.TestCase):
           })
           </script>""")
         self.open()
-        self.assertFalse(self.form.submit(self.form.snapshot()))
+        self.assertFalse(self.form.submit(self.form.snapshot(), still_authorized=self.authorized))
         self.assertEqual(self.requests, [("GET", TARGET)])
 
     def test_changed_inside_click_is_blocked(self):
         self.body = FORM.replace("window.clicks++;", "window.clicks++; this.form.note.value = 'changed';")
         self.open()
-        self.assertFalse(self.form.submit(self.form.snapshot()))
+        self.assertFalse(self.form.submit(self.form.snapshot(), still_authorized=self.authorized))
         self.assertEqual(self.page.evaluate("window.clicks"), 1)
         self.assertEqual(self.requests, [("GET", TARGET)])

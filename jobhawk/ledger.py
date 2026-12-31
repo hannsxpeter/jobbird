@@ -1,6 +1,7 @@
 """Local, durable reservation of public job IDs before any submission."""
 
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, ExitStack
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
@@ -13,7 +14,7 @@ from tempfile import TemporaryDirectory
 import time
 from urllib.parse import unquote, urlsplit
 
-from . import alerts, links, sources, storage, workable
+from . import alerts, application_log, links, sources, storage, workable
 
 
 class Blocked(Exception):
@@ -27,7 +28,9 @@ _DAY = 86_400_000_000
 _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 _UTC_END = (datetime.max.date() - _EPOCH.date()).days * _DAY + _DAY
 _MAX_BYTES = 32 * 1024 * 1024
-_MODES = ("auto", "review", "manual")
+_MODES = ("auto", "review", "manual", "browser")
+_EVIDENCE = ("unconfirmed", "sent", "confirmed")
+_REHEARSAL = ContextVar("rehearsal", default=False)
 _REQUISITION = r"(?:(?:r|jr|req|j|job)-?)?[0-9]+(?:-[0-9]+)*"
 
 
@@ -52,12 +55,15 @@ def _company(value):
 
 
 def _posting(url, company):
-    info = links.identify(url)
+    info = links.identify(application_log.posting_url(url))
     provider, canonical = info["provider"], info["url"]
     job, slug = info["id"], info["slug"]
     alias = _company(company) if company is not None else None
     if alias and alias.isdecimal():
         raise ValueError("Use a public company identifier containing a letter.")
+    if provider in ("unknown", "icims", "smartrecruiters", "lever-eu") and alias:
+        job = application_log.web_job(info)
+        return _Posting("web", job, alias, None, job + ".attempt")
     if info["kind"] != "job":
         raise ValueError(_INVALID)
     if provider == "linkedin":
@@ -109,11 +115,26 @@ _SCHEMA = (
     "CREATE INDEX newest ON applications(time)",
 )
 
+_LOG_SCHEMA = (
+    "CREATE TABLE log_sync (path TEXT NOT NULL, parent TEXT NOT NULL, days INTEGER NOT NULL)",
+    """CREATE TABLE logged (
+        provider TEXT NOT NULL, job TEXT NOT NULL, day TEXT NOT NULL, date_only INTEGER NOT NULL,
+        extra_day TEXT, extra_until INTEGER,
+        PRIMARY KEY (provider, job)
+    )""",
+    """CREATE TABLE log_employers (
+        provider TEXT NOT NULL, job TEXT NOT NULL, name TEXT NOT NULL,
+        PRIMARY KEY (provider, job, name)
+    )""",
+    "CREATE INDEX logged_employer ON log_employers(name)",
+)
+
 
 def _valid(provider, job, company, alias, when, retry, mode, status):
     if (not isinstance(company, str) or not re.fullmatch("[a-z0-9]{1,100}", company)
-            or not isinstance(job, str) or job.lower() != job or mode not in _MODES
-            or status not in ("unconfirmed", "confirmed") or (mode == "manual" and status != "confirmed")
+            or not isinstance(job, str) or job.lower() != job or mode not in (*_MODES, "log")
+            or status not in (_EVIDENCE if mode == "log" else ("unconfirmed", "confirmed"))
+            or (mode == "manual" and status != "confirmed")
             or type(when) is not int or type(retry) is not int or not 0 <= when < retry < _UTC_END
             or (retry - when) % _DAY or retry - when > 365 * _DAY):
         return False
@@ -129,24 +150,70 @@ def _valid(provider, job, company, alias, when, retry, mode, status):
     if provider == "workday":
         tenant, _, number = job.partition(":")
         return tenant == company and len(number) <= 64 and re.fullmatch(_REQUISITION, number)
+    if provider in ("web", "role"):
+        return (mode == "log" or provider == "web" and mode in ("manual", "browser")) and re.fullmatch(
+            "[a-f0-9]{64}", job)
     return False
 
 
 def _verify(db):
+    version, = db.execute("PRAGMA user_version").fetchone()
+    expected = _SCHEMA + (_LOG_SCHEMA if version == 2 else ())
     schema = db.execute("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY rowid LIMIT ?",
-                        (len(_SCHEMA) + 1,))
-    if (tuple(row[0] for row in schema) != _SCHEMA
-            or db.execute("PRAGMA user_version").fetchone() != (1,)
+                        (len(expected) + 1,))
+    if (version not in (1, 2) or tuple(row[0] for row in schema) != expected
             or db.execute("PRAGMA integrity_check(1)").fetchone() != ("ok",)):
         raise Blocked(_UNAVAILABLE)
     # Read-only SQLite integrity checks can skip CHECK constraints. Validate
     # every record, including ones a malformed employer key would hide from a lookup.
-    if not all(_valid(*row) for row in db.execute("SELECT * FROM applications")):
+    if not all(_valid(*row) and (version == 2 or row[6] != "log")
+               for row in db.execute("SELECT * FROM applications")):
         raise Blocked(_UNAVAILABLE)
+    if version == 1:
+        return None
+    config = db.execute("SELECT * FROM log_sync LIMIT 2").fetchall()
+    if len(config) != 1:
+        raise Blocked(_UNAVAILABLE)
+    path, parent, days = config[0]
+    if (not isinstance(path, str) or not isinstance(parent, str) or type(days) is not int
+            or not 1 <= days <= 365 or (not path and parent)
+            or path and (not re.fullmatch(r"\d+:\d+", parent) or str(application_log.source_path(path)) != path)):
+        raise Blocked(_UNAVAILABLE)
+    for name, linked in db.execute(
+            "SELECT e.name,l.day FROM log_employers e LEFT JOIN logged l USING(provider,job)"):
+        if linked is None or not isinstance(name, str) or not re.fullmatch("[a-z0-9]{1,100}", name):
+            raise Blocked(_UNAVAILABLE)
+    for day, date_only, extra, until, when, retry, mode in db.execute(
+            "SELECT l.day,l.date_only,l.extra_day,l.extra_until,a.time,a.next_allowed,a.mode "
+            "FROM logged l LEFT JOIN applications a USING(provider,job)"):
+        if (not isinstance(day, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", day)
+                or date_only not in (0, 1) or when is None or (mode == "log" and not date_only)
+                or date_only and mode not in ("log", "browser")):
+            raise Blocked(_UNAVAILABLE)
+        midnight = (datetime.fromisoformat(day).date() - _EPOCH.date()).days * _DAY + _DAY
+        if date_only and abs(midnight - when) > _DAY:
+            raise Blocked(_UNAVAILABLE)
+        if extra is not None or until is not None:
+            if (not isinstance(extra, str) or not re.fullmatch(r"\d{4}-\d\d-\d\d", extra)
+                    or type(until) is not int or not 0 < until < _UTC_END
+                    or mode == "log" and (extra >= day or until <= retry)):
+                raise Blocked(_UNAVAILABLE)
+            midnight = (datetime.fromisoformat(extra).date() - _EPOCH.date()).days * _DAY + _DAY
+            if not midnight < until <= midnight + 366 * _DAY:
+                raise Blocked(_UNAVAILABLE)
+    if db.execute("SELECT 1 FROM logged LEFT JOIN log_employers USING(provider,job) "
+                  "WHERE name IS NULL LIMIT 1").fetchone():
+        raise Blocked(_UNAVAILABLE)
+    if db.execute("SELECT 1 FROM applications a LEFT JOIN logged l USING(provider,job) "
+                  "WHERE mode='log' AND l.day IS NULL LIMIT 1").fetchone():
+        raise Blocked(_UNAVAILABLE)
+    return config[0]
 
 
 def _initialize(path):
     folder = path.parent
+    if folder.parent.name == storage.NAME:
+        folder.parent.mkdir(mode=0o700, exist_ok=True)
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     if os.name == "posix":
         # SQLite syncs the containing directory, but the directory itself may be new.
@@ -159,7 +226,11 @@ def _initialize(path):
     # including a truncated one. Concurrent initializers cannot replace the winner.
     with TemporaryDirectory(dir=folder) as directory:
         fresh = Path(directory) / path.name
-        fresh.touch(mode=0o600, exist_ok=False)
+        if os.name == "nt":
+            from . import reports
+            os.close(reports._private(str(fresh), os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+        else:
+            fresh.touch(mode=0o600, exist_ok=False)
         with closing(sqlite3.connect(fresh)) as db, db:
             db.execute("BEGIN IMMEDIATE")
             for statement in _SCHEMA:
@@ -179,24 +250,40 @@ def _stat(path):
 
 
 @contextmanager
-def _journal(folder, *, write=False, posting=None):
+def rehearsal():
+    """Include the latest log in a CLI rehearsal without persisting the preview."""
+    token = _REHEARSAL.set(True)
+    try:
+        yield
+    finally:
+        _REHEARSAL.reset(token)
+
+
+@contextmanager
+def _journal(folder, *, write=False, posting=None, refresh=True, create=False):
     try:
         # Approval can hold this path across form review. Check again on each open.
         if folder.parent.name == storage.NAME:
             storage.directory(folder.parent.parent)
+        if create:
+            application_log.check_destination(folder)
         path = folder / "ledger.sqlite3"
+        enrollment = folder / "log-sync.enrolled"
         directory = _stat(folder)
         if directory and not stat.S_ISDIR(directory.st_mode):
             raise Blocked(_UNAVAILABLE)
-        if posting and _stat(folder / posting.marker):
-            raise Blocked(_DUPLICATE)
+        marked = posting and _stat(folder / posting.marker)
         file = _stat(path)
         if file is None:
+            if _stat(enrollment) is not None:
+                raise Blocked(_UNAVAILABLE)
             if any(_stat(path.with_name(path.name + suffix)) for suffix in ("-journal", "-wal", "-shm")):
                 # A concurrent initializer may already have started a transaction.
                 file = path.lstat()
         if file is None:
-            if not write or not posting:
+            if marked:
+                raise Blocked(_DUPLICATE)
+            if not write or not (posting or create):
                 yield None
                 return
             _initialize(path)
@@ -207,9 +294,14 @@ def _journal(folder, *, write=False, posting=None):
         # Even a reader may need SQLite to roll back an interrupted write.
         # mode=rw never creates a database if it disappeared after the stat.
         uri = path.absolute().as_uri() + "?mode=rw"
-        with closing(sqlite3.connect(uri, uri=True, timeout=5)) as db, db:
+        with closing(sqlite3.connect(uri, uri=True, timeout=5)) as db, db, ExitStack() as stack:
             db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 4096)
             db.execute("PRAGMA trusted_schema=OFF")
+            # Keep original unbound preflights read-only. If setup races this
+            # read, the transaction below must see either v1 or a writer lock.
+            preview = not write and _REHEARSAL.get()
+            if refresh and not write and not preview:
+                write = db.execute("PRAGMA user_version").fetchone() == (2,)
             if write:
                 db.execute("PRAGMA synchronous=EXTRA")
                 db.execute("PRAGMA fullfsync=ON")
@@ -220,61 +312,278 @@ def _journal(folder, *, write=False, posting=None):
                 pages = _MAX_BYTES // db.execute("PRAGMA page_size").fetchone()[0]
                 if db.execute(f"PRAGMA max_page_count={pages}").fetchone() != (pages,):
                     raise Blocked(_UNAVAILABLE)
-            _verify(db)
-            yield db
+            config = _verify(db)
+            enrolled = _stat(enrollment)
+            if (config is None) != (enrolled is None):
+                raise Blocked(_UNAVAILABLE)
+            if enrolled is not None:
+                application_log.private_journal(enrollment)
+                if enrolled.st_size:
+                    raise Blocked(_UNAVAILABLE)
+            source = None
+            if config is not None or create:
+                application_log.private_journal(path)
+            if refresh and config and config[0]:
+                if preview:
+                    copy = stack.enter_context(closing(sqlite3.connect(":memory:")))
+                    db.backup(copy)
+                    db = copy
+                elif not write:
+                    raise Blocked(_UNAVAILABLE)
+                source, table = _read_log(config[0], config[1])
+                _import(db, table, config[2])
+            if not marked:
+                yield db
+            if source:
+                source.verify()
+            if config is not None or create:
+                application_log.private_journal(path)
+                if not os.path.samestat(file, path.lstat()):
+                    raise Blocked(_UNAVAILABLE)
+                # Mark first enrollment before commit under the SQLite writer
+                # lock. Losing either half must block, even after disconnection.
+                if enrolled is None:
+                    application_log.mark_enrolled(enrollment)
+                elif not os.path.samestat(enrolled, enrollment.lstat()):
+                    raise Blocked(_UNAVAILABLE)
             # An older client can claim a marker without taking SQLite's lock.
             # Recheck before commit. The sender still needs its exclusive claim.
-            if posting and _stat(folder / posting.marker):
+            if not marked and posting and _stat(folder / posting.marker):
                 raise Blocked(_DUPLICATE)
+        if marked:
+            raise Blocked(_DUPLICATE)
     except storage.UpgradeRequired as exc:
         raise Blocked(str(exc)) from None
-    except (OSError, sqlite3.Error, UnicodeError, OverflowError):
+    except application_log.Invalid as exc:
+        if not refresh:
+            raise
+        raise Blocked(str(exc)) from None
+    except (OSError, sqlite3.Error, ValueError, OverflowError):
         raise Blocked(_UNAVAILABLE) from None
 
 
-def _check(db, posting):
-    if db.execute("SELECT 1 FROM applications WHERE provider=? AND job=?",
-                  (posting.provider, posting.key)).fetchone():
-        raise Blocked(_DUPLICATE)
-    retry = 0
-    for name in (posting.company, posting.alias):
-        if name:
-            for field in ("company", "alias"):
-                query = f"SELECT max(next_allowed) FROM applications WHERE {field}=?"
-                retry = max(retry, db.execute(query, (name,)).fetchone()[0] or 0)
-    now = int(time.time() * 1_000_000)
+def _historical(entry):
+    try:
+        if not entry.urls:
+            return _Posting("role", entry.role, entry.company, None, "")
+        postings = [_posting(url, entry.company) for url in entry.urls]
+        if len({(p.provider, p.key, p.company) for p in postings}) != 1:
+            raise ValueError
+        return postings[0]
+    except ValueError:
+        raise application_log.Invalid(entry.line) from None
+
+
+def _read_log(path, parent=None):
+    source, (entries, skipped) = application_log.read(path, parent)
+    return source, ([(entry, _historical(entry)) for entry in entries], skipped)
+
+
+def _import(db, table, days):
+    """Historical evidence never grants permission. Keep a single row per job."""
+    entries, skipped = table
+    rows = dict(imported=[], reconciled=[], unchanged=[], skipped=skipped)
+    for entry, p in entries:
+        key = p.provider, p.key
+        prior = db.execute(
+            "SELECT a.company,a.alias,time,next_allowed,mode,status,l.day,l.date_only,l.extra_day,l.extra_until "
+            "FROM applications a "
+            "LEFT JOIN logged l USING(provider,job) WHERE a.provider=? AND a.job=?", key).fetchone()
+        # Even a stale or same-day observation may supply a new employer name.
+        names = db.executemany("INSERT INTO log_employers VALUES (?,?,?) ON CONFLICT DO NOTHING",
+                               [(*key, name) for name in (p.company, p.alias) if name])
+        outcome = "reconciled" if names.rowcount else "unchanged"
+        bound = entry.bound
+        if prior is None:
+            day, date_only, extra, until = entry.day, 1, None, None
+            row = (*key, p.company, p.alias, bound, bound + days * _DAY, "log", entry.status)
+            if not _valid(*row):
+                raise application_log.Invalid(entry.line)
+            db.execute("INSERT INTO applications VALUES (?,?,?,?,?,?,?,?)", row)
+            outcome = "imported"
+        else:
+            company, alias, when, retry, mode, status, day, date_only, extra, until = prior
+            latest = max(day or "", extra or "")
+            if entry.day < latest:
+                rows[outcome].append(entry.line)
+                continue
+            # A stale note or sent email cannot supply a receipt. Do not
+            # confirm a native in-flight attempt behind the browser's back.
+            receipt = (mode == "browser" and status == "unconfirmed" and bound > when
+                       and entry.status == "confirmed" and company == p.company
+                       and (alias is None or alias in (p.company, p.alias)))
+            later = (mode != "log" and entry.day > latest and entry.day > (day if date_only else
+                     datetime.fromtimestamp(when // 1_000_000).date().isoformat()))
+            # An email may first appear after reconciliation, even in a later sync.
+            email = (mode == "browser" and date_only and entry.status == "sent"
+                     and entry.day == day and extra != day)
+            updated = day != entry.day or _EVIDENCE.index(entry.status) > _EVIDENCE.index(status)
+            if receipt or mode == "log" and updated:
+                if receipt:
+                    deadline = bound + (retry - when)
+                    if not later and extra is None:
+                        # Remember that the reservation day already has its own wait.
+                        extra, until = entry.day, deadline
+                elif day == entry.day:
+                    bound, deadline = when, retry
+                else:
+                    # New day, new policy. Keep an older promise only until
+                    # its original deadline, never restart its duration.
+                    deadline = bound + days * _DAY
+                    if retry > (until or 0):
+                        extra, until = day, retry
+                    if until <= deadline:
+                        extra, until = None, None
+                db.execute("UPDATE applications SET time=?, next_allowed=?, status=? WHERE provider=? AND job=?",
+                           (bound, deadline, entry.status, *key))
+                day, date_only = entry.day, 1
+                outcome = "reconciled"
+            elif later or email:
+                extra, until = entry.day, max(until or 0, bound + days * _DAY)
+                outcome = "reconciled"
+            elif day:
+                rows[outcome].append(entry.line)
+                continue
+        db.execute("INSERT INTO logged VALUES (?,?,?,?,?,?) ON CONFLICT(provider,job) "
+                   "DO UPDATE SET day=excluded.day, date_only=excluded.date_only, "
+                   "extra_day=excluded.extra_day, extra_until=excluded.extra_until",
+                   (*key, day or entry.day, date_only or 0, extra, until))
+        rows[outcome].append(entry.line)
+    return {"rows": rows, **{k: len(v) for k, v in rows.items()}}
+
+
+def _days(days):
+    if type(days) is not int or not 1 <= days <= 365:
+        raise ValueError("Choose a cooldown of 1 to 365 days.")
+
+
+def sync_log(folder, path, *, days=7, dry_run=False):
+    """Preview in memory or atomically bind a validated source and import it."""
+    _days(days)
+    try:
+        source, table = _read_log(path)
+    except application_log.Invalid:
+        raise
+    except (OSError, ValueError, OverflowError):
+        raise application_log.Invalid() from None
+
+    def sync(db):
+        source.verify()
+        if db.execute("PRAGMA user_version").fetchone() == (1,):
+            for sql in _LOG_SCHEMA:
+                db.execute(sql)
+            db.execute("PRAGMA user_version=2")
+        db.execute("DELETE FROM log_sync")
+        db.execute("INSERT INTO log_sync VALUES (?,?,?)", (str(source.path), source.parent, days))
+        result = _import(db, table, days)
+        source.verify()
+        return dict(result, dry_run=dry_run)
+
+    with _journal(folder, write=not dry_run, create=not dry_run, refresh=False) as db:
+        if not dry_run:
+            return sync(db)
+        with closing(sqlite3.connect(":memory:")) as preview:
+            if db is None:
+                for sql in _SCHEMA:
+                    preview.execute(sql)
+                preview.execute("PRAGMA user_version=1")
+            else:
+                db.backup(preview)
+            return sync(preview)
+
+
+def stop_log_sync(folder):
+    """Disable future reads even if the source is missing. Retain all evidence."""
+    with _journal(folder, write=True, refresh=False) as db:
+        if db is not None and db.execute("PRAGMA user_version").fetchone() == (2,):
+            db.execute("UPDATE log_sync SET path='', parent=''")
+
+
+def _conflict(db, posting, now, *, own=None):
+    key = posting.provider, posting.key
+    row = db.execute("SELECT * FROM applications WHERE provider=? AND job=?", key).fetchone()
+    synced = db.execute("PRAGMA user_version").fetchone() == (2,)
+    if row != own or (own and synced and db.execute(
+            "SELECT 1 FROM logged WHERE provider=? AND job=?", key).fetchone()):
+        return _DUPLICATE
+    # Expired records still establish aliases. Visit each name once, with
+    # at most three indexed lookups per name in the size-limited journal.
+    fields = ("a.company", "a.alias") + (("e.name",) if synced else ())
+    join = ("LEFT JOIN logged l USING(provider,job) LEFT JOIN log_employers e USING(provider,job)"
+            if synced else "")
+    deadline = "max(a.next_allowed,coalesce(l.extra_until,0))" if synced else "a.next_allowed"
+    query = f"SELECT a.provider,a.job,{deadline},{','.join(fields)} FROM applications a {join}"
+    pending = {posting.company, posting.alias} - {None}
+    seen, retry = set(), 0
+    while pending:
+        name = pending.pop()
+        seen.add(name)
+        for field in fields:
+            for provider, job, until, *names in db.execute(f"{query} WHERE {field}=?", (name,)):
+                pending.update(n for n in names if n and n not in seen)
+                if (provider, job) != key:
+                    retry = max(retry, until)
     if retry > now:
-        raise Blocked(f"Employer cooldown in effect until {_utc(retry)}.")
-    return now
+        return f"Employer cooldown in effect until {_utc(retry)}."
 
 
 def check(folder: Path, url: str, *, company=None) -> None:
-    """Read-only preflight. Only reserve can authorize a new attempt."""
+    """Refresh an opted-in log, without reserving or authorizing anything."""
     posting = _posting(url, company)
     with _journal(folder, posting=posting) as db:
-        if db is not None:
-            _check(db, posting)
+        error = db is not None and _conflict(db, posting, int(time.time() * 1_000_000))
+    # A refusal must still commit newly discovered historical evidence.
+    if error:
+        raise Blocked(error)
 
 
-def reserve(folder: Path, url: str, *, mode, days=7, company=None) -> str:
+def reserve(folder: Path, url: str, *, mode, days=7, company=None, with_row=False):
     """Check and commit under one writer lock. Never release a lost receipt."""
-    if type(mode) is not str or mode not in _MODES:
-        raise ValueError("Choose auto, review or manual mode.")
-    if type(days) is not int or not 1 <= days <= 365:
-        raise ValueError("Choose a cooldown of 1 to 365 days.")
+    if type(mode) is not str or mode not in _MODES or (mode == "browser" and company is None):
+        raise ValueError("Choose an application mode and supply a company for browser reservations.")
+    _days(days)
     posting = _posting(url, company)
+    if posting.provider == "web" and mode not in ("manual", "browser"):
+        raise ValueError(_INVALID)
     status = "confirmed" if mode == "manual" else "unconfirmed"
     with _journal(folder, write=True, posting=posting) as db:
-        now = _check(db, posting)
-        row = (posting.provider, posting.key, posting.company, posting.alias,
-               now, now + days * _DAY, mode, status)
-        if not _valid(*row):
-            raise Blocked(_UNAVAILABLE)
-        db.execute("INSERT INTO applications VALUES (?, ?, ?, ?, ?, ?, ?, ?)", row)
-    return f"{posting.provider}:{posting.key}"
+        now = int(time.time() * 1_000_000)
+        error = _conflict(db, posting, now)
+        if not error:
+            row = (posting.provider, posting.key, posting.company, posting.alias,
+                   now, now + days * _DAY, mode, status)
+            if not _valid(*row):
+                raise Blocked(_UNAVAILABLE)
+            db.execute("INSERT INTO applications VALUES (?, ?, ?, ?, ?, ?, ?, ?)", row)
+    if error:
+        raise Blocked(error)
+    identifier = f"{posting.provider}:{posting.key}"
+    return (identifier, row) if with_row else identifier
 
 
-def confirm(folder: Path, identifier: str) -> None:
+def reserved(folder, url, company, row, *, email=False):
+    """Recheck the exact in-flight reservation, excluding only its own wait."""
+    if not row or row[6] not in ("auto", "review") or row[7] != "unconfirmed":
+        return False
+    posting = _posting(url, company)
+    if row[:4] != (posting.provider, posting.key, posting.company, posting.alias):
+        return False
+    # Only the Lever form owns a legacy marker. CV email must still refuse one.
+    owns_marker = posting.provider == "lever" and not email
+    with _journal(folder, posting=None if owns_marker else posting) as db:
+        if db is None or owns_marker and not _stat(folder / posting.marker):
+            return False
+        return not _conflict(db, posting, int(time.time() * 1_000_000), own=row)
+
+
+def confirm_browser(folder, url, company):
+    if company is None:
+        raise ValueError
+    posting = _posting(url, company)
+    confirm(folder, f"{posting.provider}:{posting.key}", browser=posting)
+
+
+def confirm(folder: Path, identifier: str, *, browser=None) -> None:
     """Start the full reserved cooldown at the first definite receipt."""
     if not isinstance(identifier, str) or len(identifier) > 180:
         raise Blocked(_UNAVAILABLE)
@@ -282,11 +591,12 @@ def confirm(folder: Path, identifier: str) -> None:
     with _journal(folder, write=True) as db:
         if db is None:
             raise Blocked(_UNAVAILABLE)
-        row = db.execute("SELECT time, next_allowed, status FROM applications WHERE provider=? AND job=?",
-                         (provider, job)).fetchone()
-        if row is None:
+        row = db.execute("SELECT time, next_allowed, status, mode, company, alias FROM applications "
+                         "WHERE provider=? AND job=?", (provider, job)).fetchone()
+        if (row is None or row[3] == "log" or (row[3] == "browser") != (browser is not None)
+                or browser and row[4:] != (browser.company, browser.alias)):
             raise Blocked(_UNAVAILABLE)
-        when, retry, status = row
+        when, retry, status = row[:3]
         if status == "confirmed":
             return
         delta = max(0, int(time.time() * 1_000_000) - when)
@@ -304,10 +614,14 @@ def recent(folder: Path, limit=20) -> list[dict]:
     with _journal(folder) as db:
         if db is None:
             return []
-        rows = db.execute("SELECT time, provider, company, job, status, mode, next_allowed "
-                          "FROM applications ORDER BY time DESC, rowid DESC LIMIT ?", (limit,))
+        dates = db.execute("PRAGMA user_version").fetchone() == (2,)
+        columns = "max(a.next_allowed,coalesce(l.extra_until,0)),l.day,l.date_only" if dates else "a.next_allowed,NULL,NULL"
+        join = "LEFT JOIN logged l USING(provider,job)" if dates else ""
+        rows = db.execute(f"SELECT a.time,a.provider,a.company,a.job,a.status,a.mode,{columns} "
+                          f"FROM applications a {join} ORDER BY a.time DESC, a.rowid DESC LIMIT ?", (limit,))
         return [
-            {"time": _utc(when), "provider": provider, "company": company, "job": job.rsplit(":", 1)[-1],
-             "status": status, "mode": mode, "next_allowed": _utc(retry)}
-            for when, provider, company, job, status, mode, retry in rows
+            {"provider": provider, "company": company, "job": job.rsplit(":", 1)[-1],
+             "status": status, "mode": mode, "next_allowed": _utc(retry),
+             **({"time": day, "precision": "date"} if date_only else {"time": _utc(when)})}
+            for when, provider, company, job, status, mode, retry, day, date_only in rows
         ]

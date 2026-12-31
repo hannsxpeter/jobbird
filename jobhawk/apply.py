@@ -11,7 +11,8 @@ import secrets
 import sys
 import warnings
 
-from . import approval, boards, fit, ledger, links, platforms, preparation, priority, resume, review, storage, workable
+from . import application_log, approval, boards, fit, ledger, links, platforms, preparation, priority
+from . import resume, review, storage, workable
 
 
 _TYPES = {
@@ -165,7 +166,38 @@ def _folder():
 
 def history(args):
     """Manage local records without reading a resume or visiting any provider."""
+    syncing = args.sync_log is not None or args.stop_log_sync
     try:
+        if args.dry_run and args.sync_log is None:
+            raise ValueError
+        if syncing:
+            if args.company is not None or args.limit != 20 or args.stop_log_sync and args.cooldown_days != 7:
+                raise ValueError
+            if args.stop_log_sync:
+                ledger.stop_log_sync(_folder())
+                print(json.dumps({"stopped": True}) if args.json else "Log sync stopped. History retained.")
+            else:
+                result = ledger.sync_log(_folder(), args.sync_log, days=args.cooldown_days, dry_run=args.dry_run)
+                if args.json:
+                    print(json.dumps(result))
+                else:
+                    print("Preview only." if args.dry_run else "Local log sync enabled.")
+                    for key, lines in result["rows"].items():
+                        print(key, len(lines), "| lines", ", ".join(map(str, lines)) or "none")
+            return 0
+        if args.reserve_browser is not None or args.confirm_browser is not None:
+            if not args.company or args.json or args.limit != 20:
+                raise ValueError
+            if args.reserve_browser is not None:
+                ledger.reserve(_folder(), args.reserve_browser, company=args.company, days=args.cooldown_days,
+                               mode="browser")
+                print("Reserved locally. No application sent or authorized. Do not retry an unknown outcome.")
+            else:
+                if args.cooldown_days != 7:
+                    raise ValueError
+                ledger.confirm_browser(_folder(), args.confirm_browser, args.company)
+                print("Browser receipt recorded locally.")
+            return 0
         url = args.record or args.check
         if not url and not args.company and args.cooldown_days == 7:
             rows = ledger.recent(_folder(), args.limit)
@@ -193,10 +225,14 @@ def history(args):
         ledger.reserve(_folder(), url, mode="manual", days=args.cooldown_days, company=args.company)
         print("Recorded locally. No application was sent.")
         return 0
-    except (ledger.Blocked, storage.UpgradeRequired) as exc:
-        print(str(exc))
-    except (ValueError, OSError, KeyboardInterrupt, EOFError):
-        print("Check the posting link, company identifier and local log.")
+    except (ledger.Blocked, storage.UpgradeRequired, ValueError, OSError, KeyboardInterrupt, EOFError) as exc:
+        message = (str(exc) if isinstance(exc, (ledger.Blocked, storage.UpgradeRequired, application_log.Invalid))
+                   else "Check the posting link, company identifier and local log.")
+        rows = getattr(exc, "rows", [])
+        if syncing and args.json:
+            print(json.dumps({"error": message, "rows": rows}))
+        else:
+            print(message, *rows)
     return 2
 
 

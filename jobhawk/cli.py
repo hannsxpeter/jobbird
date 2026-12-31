@@ -56,6 +56,11 @@ def _arguments(argv):
             # Even the root parser can quote paths after a misplaced flag.
             mode = argv[0] if argv and argv[0] in commands.choices else next(
                 (arg for arg in argv if arg in _GUIDANCE_ERRORS), None)
+            if mode == "applications":
+                message = "Check the applications options."
+                if "--json" in argv:
+                    print(json.dumps({"error": message, "rows": []}))
+                    self.exit(2)
             if mode in _GUIDANCE_ERRORS:
                 if "--json" in argv:
                     print(json.dumps(guidance_error(mode)))
@@ -144,7 +149,15 @@ def _arguments(argv):
     action = log.add_mutually_exclusive_group()
     action.add_argument("--record", metavar="URL", help="record an application you submitted elsewhere")
     action.add_argument("--check", metavar="URL", help="check one job and company against local history")
-    log.add_argument("--json", action="store_true", help="print history as JSON")
+    action.add_argument("--sync-log", metavar="ABSOLUTE_PATH",
+                        help="import one local Markdown log and refresh it on future checks")
+    action.add_argument("--stop-log-sync", action="store_true", help="stop reading the log and keep history")
+    action.add_argument("--reserve-browser", metavar="URL",
+                        help="reserve locally before an authorized outside application, requires --company")
+    action.add_argument("--confirm-browser", metavar="URL",
+                        help="record a verified receipt for your browser reservation, requires --company")
+    log.add_argument("--dry-run", action="store_true", help="preview --sync-log without saving or registering")
+    log.add_argument("--json", action="store_true", help="print history or a log sync summary as JSON")
     log.add_argument("--limit", type=_limit, default=20, help="list the latest 1 to 100 entries")
     for cmd in (apply, log):
         cmd.add_argument("--cooldown-days", type=_days, default=7, help="days to wait after this attempt (1 to 365)")
@@ -298,9 +311,11 @@ def _outreach(args, on_report):
             if args.demo:
                 report = linkedin_lab.rehearse(action, linkedin_lab.DEMO[action])
             else:
+                from . import ledger
                 from .apply import _folder
                 folder = _folder() if action == "apply" else None
-                report = linkedin_lab.rehearse(action, _one_record(args.input), folder=folder)
+                with ledger.rehearsal():
+                    report = linkedin_lab.rehearse(action, _one_record(args.input), folder=folder)
             if report["status"] == "blocked":
                 code = 1
         elif args.composio_account is not None:

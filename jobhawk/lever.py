@@ -44,8 +44,7 @@ class _Gate:
         self.invalid = False
 
     def require_authorization(self):
-        if self.auto_parts is not None and (not callable(self.still_authorized)
-                                            or self.still_authorized() is not True):
+        if not callable(self.still_authorized) or self.still_authorized() is not True:
             raise ValueError(_STOP)
 
     def _upload(self, request):

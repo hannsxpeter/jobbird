@@ -155,6 +155,24 @@ class PacingTests(unittest.TestCase):
         self.clock.return_value += 0.25
         engine.finish(self.folder, self.reserve(SECOND), "submitted")
 
+    def test_one_day_keeps_the_shared_hour_and_permanent_duplicate_checks(self):
+        engine.initialize(self.folder)
+        engine.finish(self.folder, self.outreach(days=1), "sent")
+        self.clock.return_value += HOUR - 1
+        with self.assertRaisesRegex(engine.Blocked, "waiting period"):
+            self.reserve(OTHER, days=1)
+        self.clock.return_value = START + DAY - 1
+        with self.assertRaisesRegex(engine.Blocked, "cooldown"):
+            self.reserve(SECOND, days=1)
+        self.clock.return_value += 1
+        with self.assertRaisesRegex(engine.Blocked, "cooldown"):
+            self.reserve(SECOND)
+        with self.assertRaisesRegex(engine.Blocked, "already"):
+            self.reserve(days=1)
+        with self.assertRaisesRegex(engine.Blocked, "already"):
+            self.outreach(OTHER, days=1)
+        engine.finish(self.folder, self.reserve(SECOND, days=1), "submitted")
+
     def test_rollback_and_invalid_finish_leave_pending_action_intact(self):
         engine.initialize(self.folder)
         self.clock.return_value -= 1
@@ -192,7 +210,7 @@ class PacingTests(unittest.TestCase):
                      *({"kind": "outreach", "recipient": bad} for bad in
                        ("bad", "a,b@example.test", EMAIL + "," + EMAIL, EMAIL + "\n", None, "a@" + "a" * 256)),
                      *({"hours": n} for n in (False, True, 0, -1, 1.5, "2", 10**12)),
-                     *({"days": n} for n in (True, 0, -1, 6, 7.5, "7", 366))):
+                     *({"days": n} for n in (True, False, 0, -1, 1.0, 7.5, "7", 366, None))):
             with self.subTest(opts=opts), self.assertRaises(engine.Blocked) as stopped:
                 self.reserve(**opts)
             self.assertNotIn("private", str(stopped.exception))

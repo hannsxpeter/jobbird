@@ -173,10 +173,11 @@ def send(row, info, action, plan, track, text, attachment, *, active, guard, fol
     from . import plans
 
     authorized = False
+    history = reservation = None
 
     @contextmanager
     def authorize():
-        nonlocal authorized
+        nonlocal authorized, history, reservation
         if info["provider"] == "greenhouse" and (active() is not True or apply._verified(info) != job):
             yield False
             return
@@ -187,14 +188,19 @@ def send(row, info, action, plan, track, text, attachment, *, active, guard, fol
                 return
             provider, number, company = ledger.identity(row["url"])
             key = company + ":" + number if provider == "workday" else number
-            claim = ledger.reserve(apply._folder(), row["url"], mode="auto", days=plan["days"])
+            history = apply._folder()
+            claim, reservation = ledger.reserve(history, job.url, mode="auto", days=plan["days"], with_row=True)
             authorized = claim == provider + ":" + key and time.time() < due
             yield authorized
 
     def recheck():
         # plans.dispatch still holds the settings lock. active() would try to acquire it again.
         nonlocal authorized
-        authorized = (authorized and engine.pending(folder, ticket, recipient=action["to"]) is True
+        if not authorized:
+            return False
+        authorized = False
+        authorized = (engine.pending(folder, ticket, recipient=action["to"]) is True
+                      and ledger.reserved(history, job.url, None, reservation, email=True) is True
                       and time.time() < due)
         return authorized
 
