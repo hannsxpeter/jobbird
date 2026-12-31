@@ -14,7 +14,7 @@ from tempfile import NamedTemporaryFile
 import time
 
 from . import (apply, ats, boards, engine, fit, hunt, ledger, mailapply, plans, platforms, priority,
-               profiles, reports, suitability)
+               profiles, reports, storage, suitability)
 
 _NO_CONTACT = re.compile(
     r"\b(?:no|do not|don['’]t|refrain from|without|avoid|not accept|discourage|prohibit)"
@@ -220,7 +220,7 @@ def _deliver(report, token, plan, active, *, local_only=False):
     mail = plan["mail"]
     if mail and mail.get("report_to"):
         if not active() or not reports.email(mail["account"], mail["service"], mail["report_to"],
-                                             "Jobbird run " + report["run_id"],
+                                             "JobHawk run " + report["run_id"],
                                              reports.render(report, local=False), guard=guard):
             report["errors"].append("Report email unconfirmed. Check Sent. No automatic retry.")
     if plan["sheet"]:
@@ -407,7 +407,10 @@ def command(args):
             reports.export(report, args.out)
         print(json.dumps(report) if args.json else reports.render(report))
         return 0
+    except storage.UpgradeRequired as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     except (ValueError, KeyError, IndexError, TypeError, OSError, sqlite3.Error, engine.Blocked,
             RecursionError, EOFError, KeyboardInterrupt):
-        print("Jobbird stopped. Check your files, private directory and setup. See docs/autopilot.md.", file=sys.stderr)
+        print("JobHawk stopped. Check your files, private directory and setup. See docs/autopilot.md.", file=sys.stderr)
         return 2

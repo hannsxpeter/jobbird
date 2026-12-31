@@ -8,7 +8,7 @@ A screening outlook describes the available evidence. The chance of an offer rem
 
 Use this guide once per opening, even if you found it on LinkedIn, in an
 email and on the employer's site. Compare the routes the employer accepts.
-Jobbird applies this tree automatically. Try `python3 -m jobbird demo`
+JobHawk applies this tree automatically. Try `python3 -m jobhawk demo`
 to compare four fictional openings. No account or setup is needed.
 
 Each search result includes `rank` and a `decision` with fit, status,
@@ -54,7 +54,7 @@ checks role titles, seniority and skills. It may miss synonyms, split
 sentences or work outside its English vocabulary. Watchlists without a
 resume can show a preference match but cannot establish a strong fit.
 
-A public employer board can confirm a listing. Jobbird treats remote feed
+A public employer board can confirm a listing. JobHawk treats remote feed
 results, LinkedIn leads and pasted text as unverified until checked. An
 explicit closure overrides an open flag. The local constraint check can
 flag location, authorization, credentials and pay. It also checks required
@@ -87,13 +87,13 @@ crosses the 10-minute cutoff, mark effort **unknown** until you can check.
 The local estimator starts with five minutes for a ready resume and
 contact details. It adds time for required questions and documents.
 A stated application duration takes precedence over a general estimate.
-Jobbird checks up to five public Greenhouse forms per search. For other
+JobHawk checks up to five public Greenhouse forms per search. For other
 roles it relies on posting instructions or supplied evidence. A platform
 name alone never sets the time. A check can miss later or conditional steps.
 
 A required yes or no question about a cover letter counts as a short
 answer. A required letter upload counts as writing a letter. With a
-ready resume and no other steps, Jobbird estimates seven minutes for
+ready resume and no other steps, JobHawk estimates seven minutes for
 the first form and 25 for the second. These are planning estimates.
 Check [letter instructions and conflicting signals](applications.md#decide-whether-to-write-a-letter)
 before preparing documents.
@@ -117,7 +117,7 @@ especially near a deadline. Use spare time for opportunistic applications.
 Revisit a deferred role if you find a shorter accepted route or stronger
 evidence of fit.
 
-Jobbird sorts quick wins first, then roles worth investing in, opportunistic
+JobHawk sorts quick wins first, then roles worth investing in, opportunistic
 roles, unresolved checks, deferred roles and skips. Within each group it
 prefers stronger fit, then shorter known times, then more matching terms.
 Unknown effort never counts as zero. Confirmed applications and unverified
@@ -177,7 +177,7 @@ a private list outside the checkout, or try these fictional examples.
 ```
 
 ```sh
-python3 -m jobbird rank ~/Documents/resume.docx ~/Documents/openings.json --json
+python3 -m jobhawk rank "$HOME/Documents/resume.docx" "$HOME/Documents/openings.json" --json
 ```
 
 For MCP, pass the array as `openings` to `rank_jobs` with the configured
@@ -190,7 +190,7 @@ requests and write no history. The CLI accepts a UTF-8 JSON file up to
   Combine routes for the same job in one entry. Use the employer's direct
   listing URL when verified. For custom sites, use a unique path or one
   numeric `jobId`, `job_id`, `requisitionId`, `requisition_id` or `gh_jid`.
-  On `/viewjob` links Jobbird also recognizes a single hexadecimal `jk`
+  On `/viewjob` links JobHawk also recognizes a single hexadecimal `jk`
   value of 6 to 32 characters. It removes common tracking and language
   parameters such as `gh_src` and `lang`. If an unknown
   parameter could be the only job ID, use the employer's direct link.

@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import call, patch
 
-from jobbird import boards, cli, review, routes, webindex
+from jobhawk import boards, cli, review, routes, webindex
 
 
 BIO = "Data Analyst\nSQL | Excel\nPrivate Example\npat@example.test"
@@ -26,7 +26,7 @@ class ScoutTests(unittest.TestCase):
         self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.resume = self.folder / "synthetic.txt"
         self.resume.write_text(BIO, encoding="utf-8")
-        self.wait = self.enterContext(patch("jobbird.scout.sleep"))
+        self.wait = self.enterContext(patch("jobhawk.scout.sleep"))
         self.lookup = self.enterContext(patch.object(webindex, "lookup", return_value=[]))
         self.enterContext(patch("socket.create_connection", side_effect=AssertionError("Unexpected request")))
 

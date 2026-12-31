@@ -7,7 +7,7 @@ import subprocess
 import unittest
 from unittest.mock import Mock, patch
 
-from jobbird import hunter
+from jobhawk import hunter
 
 
 EXE = os.path.abspath("fictional tools/composio")

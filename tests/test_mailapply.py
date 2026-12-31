@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import call, patch
 from zipfile import ZipFile
 
-from jobbird import apply, boards, cli, delivery, engine, hunt, ledger, pilot, plans, platforms, shortlist
+from jobhawk import apply, boards, cli, delivery, engine, hunt, ledger, pilot, plans, platforms, shortlist
 
 
 TITLE = "Data Analyst"
@@ -64,23 +64,23 @@ class MailApply(unittest.TestCase):
         self.enterContext(patch("subprocess.Popen", side_effect=AssertionError("Unexpected subprocess")))
         self.enterContext(redirect_stdout(StringIO()))
         self.enterContext(redirect_stderr(StringIO()))
-        self.enterContext(patch("jobbird.apply._terminal", return_value=True))
-        self.enterContext(patch("jobbird.plans._offer", return_value=False))
-        self.enterContext(patch("jobbird.hunt.find_spec", return_value=True))
-        self.enterContext(patch("jobbird.apply.available", return_value=False))
-        self.enterContext(patch("jobbird.apply._contact_field", return_value=""))
-        self.contacts = self.enterContext(patch("jobbird.apply.contacts", return_value={
+        self.enterContext(patch("jobhawk.apply._terminal", return_value=True))
+        self.enterContext(patch("jobhawk.plans._offer", return_value=False))
+        self.enterContext(patch("jobhawk.hunt.find_spec", return_value=True))
+        self.enterContext(patch("jobhawk.apply.available", return_value=False))
+        self.enterContext(patch("jobhawk.apply._contact_field", return_value=""))
+        self.contacts = self.enterContext(patch("jobhawk.apply.contacts", return_value={
             "name": "Faye Example", "email": "faye@example.test"}))
-        self.ask = self.enterContext(patch("jobbird.approval._ask", return_value=True))
+        self.ask = self.enterContext(patch("jobhawk.approval._ask", return_value=True))
         self.exe = str(self.home / ("composio.exe" if os.name == "nt" else "composio"))
-        self.which = self.enterContext(patch("jobbird.delivery.shutil.which", return_value=self.exe))
+        self.which = self.enterContext(patch("jobhawk.delivery.shutil.which", return_value=self.exe))
         self.exchange = self.enterContext(patch.object(delivery, "_exchange", side_effect=self.exchange_cv))
-        self.form = self.enterContext(patch("jobbird.engine.submit", return_value=("submitted", "Receipt.")))
-        self.outreach = self.enterContext(patch("jobbird.reports.email", return_value=True))
+        self.form = self.enterContext(patch("jobhawk.engine.submit", return_value=("submitted", "Receipt.")))
+        self.outreach = self.enterContext(patch("jobhawk.reports.email", return_value=True))
         self.rows = [opening()]
         self.real_search = hunt.report
         self.real_verify = apply._verified
-        self.search = self.enterContext(patch("jobbird.hunt.report", side_effect=self.discover))
+        self.search = self.enterContext(patch("jobhawk.hunt.report", side_effect=self.discover))
         self.verify = self.enterContext(patch.object(apply, "_verified", side_effect=self.fresh))
         self.cv = self.home / TRACK["cv"]
         self.data = document()
@@ -233,9 +233,9 @@ class MailApply(unittest.TestCase):
         data = {"@context": "https://schema.org", "@type": "JobPosting", "title": TITLE, "url": url,
                 "description": DUTIES + INVITE, "jobLocationType": "TELECOMMUTE"}
         html = '<script type="application/ld+json">' + json.dumps(data) + '</script>'
-        with patch("jobbird.sources.find", side_effect=lambda *a, **kw: dict(
+        with patch("jobhawk.sources.find", side_effect=lambda *a, **kw: dict(
                 openings=[opening(url, "From the index", status="unverified")], errors=[], coverage={})), \
-                patch("jobbird.workday._read", return_value=html) as read:
+                patch("jobhawk.workday._read", return_value=html) as read:
             first = pilot.once()
             read.assert_not_called()
             self.exchange.assert_not_called()
@@ -250,7 +250,7 @@ class MailApply(unittest.TestCase):
         self.assertEqual(self.enroll(RULE, other), 2)
         self.assertEqual([call.args[1].rsplit(" ", 1)[0] for call in self.ask.call_args_list],
                          ["EMAIL APPLICATION", "COLD EMAIL"])
-        self.assertFalse((self.home / ".jobbird").exists())
+        self.assertFalse((self.home / ".jobhawk").exists())
         self.search.assert_not_called()
         self.exchange.assert_not_called()
 
@@ -450,7 +450,7 @@ class MailApply(unittest.TestCase):
         self.exchange.assert_not_called()
 
     def test_file_and_posting_ats_blocks_never_send(self):
-        from jobbird import ats
+        from jobhawk import ats
 
         original = ats.assess
         for i, phase in enumerate(("file", "posting", "fresh", "posting_with_file_review")):

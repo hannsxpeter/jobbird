@@ -11,7 +11,7 @@ import secrets
 import sys
 import warnings
 
-from . import approval, boards, fit, ledger, links, platforms, preparation, priority, resume, review, workable
+from . import approval, boards, fit, ledger, links, platforms, preparation, priority, resume, review, storage, workable
 
 
 _TYPES = {
@@ -160,7 +160,7 @@ def _terminal():
 
 
 def _folder():
-    return Path.home() / ".jobbird" / "applications"
+    return storage.directory(Path.home()) / "applications"
 
 
 def history(args):
@@ -193,7 +193,7 @@ def history(args):
         ledger.reserve(_folder(), url, mode="manual", days=args.cooldown_days, company=args.company)
         print("Recorded locally. No application was sent.")
         return 0
-    except ledger.Blocked as exc:
+    except (ledger.Blocked, storage.UpgradeRequired) as exc:
         print(str(exc))
     except (ValueError, OSError, KeyboardInterrupt, EOFError):
         print("Check the posting link, company identifier and local log.")
@@ -294,7 +294,7 @@ def _eligible(info, text, auto, discovered, *, employer_api=False):
         print("The listing appears closed or conflicts with a firm requirement. Run prepare to review.")
         return None
     if decision["route"] != "form":
-        print("Check the employer's instructions. Jobbird could not recommend the hosted form.")
+        print("Check the employer's instructions. JobHawk could not recommend the hosted form.")
         return None
     from . import suitability, ats
     screen = suitability.assess(text, job.title, job.description)
@@ -334,6 +334,9 @@ def _prepare(targets, text, auto, scout, company, employer_api=False):
                 continue
             ledger.check(_folder(), info["url"], company=company)
             job = _eligible(info, text, auto, scout, employer_api=employer_api)
+        except storage.UpgradeRequired as exc:
+            print(str(exc))
+            return []
         except ledger.Blocked as exc:
             print(str(exc))
             continue
@@ -359,7 +362,11 @@ def command(path, urls, *, auto=False, scout=False, employer_api=False, days=7, 
         print("Supply one URL, up to ten with --auto-submit, or --auto-submit --scout without URLs.")
         return 2
     try:
+        history_dir = _folder()
         targets = [_target(url, employer_api) for url in urls]
+    except storage.UpgradeRequired as exc:
+        print(str(exc))
+        return 2
     except ValueError:
         print("Use canonical Lever, Greenhouse, Ashby, Workable or public Workday job links.")
         print("Employer API mode supports Greenhouse, Ashby and Workable only.")
@@ -426,7 +433,7 @@ def command(path, urls, *, auto=False, scout=False, employer_api=False, days=7, 
             print(f"Processing {info['url']!a}")
         result = approval.run(slug=platforms.board(info), title=job.title,
                               url=info["url"], contacts=values, attachment=attachment,
-                              open_form=opener, recheck=recheck, history_dir=_folder(), days=days,
+                              open_form=opener, recheck=recheck, history_dir=history_dir, days=days,
                               company=company, grant=grant, employer_api=employer_api)
         if result == 1:
             print("Stopped the run. Check your application history before proceeding.")

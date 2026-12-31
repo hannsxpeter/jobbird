@@ -9,7 +9,7 @@ from threading import Event
 import unittest
 from unittest.mock import Mock, call, patch
 
-from jobbird import boards, reach, resume, scout, webindex
+from jobhawk import boards, reach, resume, scout, webindex
 
 
 ROLE = "Data Analyst"

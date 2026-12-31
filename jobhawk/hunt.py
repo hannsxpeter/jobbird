@@ -75,7 +75,7 @@ async def _verify(queue):
         except (boards.BoardError, OSError):
             pass
 
-    # One bounded public feed at a time using Jobbird's fixed-host, no-redirect reader.
+    # One bounded public feed at a time using JobHawk's fixed-host, no-redirect reader.
     crawler = BasicCrawler(
         storage_client=MemoryStorageClient(), request_manager=RequestList(list(queue)),
         request_handler=handle, configure_logging=False, use_session_pool=False,

@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from jobbird import apply, cli, pilot, resume, review, shortlist
+from jobhawk import apply, cli, pilot, resume, review, shortlist
 from test_submissions import BIO, BODY, TITLE, URL, document, listing
 
 REQUIRES = BODY + " Kubernetes is required."
@@ -34,8 +34,8 @@ class ReadinessTests(unittest.TestCase):
             return nullcontext(True)
 
         row = dict(url=URL, title=TITLE, location="Remote")
-        with patch("jobbird.reports.email", return_value=True) as send, \
-                patch("jobbird.boards._fetch_json") as fetch:
+        with patch("jobhawk.reports.email", return_value=True) as send, \
+                patch("jobhawk.boards._fetch_json") as fetch:
             for limit in ("No calls or emails.", "Please apply through the website only.",
                           "Applications via careers.example.org only.", "Please apply at jobs.example.org only.",
                           "Applications via https://jobs.example.org/role?id=100 only.",
@@ -62,10 +62,10 @@ class ReadinessTests(unittest.TestCase):
     def test_interactive_review_explains_outlook_ats_and_gap_before_contact_prompt(self):
         for automatic in (False, True):
             with self.subTest(automatic=automatic), redirect_stdout(StringIO()) as out, \
-                    patch("jobbird.apply._terminal", return_value=True), \
-                    patch("jobbird.apply.available", return_value=True), \
-                    patch("jobbird.apply.contacts", side_effect=EOFError) as contacts, \
-                    patch("jobbird.boards._fetch_json", return_value=[dict(listing(URL), descriptionPlain=REQUIRES)]):
+                    patch("jobhawk.apply._terminal", return_value=True), \
+                    patch("jobhawk.apply.available", return_value=True), \
+                    patch("jobhawk.apply.contacts", side_effect=EOFError) as contacts, \
+                    patch("jobhawk.boards._fetch_json", return_value=[dict(listing(URL), descriptionPlain=REQUIRES)]):
                 self.assertEqual(apply.command(self.cv, [URL], auto=automatic), 2)
                 self.assertEqual(contacts.called, not automatic)
                 self.assertIn("Screening outlook", out.getvalue())
@@ -84,7 +84,7 @@ class ReadinessTests(unittest.TestCase):
         self.assertEqual(row["status"], "held")
         self.assertIn("Kubernetes", row["next_step"])
         self.assertIn("ATS", row["reason"])
-        with patch("jobbird.boards._fetch_json", return_value=[dict(listing(URL), descriptionPlain=REQUIRES)]):
+        with patch("jobhawk.boards._fetch_json", return_value=[dict(listing(URL), descriptionPlain=REQUIRES)]):
             self.assertIsNone(apply._eligible(apply._target(URL, False), CV, True, True))
 
     def test_inspection_compares_only_supplied_posting_without_contact_data(self):
@@ -100,7 +100,7 @@ class ReadinessTests(unittest.TestCase):
         argv = ["profile", str(self.cv), "--role", TITLE, "--job", str(self.posting),
                 "--review", "--draft", str(draft)]
         detail = "I deployed our internal reporting service on Kubernetes."
-        with patch("jobbird.apply._terminal", return_value=True), \
+        with patch("jobhawk.apply._terminal", return_value=True), \
                 patch("builtins.input", side_effect=lambda prompt: "yes" if "Include" in prompt else detail):
             self.assertEqual(cli.main(argv), 0)
             self.assertNotEqual(cli.main(argv), 0)

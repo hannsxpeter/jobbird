@@ -11,7 +11,7 @@ import sqlite3
 import stat
 import time
 
-from . import apply, approval, companies, dna, engine, mailapply, platforms, reports, resume
+from . import apply, approval, companies, dna, engine, mailapply, platforms, reports, resume, storage
 
 
 def private(path):
@@ -24,7 +24,7 @@ def private(path):
 
 
 def root():
-    base = Path.home().resolve() / ".jobbird"
+    base = storage.directory(Path.home().resolve())
     base.mkdir(mode=0o700, exist_ok=True)
     info = base.lstat()
     if (not stat.S_ISDIR(info.st_mode) or (os.name == "posix"
@@ -244,6 +244,7 @@ def _state(*, create=False):
 def setup(args):
     if not apply._terminal():
         raise ValueError("Use your own interactive terminal.")
+    storage.directory(Path.home().resolve())
     if args.plan:
         if args.cv or args.apply or args.platform or args.research or args.title or args.location:
             raise ValueError
@@ -263,7 +264,7 @@ def setup(args):
     print("Proposed recurring plan. The runner can act until stopped. Local files include private information.")
     print(json.dumps(plan, indent=2, ensure_ascii=True))
     print("This replaces any active local plan. Searches send a generic role to the public index.")
-    print("Run 'jobbird autopilot stop' to revoke. Data already shared cannot be recalled.")
+    print("Run 'jobhawk autopilot stop' to revoke. Data already shared cannot be recalled.")
     if plan["apply"]:
         names = ", ".join(platforms.BROWSER[p] for p in plan["platforms"])
         print(f"Any employer matching these titles and locations on verified {names} forms can receive your "
@@ -300,7 +301,7 @@ def setup(args):
         db.execute("INSERT INTO plan VALUES(1,?,?,0,0,NULL) ON CONFLICT(id) DO UPDATE SET "
                    "token=excluded.token, settings=excluded.settings, slot=0",
                    (token, json.dumps(plan)))
-    print("Configured. Run jobbird autopilot run --loop to keep checking, or schedule jobbird autopilot run.")
+    print("Configured. Run jobhawk autopilot run --loop to keep checking, or schedule jobhawk autopilot run.")
     return 0
 
 

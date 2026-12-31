@@ -8,10 +8,10 @@ import tempfile
 import unittest
 from unittest.mock import call, patch
 
-from jobbird import boards, cli, discovery
+from jobhawk import boards, cli, discovery
 
 
-EXAMPLES = Path(__file__).resolve().parents[1] / "jobbird" / "examples"
+EXAMPLES = Path(__file__).resolve().parents[1] / "jobhawk" / "examples"
 BIO = "Data Analyst\nSQL, Excel, Tableau"
 
 
@@ -71,16 +71,16 @@ class ResearchCliTests(unittest.TestCase):
                          [j["decision"] for j in reversed(after["jobs"])])
         self.assertEqual(after["experiment"]["selected"], 3)
         self.assertIn("3", after["ranking"])
-        self.assertFalse((self.root / ".jobbird").exists())
+        self.assertFalse((self.root / ".jobhawk").exists())
 
     def test_watch_reloads_labels_without_losing_history(self):
         source = discovery.Source("himalayas", "sample", "Example")
         pairs = [(source, boards.Posting("Data Analyst", "Remote", f"https://example.org/{i}",
                   f"{text}. You must complete a {i}-minute form.")) for i, text in
                  [(5, "SQL"), (9, "SQL, Excel, Tableau"), (8, "SQL, Excel")]]
-        self.enterContext(patch("jobbird.discovery.read_himalayas", return_value=pairs))
-        lookup = self.enterContext(patch("jobbird.webindex.lookup", return_value=[]))
-        self.enterContext(patch("jobbird.scout.sleep"))
+        self.enterContext(patch("jobhawk.discovery.read_himalayas", return_value=pairs))
+        lookup = self.enterContext(patch("jobhawk.webindex.lookup", return_value=[]))
+        self.enterContext(patch("jobhawk.scout.sleep"))
         reports = []
 
         def pause(_seconds):
@@ -90,7 +90,7 @@ class ResearchCliTests(unittest.TestCase):
                 pair["preferred"], pair["other"] = pair["other"], pair["preferred"]
             self.save()
 
-        with patch("jobbird.watch.time.sleep", side_effect=pause):
+        with patch("jobhawk.watch.time.sleep", side_effect=pause):
             code = cli.main(["watch", str(self.resume), "--limit", "1", "--feedback", str(self.feedback)],
                             on_report=reports.append)
         self.assertEqual(code, 0)
@@ -98,11 +98,11 @@ class ResearchCliTests(unittest.TestCase):
         self.assertEqual([r["experiment"]["selected"] for r in reports], [3, 0])
         self.assertEqual([r["jobs"][0]["url"] for r in reports],
                          ["https://example.org/9", "https://example.org/5"])
-        self.assertNotIn(b"opaque_label", (self.root / ".jobbird/history.sqlite3").read_bytes())
+        self.assertNotIn(b"opaque_label", (self.root / ".jobhawk/history.sqlite3").read_bytes())
 
     def test_bad_feedback_fails_before_search_without_echoing_input(self):
-        feed = self.enterContext(patch("jobbird.discovery.read_himalayas"))
-        lookup = self.enterContext(patch("jobbird.webindex.lookup"))
+        feed = self.enterContext(patch("jobhawk.discovery.read_himalayas"))
+        lookup = self.enterContext(patch("jobhawk.webindex.lookup"))
         for raw in ('{', 'null', '{"track": "opaque_label"}', '["opaque_label"]',
                     '{"track":"ranking","track":"email"}', "x" * (512 * 1024 + 1)):
             self.feedback.write_text(raw, encoding="utf-8")
@@ -113,4 +113,4 @@ class ResearchCliTests(unittest.TestCase):
         self.run_json("autoresearch", self.root / "missing", expected=2)
         feed.assert_not_called()
         lookup.assert_not_called()
-        self.assertFalse((self.root / ".jobbird").exists())
+        self.assertFalse((self.root / ".jobhawk").exists())

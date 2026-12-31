@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from jobbird import ats, resume
+from jobhawk import ats, resume
 from test_submissions import document
 
 

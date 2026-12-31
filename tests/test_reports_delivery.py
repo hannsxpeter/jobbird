@@ -12,7 +12,7 @@ from threading import Lock
 import unittest
 from unittest.mock import Mock, patch
 
-from jobbird import delivery, reports
+from jobhawk import delivery, reports
 
 
 ACCOUNT = "kite_1"
@@ -87,7 +87,7 @@ class DeliveryTests(unittest.TestCase):
                 self.launch.assert_not_called()
 
     def test_guard_requires_literal_true_before_exchange(self):
-        with patch("jobbird.delivery._exchange") as exchange:
+        with patch("jobhawk.delivery._exchange") as exchange:
             for action, args, _ in DELIVERIES:
                 for decision in (False, None, 1, "yes"):
                     with self.subTest(destination=args[1], decision=decision):
@@ -115,18 +115,18 @@ class DeliveryTests(unittest.TestCase):
         self.launch.side_effect = launch
         for action, args, receipt in DELIVERIES:
             with self.subTest(destination=args[1]), patch(
-                    "jobbird.delivery._environment", wraps=delivery._environment) as environment:
+                    "jobhawk.delivery._environment", wraps=delivery._environment) as environment:
                 self.prepare(reply(receipt))
                 self.assertIs(action(*args, guard=guard), True)
                 self.launch.assert_called_once()
                 self.assertFalse(lock.locked())
 
     def test_no_guard_keeps_original_helper_calls(self):
-        with patch("jobbird.delivery._request", return_value=GMAIL) as request:
+        with patch("jobhawk.delivery._request", return_value=GMAIL) as request:
             self.assertIs(mail(), True)
             self.assertEqual(request.call_args.kwargs, {})
-        with patch("jobbird.reports._append", wraps=delivery._append) as write, \
-                patch("jobbird.delivery._request", return_value=SHEET) as request:
+        with patch("jobhawk.reports._append", wraps=delivery._append) as write, \
+                patch("jobhawk.delivery._request", return_value=SHEET) as request:
             self.assertIs(append(), True)
             write.assert_called_once_with(ACCOUNT, DOC, TAB, reports.rows(REPORT))
             self.assertEqual(request.call_args.kwargs, {})
@@ -304,7 +304,7 @@ sys.stdout.buffer.write((home / 'response').read_bytes())
                                               recipient_email=TO, include_signature=False))
         self.launch.assert_called_once()
         self.prepare(reply(GMAIL))
-        with patch("jobbird.delivery.monotonic", side_effect=[0, 0, 31]):
+        with patch("jobhawk.delivery.monotonic", side_effect=[0, 0, 31]):
             self.assertIs(mail(), False)
         self.launch.assert_called_once()
         self.child.kill.assert_called_once()
@@ -353,7 +353,7 @@ sys.stdout.buffer.write((home / 'response').read_bytes())
         stop = KeyboardInterrupt()
         self.child.kill.side_effect = OSError("fictional kill failure")
         self.child.stdin.close.side_effect = OSError("fictional close failure")
-        with patch("jobbird.delivery.Thread") as thread:
+        with patch("jobhawk.delivery.Thread") as thread:
             worker = thread.return_value
             worker.is_alive.return_value = True
             worker.join.side_effect = [stop, RuntimeError("fictional join failure")]
@@ -408,7 +408,7 @@ sys.stdout.buffer.write((home / 'response').read_bytes())
         self.prepare(reply(SHEET))
         stop = KeyboardInterrupt()
         self.child.wait.side_effect = [stop, -1]
-        with patch("jobbird.delivery.TemporaryDirectory", directory), self.assertRaises(KeyboardInterrupt) as raised:
+        with patch("jobhawk.delivery.TemporaryDirectory", directory), self.assertRaises(KeyboardInterrupt) as raised:
             append()
         self.assertIs(raised.exception, stop)
         self.launch.assert_called_once()

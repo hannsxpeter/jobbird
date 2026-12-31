@@ -8,9 +8,9 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from jobbird import resume, search
-from jobbird.boards import Posting
-from jobbird.config import Board, Config
+from jobhawk import resume, search
+from jobhawk.boards import Posting
+from jobhawk.config import Board, Config
 
 
 class InferenceTests(unittest.TestCase):
@@ -250,7 +250,7 @@ class ReaderTests(unittest.TestCase):
 
     def test_optional_pdf_dependency(self):
         with patch.dict(sys.modules, {"pypdf": None}):
-            self.assert_private_error(".pdf", b"%PDF-1.4\nPrivate", r"install '\.\[pdf\]' in the Jobbird checkout")
+            self.assert_private_error(".pdf", b"%PDF-1.4\nPrivate", r"install '\.\[pdf\]' in the JobHawk checkout")
             self.assertEqual(self.read(".txt", b"Teacher"), "Teacher")
 
     @unittest.skipUnless(find_spec("pypdf"), "requires the pdf extra")  # check-tests: allow optional PDF reader

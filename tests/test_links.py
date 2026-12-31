@@ -3,8 +3,8 @@
 import unittest
 from unittest.mock import patch
 
-from jobbird import alerts, links
-from jobbird.config import Board
+from jobhawk import alerts, links
+from jobhawk.config import Board
 
 
 UUID = "aa000000-11bb-22cc-33dd-000000000000"

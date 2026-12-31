@@ -4,7 +4,7 @@ import datetime
 import unittest
 from unittest.mock import patch
 
-from jobbird.signals import assess, disqualified_url
+from jobhawk.signals import assess, disqualified_url
 
 
 TODAY = datetime.date(2026, 5, 1)

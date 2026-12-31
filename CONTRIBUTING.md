@@ -1,6 +1,6 @@
-# Contributing to Jobbird
+# Contributing to JobHawk
 
-Use [GitHub issues](https://github.com/hannsxpeter/jobbird/issues) for bugs
+Use [GitHub issues](https://github.com/hannsxpeter/jobhawk/issues) for bugs
 or suggestions. Include the command, Python version, provider and a small
 fictional example that reproduces the problem. Keep personal job searches,
 resumes, access tokens and local history out of public issues.

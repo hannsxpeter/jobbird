@@ -1,6 +1,6 @@
 import unittest
 
-from jobbird import forms, routes
+from jobhawk import forms, routes
 
 
 def required(label, control="text"):

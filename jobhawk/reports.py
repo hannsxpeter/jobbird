@@ -1,4 +1,4 @@
-"""Plain-text Jobbird digests and private, text-only spreadsheet exports."""
+"""Plain-text JobHawk digests and private, text-only spreadsheet exports."""
 
 from collections import Counter
 import csv
@@ -49,14 +49,14 @@ def _items(values):
 
 def _snapshot(report):
     if type(report) is not dict:
-        raise ValueError("Expected a Jobbird report.")
+        raise ValueError("Expected a JobHawk report.")
     info = {key: _text(report.get(key, "")) for key, _, _ in _COLUMNS[-3:]}
     jobs = []
     size = 0
     for raw in _items(report.get("jobs")):
         status = raw.get("status") if type(raw) is dict else None
         if type(status) is not str or len(status) > 16 or status not in _NEXT:
-            raise ValueError("Each job needs a recorded Jobbird status.")
+            raise ValueError("Each job needs a recorded JobHawk status.")
         job = {"status": status}
         job.update((key, _text(raw.get(key, ""))) for key, _, _ in _COLUMNS[1:-3])
         job.update(info)
@@ -138,7 +138,7 @@ def render(report: dict, *, local=True) -> str:
     """Show recorded outcomes separately and prioritize unresolved actions."""
     info, jobs = _snapshot(report)
     counts = Counter(job["status"] for job in jobs)
-    lines = [" | ".join(["Jobbird"] + [_short(v, 48) for v in info.values() if v]),
+    lines = [" | ".join(["JobHawk"] + [_short(v, 48) for v in info.values() if v]),
              " | ".join([f"{len(jobs)} job" + ("" if len(jobs) == 1 else "s")] +
                         [f"{counts[s]} {s}" for s in _NEXT if counts[s] or s in ("submitted", "sent")])]
     if coverage := _coverage(report.get("coverage", {})):
@@ -204,7 +204,7 @@ _PARTS = {
     </Relationships>""",
     "xl/workbook.xml": f"""<workbook xmlns="{_MAIN}" xmlns:r="{_REL}">
       <bookViews><workbookView activeTab="0"/></bookViews>
-      <sheets><sheet name="Jobbird" sheetId="1" r:id="rId1"/></sheets>
+      <sheets><sheet name="JobHawk" sheetId="1" r:id="rId1"/></sheets>
     </workbook>""",
     "xl/_rels/workbook.xml.rels": f"""<Relationships xmlns="{_PACKAGE}/relationships">
       <Relationship Id="rId1" Type="{_REL}/worksheet" Target="worksheets/sheet1.xml"/>

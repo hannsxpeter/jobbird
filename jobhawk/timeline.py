@@ -12,7 +12,7 @@ import secrets
 import stat
 import sys
 
-from . import dna, localfiles, pipeline, plans, reports
+from . import dna, localfiles, pipeline, plans, reports, storage
 
 if os.name == "nt":
     from . import windows_acl
@@ -23,7 +23,7 @@ else:
 _FILE = "timeline.json"
 _BYTES = 512 * 1024
 _EVENTS = 5000
-_REMOVE = "To erase this history, close timeline commands and delete only ~/.jobbird/autopilot/timeline.json."
+_REMOVE = "To erase this history, close timeline commands and delete only ~/.jobhawk/autopilot/timeline.json."
 _ERROR = ("Could not complete the timeline request. Check the report, ID, dates, channel and private "
           "history. Retry if another timeline command is running.")
 
@@ -134,7 +134,8 @@ def _storage(write):
         folder, directory, info = stack.enter_context(dna._directory(home))
         if windows_acl is not None:
             windows_acl.check_directory(folder, info, private=False)
-        for part, mask in ((".jobbird", 0o022), ("autopilot", 0o077)):
+        base = storage.directory(folder, dir_fd=directory)
+        for part, mask in ((base.name, 0o022), ("autopilot", 0o077)):
             child = folder / part
             if write:
                 try:
@@ -215,6 +216,7 @@ def _save(location, name, previous, state):
             windows_acl.check_directory(home, home.lstat(), private=False)
         _private(folder.parent, folder.parent.lstat(), 0o022)
         _private(folder, current, 0o077)
+        storage.directory(folder.parent.parent)
         fresh = _existing(temp, directory)
         if (not os.path.samestat(original, current) or fresh is None or not os.path.samestat(owned, fresh)
                 or _bytes(temp, directory, fresh, private=True) != data):
@@ -377,7 +379,7 @@ def _render(result):
     if result["action"] == "import":
         lines = [f"Imported {result['added']} | Skipped {result['skipped']}"]
     else:
-        lines = [f"Jobbird timeline | {result['as_of']} UTC"]
+        lines = [f"JobHawk timeline | {result['as_of']} UTC"]
         for channel, counts in result["by_channel"].items():
             stages = " | ".join(f"{n} {stage}" for stage, n in counts["stage_counts"].items() if n)
             lines.append(f"{channel} | {counts['total']} IDs | {counts['ever_interviewed']} ever interviewed"
@@ -393,11 +395,12 @@ def command(args) -> int:
     try:
         result = dict(_run(args), mode="timeline", action=args.action, removal=_REMOVE)
         text = json.dumps(result) if args.json else _render(result)
-    except (OSError, ValueError, RuntimeError, TypeError, OverflowError, ImportError, KeyboardInterrupt):
+    except (OSError, ValueError, RuntimeError, TypeError, OverflowError, ImportError, KeyboardInterrupt) as exc:
+        message = str(exc) if isinstance(exc, storage.UpgradeRequired) else _ERROR
         if args.json:
-            print(json.dumps(dict(mode="timeline", errors=[_ERROR])))
+            print(json.dumps(dict(mode="timeline", errors=[message])))
         else:
-            print(_ERROR, file=sys.stderr)
+            print(message, file=sys.stderr)
         return 2
     print(text)
     return 0

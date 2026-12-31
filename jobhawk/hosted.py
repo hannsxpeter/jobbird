@@ -15,7 +15,7 @@ from .approval import _RecurringPost
 
 _STOP = "Could not verify the hosted application. Stop and review manually."
 _TIMEOUT = 15000
-_WORLD = "jobbird-guest"
+_WORLD = "jobhawk-guest"
 _ASSET = re.compile(r"/(?:assets|static|_next/static|build)/[A-Za-z0-9_/-]{0,300}[A-Za-z0-9_.-]+\.(?:m?js|css)")
 _FIELDS = {
     "greenhouse": {},
@@ -217,7 +217,7 @@ class _Gate:
         prefix = boundary + b"\r\n" + delimiter.join(self.parts) + delimiter
         # Only strip the one-use marker. Never fix or construct an upload from
         # a partial Chromium capture or accept site-supplied answers.
-        ticket = b'Content-Disposition: form-data; name="jobbird_ticket"\r\n\r\n' + self.ticket.encode()
+        ticket = b'Content-Disposition: form-data; name="jobhawk_ticket"\r\n\r\n' + self.ticket.encode()
         if data != prefix + ticket + b"\r\n" + boundary + b"--\r\n":
             raise ValueError
         return data[:len(prefix) - 2] + b"--\r\n"
@@ -519,7 +519,7 @@ _GUARD = r"""
     const entries = Array.from(event.formData)
     require(entries.length === controls.length && entries.every(([k,v],i) => k === controls[i].name
       && v === (controls[i].type === 'file' ? resume : expected[i])))
-    event.formData.append('jobbird_ticket', active.ticket)
+    event.formData.append('jobhawk_ticket', active.ticket)
     active.stamped = true
   },true)
   function configure(args) {

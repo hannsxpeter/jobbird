@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from jobbird import boards, cli, hunt
+from jobhawk import boards, cli, hunt
 
 ID = "abcdef01-0000-1234-abcd-123456789012"
 ATS = {
@@ -33,10 +33,10 @@ class ScoutTests(unittest.TestCase):
         self.index.write_text(json.dumps(HITS), encoding="utf-8")
         self.report = {}
         self.read = self.enterContext(patch.object(boards, "read", side_effect=AssertionError))
-        self.enterContext(patch("jobbird.sources.sleep"))
-        self.feed = self.enterContext(patch("jobbird.boards._fetch_json", side_effect=AssertionError))
-        self.index_search = self.enterContext(patch("jobbird.webindex.lookup_provider", side_effect=AssertionError))
-        self.web_search = self.enterContext(patch("jobbird.webindex.lookup", side_effect=AssertionError))
+        self.enterContext(patch("jobhawk.sources.sleep"))
+        self.feed = self.enterContext(patch("jobhawk.boards._fetch_json", side_effect=AssertionError))
+        self.index_search = self.enterContext(patch("jobhawk.webindex.lookup_provider", side_effect=AssertionError))
+        self.web_search = self.enterContext(patch("jobhawk.webindex.lookup", side_effect=AssertionError))
 
     def invoke(self, *extra):
         return cli.main(["scout", str(self.path), "--index", str(self.index), *extra], on_report=self.report.update)
@@ -85,7 +85,7 @@ class ScoutTests(unittest.TestCase):
         self.web_search.assert_not_called()
 
     def test_web_listings_only_queue_supported_boards_and_skip_closed_duplicates(self):
-        from jobbird import sources
+        from jobhawk import sources
 
         web = [rows[0] for rows in HITS.values()] + [
             {"url": "https://another.example/careers/one", "title": "Data Analyst"},
@@ -105,7 +105,7 @@ class ScoutTests(unittest.TestCase):
         self.feed.assert_not_called()
 
     def test_platform_specific_review_for_all_six(self):
-        from jobbird import review
+        from jobhawk import review
 
         for provider, url in ATS.items():
             with self.subTest(provider=provider):
@@ -121,7 +121,7 @@ class ScoutTests(unittest.TestCase):
         self.assertEqual(hunt._targets([row]), {})
 
     def test_workable_preparation_uses_the_public_job_and_canonical_link(self):
-        from jobbird import review
+        from jobhawk import review
 
         self.feed.side_effect = None
         self.feed.return_value = {"jobs": [{"title": "Data Analyst", "shortcode": "07C888087D",
@@ -143,7 +143,7 @@ class ScoutTests(unittest.TestCase):
         self.feed.assert_not_called()
 
     def test_workable_separate_requirements_change_decision_and_letter(self):
-        from jobbird import review
+        from jobhawk import review
 
         url = ATS["workable"]
         job = dict(title="Data Analyst", shortcode="07C888087D", url=url, description="SQL",
@@ -157,7 +157,7 @@ class ScoutTests(unittest.TestCase):
         self.assertEqual(review.inspect_job(url)["source"], "link_only")
 
     def test_workable_benefits_are_included_in_preparation_evidence(self):
-        from jobbird import review, workable
+        from jobhawk import review, workable
 
         url = ATS["workable"]
         self.feed.side_effect = None
@@ -196,7 +196,7 @@ class ScoutTests(unittest.TestCase):
         self.assertEqual(hunt.report(text, hits=hits, limit=1)["jobs"], jobs[:1])
 
     def test_workable_merges_distinct_locations_only_for_one_consistent_posting(self):
-        from jobbird import workable
+        from jobhawk import workable
 
         url = ATS["workable"]
         job = dict(title="Analyst", shortcode="07C888087D", url=url, description="SQL", city="Testville")
@@ -212,7 +212,7 @@ class ScoutTests(unittest.TestCase):
             self.assertEqual(workable.matches("sample", {url: {}}), {})
 
     def test_workable_checks_short_code_and_host_and_rejects_duplicates(self):
-        from jobbird import workable
+        from jobhawk import workable
 
         url = ATS["workable"]
         job = {"title": "Data Analyst", "shortcode": "07C888087D", "url": "https://apply.workable.com/j/07C888087D"}
@@ -246,7 +246,7 @@ class ScoutTests(unittest.TestCase):
                          {("Data Analyst", name) for name in ATS})
 
     def test_missing_optional_extra_stops_before_search(self):
-        with patch("jobbird.hunt.find_spec", return_value=None):
+        with patch("jobhawk.hunt.find_spec", return_value=None):
             self.assertEqual(cli.main(["scout", str(self.path), "--crawlee"], on_report=self.report.update), 2)
         self.index_search.assert_not_called()
         self.assertIn("crawl", self.report["errors"][0])

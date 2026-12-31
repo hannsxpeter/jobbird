@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from jobbird import cli, hunt, shortlist
+from jobhawk import cli, hunt, shortlist
 
 
 TITLE = "Systems Analyst"
@@ -33,7 +33,7 @@ class GuidanceTests(unittest.IsolatedAsyncioTestCase):
         self.pipeline = ["pipeline", self.data, "--as-of", AS_OF]
         self.enterContext(patch.object(Path, "home", return_value=self.root))
         for name in ("socket.getaddrinfo", "socket.socket.connect", "sqlite3.connect",
-                     "jobbird.webindex.lookup", "jobbird.webindex.lookup_provider"):
+                     "jobhawk.webindex.lookup", "jobhawk.webindex.lookup_provider"):
             self.enterContext(patch(name, side_effect=AssertionError(name)))
 
     def snapshot(self):
@@ -64,16 +64,16 @@ class GuidanceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(reports, [expected])
 
     def test_demos_use_only_fictional_reports(self):
-        from jobbird import coach, pipeline
+        from jobhawk import coach, pipeline
 
         for mode, module in (("practice", coach), ("pipeline", pipeline)):
-            with self.subTest(mode=mode), patch("jobbird.resume.read_resume", side_effect=AssertionError):
+            with self.subTest(mode=mode), patch("jobhawk.resume.read_resume", side_effect=AssertionError):
                 demo = module.demo()
                 self.assertEqual(demo["mode"], mode)
                 self.check_report([mode, "--demo"], demo, module.render(demo))
 
     def test_practice_uses_supplied_files_and_exact_minutes(self):
-        from jobbird import coach
+        from jobhawk import coach
 
         for flags, minutes in (([], 20), (["--minutes", "10"], 10), (["--minutes", "45"], 45)):
             args = self.practice + flags
@@ -82,7 +82,7 @@ class GuidanceTests(unittest.IsolatedAsyncioTestCase):
             self.check_report(args, expected, coach.render(expected))
 
     def test_pipeline_accepts_snapshots_and_cli_only_autopilot_reports(self):
-        from jobbird import pipeline
+        from jobhawk import pipeline
 
         demo = json.loads(self.run_cli("autopilot", "demo", "--json"))
         report = dict(demo, mode="automatic", run_id="a" * 24, checked_at="2024-01-03T12:00:00+00:00")
@@ -120,7 +120,7 @@ class GuidanceTests(unittest.IsolatedAsyncioTestCase):
             result = json.loads(self.run_cli(*args, "--json"))
             self.assertEqual(result["jobs"], jobs)
             self.assertIn("trends", result)
-            from jobbird import coach
+            from jobhawk import coach
             self.assertEqual(result["trends"], coach.trends(jobs))
             self.assertIn(coach.render_trends(result["trends"]), self.run_cli(*args))
         self.assertNotIn("trends", json.loads(self.run_cli("demo", "--json")))
@@ -135,7 +135,7 @@ class GuidanceTests(unittest.IsolatedAsyncioTestCase):
         return report
 
     def test_missing_or_mixed_inputs_fail_before_any_read(self):
-        with patch("jobbird.resume.read_resume", side_effect=AssertionError), \
+        with patch("jobhawk.resume.read_resume", side_effect=AssertionError), \
                 patch("builtins.open", side_effect=AssertionError):
             for args in (["practice"], ["practice", self.cv], self.practice[:-2],
                          ["practice", "--demo", "--minutes", "20"], ["practice", "--demo", "--title", TITLE],
@@ -144,7 +144,7 @@ class GuidanceTests(unittest.IsolatedAsyncioTestCase):
                 self.check_error(args)
 
     def test_bad_arguments_never_quote_input(self):
-        with patch("jobbird.resume.read_resume", side_effect=AssertionError):
+        with patch("jobhawk.resume.read_resume", side_effect=AssertionError):
             for args in (["practice", "--title"], ["pipeline", "--private_option", "reader@example.test"],
                          ["practice", "--demo", "--min", "10"],
                          *(self.practice + ["--minutes", n] for n in ("0", "-1", "30", "10.0", "private_value"))):
@@ -172,8 +172,8 @@ class GuidanceTests(unittest.IsolatedAsyncioTestCase):
             ("timeline", ["timeline", "record", "A1", "sent", "--date", AS_OF, "--channel", "private_channel"]),
             ("timeline", ["timeline", "private_action"]),
         ]
-        with patch("jobbird.resume.read_resume", side_effect=AssertionError), \
-                patch("jobbird.timeline.command", side_effect=AssertionError):
+        with patch("jobhawk.resume.read_resume", side_effect=AssertionError), \
+                patch("jobhawk.timeline.command", side_effect=AssertionError):
             for mode, args in cases:
                 with self.subTest(mode=mode), redirect_stderr(StringIO()) as err, \
                         redirect_stdout(StringIO()) as out, self.assertRaises(SystemExit) as stopped:
@@ -189,23 +189,23 @@ class GuidanceTests(unittest.IsolatedAsyncioTestCase):
 
     def test_feeds_and_timeline_only_run_from_explicit_cli_requests(self):
         feeds = ["feeds", self.cv, "--source", "arbeitnow", "--limit", "1"]
-        with patch("jobbird.feeds.command", side_effect=AssertionError), \
-                patch("jobbird.timeline.command", side_effect=AssertionError):
+        with patch("jobhawk.feeds.command", side_effect=AssertionError), \
+                patch("jobhawk.timeline.command", side_effect=AssertionError):
             for args in (feeds, ["timeline", "show"], ["timeline", "import", self.data],
                          ["timeline", "record", "A1", "sent", "--date", AS_OF]):
                 self.assertEqual(cli.main(list(map(str, args)), on_report=self.fail), 2)
 
         url = "https://www.arbeitnow.com/jobs/fictional-analyst-1"
         page = {"data": [{"url": url, "title": TITLE, "company_name": "Paper Museum"}]}
-        with patch("jobbird.resume.read_resume", return_value=RESUME) as read, \
-                patch("jobbird.boards._fetch_json", return_value=page) as fetch:
+        with patch("jobhawk.resume.read_resume", return_value=RESUME) as read, \
+                patch("jobhawk.boards._fetch_json", return_value=page) as fetch:
             result = json.loads(self.run_cli(*feeds, "--json"))
             read.assert_called_once_with(self.cv)
             fetch.assert_called_once_with("www.arbeitnow.com", "/api/job-board-api")
             job, = result["jobs"]
             self.assertEqual((result["mode"], job["url"], job["verified"]), ("feeds", url, False))
             self.assertEqual(job["decision"]["status"], "unverified")
-        with patch("jobbird.timeline._storage", return_value=nullcontext(None)) as storage:
+        with patch("jobhawk.timeline._storage", return_value=nullcontext(None)) as storage:
             result = json.loads(self.run_cli("timeline", "show", "--json"))
             storage.assert_called_once_with(False)
             self.assertEqual((result["mode"], result["action"], result["current"]), ("timeline", "show", []))
@@ -215,7 +215,7 @@ class GuidanceTests(unittest.IsolatedAsyncioTestCase):
         fields = [dict(label="Employer", required=True, section="employment", page=2, repeat=1,
                        answered=False, changed=True)]
         self.data.write_text(json.dumps(fields), encoding="utf-8")
-        with patch("jobbird.review._public_job", side_effect=AssertionError):
+        with patch("jobhawk.review._public_job", side_effect=AssertionError):
             for command in (["inspect"], ["prepare", self.cv]):
                 args = [*command, url, "--fields", self.data, "--text", self.posting]
                 self.posting.write_text(POSTING, encoding="utf-8")
@@ -230,7 +230,7 @@ class GuidanceTests(unittest.IsolatedAsyncioTestCase):
 
     def test_record_budget_and_invalid_dates_stop_before_analysis(self):
         self.data.write_text(json.dumps([dict(ROW, id=f"A{i}") for i in range(501)]), encoding="utf-8")
-        with patch("jobbird.pipeline.analyze", side_effect=AssertionError):
+        with patch("jobhawk.pipeline.analyze", side_effect=AssertionError):
             self.check_error(self.pipeline)
             with patch("builtins.open", side_effect=AssertionError):
                 for date in ("20240101", "2024-02-30", "2024-W04-3", "private_date"):
@@ -238,7 +238,7 @@ class GuidanceTests(unittest.IsolatedAsyncioTestCase):
 
     def test_bad_files_and_inputs_return_fixed_errors(self):
         practice_error = self.check_error(["practice", self.root / "private_missing.txt", *self.practice[2:]])
-        with patch("jobbird.resume.read_resume", side_effect=ValueError("private_resume.md")):
+        with patch("jobhawk.resume.read_resume", side_effect=ValueError("private_resume.md")):
             self.assertEqual(self.check_error(self.practice), practice_error)
         for raw in (b"\xffprivate_value", b"x" * 100001, b" "):
             self.posting.write_bytes(raw)
@@ -265,7 +265,7 @@ class GuidanceTests(unittest.IsolatedAsyncioTestCase):
         startup.write_text("Software Engineer\nPython and Java", encoding="utf-8")
         before = self.snapshot()
         server = StdioServerParameters(
-            command=sys.executable, args=["-m", "jobbird.mcp", "--resume", str(startup)],
+            command=sys.executable, args=["-m", "jobhawk.mcp", "--resume", str(startup)],
             cwd=str(self.root), env={"HOME": str(self.root), "USERPROFILE": str(self.root),
                                      "PYTHONPATH": str(Path(__file__).resolve().parents[1])},
         )

@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 import time
 from urllib.parse import unquote, urlsplit
 
-from . import alerts, links, sources, workable
+from . import alerts, links, sources, storage, workable
 
 
 class Blocked(Exception):
@@ -181,6 +181,9 @@ def _stat(path):
 @contextmanager
 def _journal(folder, *, write=False, posting=None):
     try:
+        # Approval can hold this path across form review. Check again on each open.
+        if folder.parent.name == storage.NAME:
+            storage.directory(folder.parent.parent)
         path = folder / "ledger.sqlite3"
         directory = _stat(folder)
         if directory and not stat.S_ISDIR(directory.st_mode):
@@ -223,6 +226,8 @@ def _journal(folder, *, write=False, posting=None):
             # Recheck before commit. The sender still needs its exclusive claim.
             if posting and _stat(folder / posting.marker):
                 raise Blocked(_DUPLICATE)
+    except storage.UpgradeRequired as exc:
+        raise Blocked(str(exc)) from None
     except (OSError, sqlite3.Error, UnicodeError, OverflowError):
         raise Blocked(_UNAVAILABLE) from None
 

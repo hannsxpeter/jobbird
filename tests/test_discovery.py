@@ -4,7 +4,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from jobbird import boards, config, discovery, search
+from jobhawk import boards, config, discovery, search
 
 
 NOW = 1_800_000_000

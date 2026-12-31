@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from jobbird import cli
+from jobhawk import cli
 
 
 TEXT = "Data Analyst\nBuilt SQL dashboards for the finance department. Excel."
@@ -30,7 +30,7 @@ class OpenSearchTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch("http.client.HTTPSConnection", side_effect=AssertionError("Unexpected HTTP request")))
 
     def test_review_and_ranking_keep_the_same_job_number_without_tracking(self):
-        from jobbird import review, shortlist
+        from jobhawk import review, shortlist
 
         expected = "https://museum.example/careers?jobId=17"
         link = expected + "&ref=private#section"
@@ -42,7 +42,7 @@ class OpenSearchTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["decision"]["status"], "unverified")
 
     def test_distinct_job_keys_survive_scout_review_and_ranking_without_cross_closure(self):
-        from jobbird import hunt, review
+        from jobhawk import hunt, review
 
         page = "https://jobs.example/viewjob?jk="
         rows = [dict(HIT, url=page + "abc123&ref=private", snippet="Job closed."),
@@ -55,7 +55,7 @@ class OpenSearchTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(review.inspect_job(rows[1]["url"])["link"]["url"], page + "def456")
 
     def test_language_and_tracking_parameters_preserve_the_job_and_its_closure(self):
-        from jobbird import hunt, review
+        from jobhawk import hunt, review
 
         for query in ("lang=en", "locale=en_CA", "gh_src=private", "language=fr&source=private",
                       "lever-source=private&lever-origin=private", "utm_campaign=private&hl=en"):
@@ -69,7 +69,7 @@ class OpenSearchTests(unittest.IsolatedAsyncioTestCase):
                     self.assertNotIn("private", str(job))
 
     def test_unusable_query_links_cannot_supply_closure_evidence(self):
-        from jobbird import sources
+        from jobhawk import sources
 
         for suffix in ("/viewjob?jk=private", "/viewjob?jk=abcdef&jk=abcdef",
                        "/viewjob?jk=abcdef&job_id=42", "/viewjob?jk=abc123%26token%3Dprivate",
@@ -85,8 +85,8 @@ class OpenSearchTests(unittest.IsolatedAsyncioTestCase):
         onsite = dict(HIT, url=JOB, snippet="Must work on-site.")
         for rows in ([optional, onsite], [onsite, optional], [optional]):
             report = {}
-            with patch("jobbird.scout.sleep"), patch("jobbird.discovery.read_himalayas", return_value=[]), \
-                    patch("jobbird.webindex.lookup", side_effect=lambda role, kind: rows if kind == "web" else []):
+            with patch("jobhawk.scout.sleep"), patch("jobhawk.discovery.read_himalayas", return_value=[]), \
+                    patch("jobhawk.webindex.lookup", side_effect=lambda role, kind: rows if kind == "web" else []):
                 self.assertEqual(cli.main(["watch", str(self.resume), "--once"], on_report=report.update), 0)
             self.assertEqual([job["url"] for job in report["jobs"]], [] if len(rows) > 1 else [JOB])
 
@@ -101,14 +101,14 @@ class OpenSearchTests(unittest.IsolatedAsyncioTestCase):
             return output
 
         self.assertIn("Application | verify", run(self.args))
-        self.assertFalse((self.root / ".jobbird").exists())
-        with patch("jobbird.scout.sleep"), patch("jobbird.discovery.read_himalayas", return_value=[]), \
-                patch("jobbird.webindex.lookup", side_effect=lambda role, kind: [HIT] if kind == "web" else []):
+        self.assertFalse((self.root / ".jobhawk").exists())
+        with patch("jobhawk.scout.sleep"), patch("jobhawk.discovery.read_himalayas", return_value=[]), \
+                patch("jobhawk.webindex.lookup", side_effect=lambda role, kind: [HIT] if kind == "web" else []):
             run(["watch", str(self.resume), "--once"])
 
     @unittest.skipUnless(importlib.util.find_spec("mcp"), "Install the mcp extra to test the server")  # check-tests: allow required in CI
     async def test_scout_cli_mcp_and_rank_agree_on_an_independent_employer(self):
-        from jobbird.mcp import make_server
+        from jobhawk.mcp import make_server
 
         server = make_server(self.root / "absent.toml", self.resume)
         async with asyncio.timeout(10):
@@ -126,4 +126,4 @@ class OpenSearchTests(unittest.IsolatedAsyncioTestCase):
             }]})
             self.assertFalse(ranked.is_error)
             self.assertEqual(ranked.structured_content["jobs"][0]["decision"], job["decision"])
-        self.assertFalse((self.root / ".jobbird").exists())
+        self.assertFalse((self.root / ".jobhawk").exists())

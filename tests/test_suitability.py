@@ -4,7 +4,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from jobbird import fit, suitability
+from jobhawk import fit, suitability
 
 
 TITLE = "Data Analyst"

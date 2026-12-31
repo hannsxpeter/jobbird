@@ -3,8 +3,8 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "jobbird"
-version = "2.5.0"
+name = "jobhawk"
+version = "2.5.1"
 description = "Find jobs from a resume, apply by form or email on a schedule, review progress and practice for interviews."
 requires-python = ">=3.11"
 readme = "README.md"
@@ -19,15 +19,15 @@ apply = ["playwright>=1.50,<2", "pypdf>=6,<7"]
 mcp = ["mcp>=2.0,<3"]
 
 [project.scripts]
-jobbird = "jobbird.cli:main"
-jobbird-mcp = "jobbird.mcp:main"
+jobhawk = "jobhawk.cli:main"
+jobhawk-mcp = "jobhawk.mcp:main"
 
 [project.urls]
-Repository = "https://github.com/hannsxpeter/jobbird"
-Issues = "https://github.com/hannsxpeter/jobbird/issues"
+Repository = "https://github.com/hannsxpeter/jobhawk"
+Issues = "https://github.com/hannsxpeter/jobhawk/issues"
 
 [tool.setuptools]
-packages = ["jobbird", "jobbird.examples"]
+packages = ["jobhawk", "jobhawk.examples"]
 
 [tool.setuptools.package-data]
-"jobbird.examples" = ["*.json"]
+"jobhawk.examples" = ["*.json"]

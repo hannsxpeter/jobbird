@@ -1,6 +1,6 @@
 # Profile DNA and ATS readiness
 
-A short CV can leave years of useful work unexplained. Jobbird builds a
+A short CV can leave years of useful work unexplained. JobHawk builds a
 working profile for each role, checks a posting against it and helps you
 recover examples you might have forgotten.
 
@@ -8,11 +8,11 @@ recover examples you might have forgotten.
 
 A systems analyst might have written “Supported the rollout of a new
 inventory system.” A project manager posting mentions user acceptance
-testing. Jobbird can ask who organized testing, recorded issues and followed
+testing. JobHawk can ask who organized testing, recorded issues and followed
 up. You might remember that you coordinated testing for three stores, while
 a manager signed off. That distinction matters.
 
-| Evidence | What Jobbird does with it |
+| Evidence | What JobHawk does with it |
 | --- | --- |
 | CV, resume or LinkedIn export you supply | Indexes employment, dates, education, training, certificates, skills, projects and volunteering. Keeps excerpts and source line numbers. |
 | Related duties | Suggests transferable examples for a target role without changing your past titles. |
@@ -27,11 +27,11 @@ of your contribution.
 
 ## Check a job before applying
 
-With [Jobbird installed](local.md), save the public job description as
+With [JobHawk installed](local.md), save the public job description as
 `posting.txt`. Use a private directory. This works offline.
 
 ```sh
-jobbird profile "analyst.docx" --role "Project Manager" --job "posting.txt"
+jobhawk profile "analyst.docx" --role "Project Manager" --job "posting.txt"
 ```
 
 You’ll see a **screening outlook** based on the duties and evidence in the
@@ -42,7 +42,7 @@ hiring decision. Check the full posting for unrecognized requirements.
 The **ATS check** looks at what an applicant tracking system might read.
 It checks extracted text, contact placement, section headings and recognizable
 posting terms. Word documents get additional layout checks. Confirm PDF
-reading order yourself. A scan may need OCR before Jobbird can read it.
+reading order yourself. A scan may need OCR before JobHawk can read it.
 No check guarantees a particular employer's software will accept a file.
 
 - **Ready** means no issue was detected by these checks.
@@ -58,8 +58,8 @@ also checks eligibility, effort and where to apply.
 ## Recover details and make a new CV
 
 ```sh
-jobbird profile "analyst.docx" --role "Project Manager" --job "posting.txt" --review --draft "projects-v2.docx"
-jobbird profile "projects-v2.docx" --role "Project Manager" --job "posting.txt"
+jobhawk profile "analyst.docx" --role "Project Manager" --job "posting.txt" --review --draft "projects-v2.docx"
+jobhawk profile "projects-v2.docx" --role "Project Manager" --job "posting.txt"
 ```
 
 Type a factual sentence for each relevant question. Include the setting,
@@ -71,7 +71,7 @@ Check the reading order, move examples under the correct employer, then review
 your contact details, dates and claims. No answer goes to an employer on its own.
 
 When the document is accurate, approve the updated file in [Autopilot setup](autopilot.md).
-On the next due search, Jobbird evaluates live openings again. A hold before
+On the next due search, JobHawk evaluates live openings again. A hold before
 reservation can clear if the evidence now fits. A recorded attempt is never
 retried automatically.
 
@@ -87,7 +87,7 @@ that output before sharing it.
 
 ## Two kinds of company research
 
-Jobbird keeps two sets of notes even if you apply to a former employer.
+JobHawk keeps two sets of notes even if you apply to a former employer.
 
 | Research | Starting point | What to look for |
 | --- | --- | --- |
@@ -105,17 +105,17 @@ Both passes start locally. Public searches go to Exa only with separate
 permission in setup. For history, review the exact queries. They can
 reveal past employers, schools, training or volunteer organizations.
 For hiring companies, [choose public board names](autopilot.md#research-a-hiring-company-online)
-and review each exact query in setup. Jobbird checks the name against
+and review each exact query in setup. JobHawk checks the name against
 a verified vacancy and keeps your work history out of the query. A
 search can still reveal your interest in that employer.
 
 A pass can look up one history topic and one prospective employer.
 A rate limit pauses lookups. Prospect searches use only verified board
 identifiers of 2 to 40 letters. Other identifiers keep local notes.
-Jobbird caches up to 64 employer queries per profile for 30 days, or
+JobHawk caches up to 64 employer queries per profile for 30 days, or
 one day for an empty result. Check the two statuses in your local report.
 Read the findings and source links with
-`jobbird profile "analyst.docx" --role "Project Manager" --save`,
+`jobhawk profile "analyst.docx" --role "Project Manager" --save`,
 using the same role and CV version as setup. Confirm the company and dates
 before relying on a snippet. No one else's experience becomes your own.
 

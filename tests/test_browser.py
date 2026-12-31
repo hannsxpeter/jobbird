@@ -6,7 +6,7 @@ import sys
 import unittest
 from unittest.mock import Mock, call, patch
 
-from jobbird import lever
+from jobhawk import lever
 from test_lever import CONTACT, FILE, FORM, TARGET, TITLE, URL
 
 
@@ -362,7 +362,7 @@ class AutoFormTests(unittest.TestCase):
 
                 def change(route):
                     data = route.request.post_data_buffer
-                    intercepted.append((data.count(before), b"jobbird_ticket" in data, RESUME["buffer"] in data))
+                    intercepted.append((data.count(before), b"jobhawk_ticket" in data, RESUME["buffer"] in data))
                     route.fallback(post_data=data.replace(before, after))
 
                 page.route(TARGET, change)

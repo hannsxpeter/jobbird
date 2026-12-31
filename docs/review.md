@@ -1,6 +1,6 @@
 # Review an opening before applying
 
-Jobbird can tell you which terms it recognized, where the posting came from
+JobHawk can tell you which terms it recognized, where the posting came from
 and which questions an employer publishes. These review commands never
 enter answers, upload files, submit applications or change a LinkedIn
 account. For a separate, interactive application workflow, see
@@ -8,7 +8,7 @@ account. For a separate, interactive application workflow, see
 
 ## Start in chat
 
-Attach the [skill](../skills/jobbird/SKILL.md) and your resume. Try this prompt.
+Attach the [skill](../skills/jobhawk/SKILL.md) and your resume. Try this prompt.
 
 ```text
 Find five roles for me. Include public LinkedIn job and hiring-post leads.
@@ -23,7 +23,7 @@ location and requisition ID before treating two links as the same job.
 
 ## What each source supports
 
-| Source | What Jobbird can verify | Form coverage |
+| Source | What JobHawk can verify | Form coverage |
 | --- | --- | --- |
 | Greenhouse public job or embed link | Requests that posting ID through the [Job Board API](https://docs.greenhouse.io/job-board.html) | Public questions, control types, required flags and published consent requirements |
 | Lever global and Ashby | Checks that the ID appears on the public employer board | Custom form questions need supplied labels |
@@ -33,32 +33,33 @@ location and requisition ID before treating two links as the same job.
 | Other public HTTPS links | Identifies the host as unknown | Supplied labels only |
 
 Use `decision.next_step` to see what to check or which route to take.
-The [decision tree](decision-tree.md) explains how Jobbird estimates effort.
+The [decision tree](decision-tree.md) explains how JobHawk estimates effort.
 A board match means the provider returned the posting when checked. Check
 the employer's deadline, location and eligibility rules. Later steps and
 conditional questions can be invisible. **Unknown does not mean optional.**
 
 ## Inspect a link
 
-From the checkout, use the `review_url` from a Jobbird result when present.
+From the checkout, use the `review_url` from a JobHawk result when present.
 It points to a provider's job ID even if the usual link opens a custom
-employer site. Use the regular posting link to read the job.
+employer site. Use the regular posting link to read the job. Replace the
+example URL with a public job link.
 
 ```sh
-python3 -m jobbird inspect "$POSTING_URL" --resume ~/Documents/resume.docx --json
+python3 -m jobhawk inspect "https://example.org/jobs/analyst" --resume "$HOME/Documents/resume.docx" --json
 ```
 
-Set `POSTING_URL` to a public job link first. Only Greenhouse, Lever global,
-Ashby and supported Workable job IDs can trigger network reads. Jobbird builds the API request
-itself. It never opens the supplied URL. A bare LinkedIn or other unsupported
+Only Greenhouse, Lever global, Ashby and supported Workable job IDs can
+trigger network reads. JobHawk builds the API request itself. It never
+opens the supplied URL. A bare LinkedIn or other unsupported
 link produces `source: link_only`, with no evidence that the position is open.
 Use a direct link with a unique path or a [recognized job ID](decision-tree.md).
-Jobbird strips tracking parameters and rejects ambiguous identifiers.
+JobHawk strips tracking parameters and rejects ambiguous identifiers.
 
 With a resume, `skills.matched` lists terms in both sources and
-`skills.not_seen` lists posting terms Jobbird didn't see in the resume.
+`skills.not_seen` lists posting terms JobHawk didn't see in the resume.
 Without a resume, `skills.terms` lists recognized posting terms. These are
-literal matches against a [fixed vocabulary](../jobbird/resume.py). Check
+literal matches against a [fixed vocabulary](../jobhawk/resume.py). Check
 synonyms, negation, seniority and which terms are actually required.
 Only claim experience you have. No tool here knows an employer's screening
 logic or your likelihood of an interview.
@@ -79,8 +80,8 @@ flag only when shown. Here's a fictional example.
 ```
 
 ```sh
-python3 -m jobbird inspect "$POSTING_URL" --resume ~/Documents/resume.docx \
-  --text ~/Documents/posting.txt --fields ~/Documents/fields.json
+python3 -m jobhawk inspect "https://example.org/jobs/analyst" --resume "$HOME/Documents/resume.docx" \
+  --text "$HOME/Documents/posting.txt" --fields "$HOME/Documents/fields.json"
 ```
 
 Providing **either** `--text` or `--fields` switches the entire inspection
@@ -94,7 +95,7 @@ for text, fields or saved leads has a 512 KiB limit.
 
 The example has two required questions, one optional question and one
 unspecified flag. Greenhouse can offer file upload or pasted text for
-a single question. Jobbird counts that question once. Treat classifications
+a single question. JobHawk counts that question once. Treat classifications
 as suggestions. Read the actual wording before making decisions about
 work authorization, compensation, consent and voluntary disclosures.
 
@@ -102,7 +103,7 @@ work authorization, compensation, consent and voluntary disclosures.
 
 For `inspect` and `prepare`, add the page and entry number when you
 know them. Two fields both called “Start date” can belong to different
-jobs. These fictional rows help Jobbird keep them apart.
+jobs. These fictional rows help JobHawk keep them apart.
 
 ```json
 [
@@ -118,7 +119,7 @@ edit since your last review with `changed: true`. Omit flags when you
 don't know. Never include the answer itself.
 
 Use the checklist to look up the second start date and review the changed
-degree field before you continue. Jobbird cannot see later pages, confirm
+degree field before you continue. JobHawk cannot see later pages, confirm
 that an answer is correct or automatically detect edits to a live form.
 Use only the basic labels, types and required flags for ranking jobs
 or rehearsing LinkedIn questions.
@@ -126,10 +127,10 @@ or rehearsing LinkedIn questions.
 ## LinkedIn without email
 
 ```sh
-python3 -m jobbird linkedin ~/Documents/resume.docx
+python3 -m jobhawk linkedin "$HOME/Documents/resume.docx"
 ```
 
-Your resume is the only input. Jobbird picks its strongest recognized role
+Your resume is the only input. JobHawk picks its strongest recognized role
 and searches the public web for LinkedIn job listings and hiring posts.
 It sends that generic title in two queries to
 [Exa's hosted web search](https://exa.ai/docs/get-started/exa-mcp). There is
@@ -139,7 +140,7 @@ opens returned URLs, reads a private feed or operates a LinkedIn account.
 
 You get two groups of **unverified leads**. Each search requests up to ten
 results. The default displays up to five per group. Change that with
-`--limit`. Within each group, Jobbird merges repeated IDs and sorts by
+`--limit`. Within each group, JobHawk merges repeated IDs and sorts by
 [priority, fit and effort](decision-tree.md), then matching skills
 and publication date. Each group has its own ranks. Snippets can omit requirements.
 The command filters obvious job seekers, advice, closed roles and dates
@@ -157,20 +158,20 @@ You control any real submission or message.
 ### Agent Reach
 
 If [Agent Reach](https://github.com/Panniantong/Agent-Reach) is already
-installed, you can choose it for public search. Jobbird also works without
+installed, you can choose it for public search. JobHawk also works without
 it. Run `agent-reach channels` to check that your version offers LinkedIn
 `jobs` with the `public-web` backend and `web search` with `exa`. We
 tested the local CLI format in version 1.6.1.
 
 ```sh
-python3 -m jobbird linkedin resume.txt --agent-reach
-python3 -m jobbird watch resume.txt --agent-reach --once
-jobbird-mcp --resume resume.txt --agent-reach
+python3 -m jobhawk linkedin resume.txt --agent-reach
+python3 -m jobhawk watch resume.txt --agent-reach --once
+jobhawk-mcp --resume resume.txt --agent-reach
 ```
 
-Jobbird uses the `agent-reach` executable on your PATH. Use a trusted local
+JobHawk uses the `agent-reach` executable on your PATH. Use a trusted local
 installation. For a data analyst, the two fixed searches are equivalent to
-the following commands. Jobbird supplies the inferred role automatically.
+the following commands. JobHawk supplies the inferred role automatically.
 For `watch`, a third search uses the same public web backend with the
 generic role and `job opening`, without a site filter.
 
@@ -184,10 +185,10 @@ covers listings. The separate web query looks for hiring posts.
 [Public search](https://github.com/Panniantong/Agent-Reach/blob/6b0b283ef90c6078ba1e49d84bfd8b1b24b05722/agent_reach/runtime/public_web.py)
 routes through the [web channel](https://github.com/Panniantong/Agent-Reach/blob/6b0b283ef90c6078ba1e49d84bfd8b1b24b05722/agent_reach/channels/web.py).
 Both paths rely on Exa. They share its coverage limits. Never use Agent
-Reach to retry a throttled search. Jobbird does not ask for a login,
+Reach to retry a throttled search. JobHawk does not ask for a login,
 visit a result, use a browser session, install tools or contact anyone.
 
-Only a generic role goes into the search. Jobbird reads version 1 JSON,
+Only a generic role goes into the search. JobHawk reads version 1 JSON,
 uses titles, URLs, snippets and dates for local filtering and ignores raw
 metadata. Results remain unverified. The CLI reports `source: agent_reach`
 for `linkedin` and `linkedin_source: agent_reach` for `watch`. A missing
@@ -206,12 +207,12 @@ With `--json`, `coverage.job` and `coverage.post` each show a `status` and
 the number `accepted` before the display limit. An `ok` with zero accepted
 means none of those results qualified. A `failed` or `rate_limited` search
 leaves a gap. A rate limit stops further requests and marks any remaining
-search `skipped`. Jobbird keeps earlier matches. A web-enabled assistant can
+search `skipped`. JobHawk keeps earlier matches. A web-enabled assistant can
 search for the missing category independently. No results are stored.
 
 ### Work offline
 
-Use `python3 -m jobbird linkedin resume.txt --offline` to prepare links for
+Use `python3 -m jobhawk linkedin resume.txt --offline` to prepare links for
 job, hiring post and people searches without contacting Exa. The previous
 saved-link workflow also runs entirely offline.
 
@@ -226,20 +227,20 @@ in a private `saved.json` file. These IDs are fictional.
 ```
 
 ```sh
-python3 -m jobbird linkedin ~/Documents/resume.docx --saved ~/Documents/saved.json --json
+python3 -m jobhawk linkedin "$HOME/Documents/resume.docx" --saved "$HOME/Documents/saved.json" --json
 ```
 
-Use up to 25 entries. Jobbird strips tracking parameters, merges repeated IDs
+Use up to 25 entries. JobHawk strips tracking parameters, merges repeated IDs
 within the same kind of lead and ranks by the same decision rules. Duplicate
 descriptions contribute distinct terms once. If no title can be inferred,
-Jobbird still compares saved leads and returns an empty search list. URLs alone
+JobHawk still compares saved leads and returns an empty search list. URLs alone
 cannot establish fit. Keep the employer's original posting as the final
 source. Never store a profile, message, connection list or signed link in
 this file. See [LinkedIn's automation policy](https://www.linkedin.com/help/linkedin/answer/a1341543).
 
 ## Use local MCP
 
-After [connecting Jobbird](assistants.md#local-mcp-clients), call
+After [connecting JobHawk](assistants.md#local-mcp-clients), call
 `linkedin_scout` with `{}` to use the resume configured at startup, or pass
 `resume_text` with a role and skills. This runs both searches by default.
 Set `offline` to true for search links or pass `saved` in the format above
@@ -249,7 +250,7 @@ convenience. Call `linkedin_scout` to retrieve the leads.
 A host with its own web search can instead pass up to 30 results as
 `index_hits`. Each object must have a public `url` and `title`. Optionally
 include `snippet` and `published` (ISO date or timestamp), all strings.
-Jobbird ranks those results locally without contacting Exa. Don't combine
+JobHawk ranks those results locally without contacting Exa. Don't combine
 this option with `saved` or `offline`. Only pass public listing information.
 
 Call `inspect_job` with a public `url`, optional `resume_text` and optional

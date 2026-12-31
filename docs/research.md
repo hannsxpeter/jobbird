@@ -1,10 +1,10 @@
-# Why Jobbird works this way
+# Why JobHawk works this way
 
-The question behind Jobbird is simple. Which openings are worth a closer
+The question behind JobHawk is simple. Which openings are worth a closer
 look today? For the 2.5 review of search, coaching, tracking and forms,
 see [the project comparison](project-comparison.md).
 
-| What we examined | What Jobbird takes from it |
+| What we examined | What JobHawk takes from it |
 | --- | --- |
 | [Sellbird](https://github.com/ethanplusai/sellbird/tree/b9787e43dd06f75fb000b42aab8cd611fd93abb4) runs discovery locally and gives a person a review step before outreach. | A resume or a saved watchlist guides discovery. The review queue becomes a shortlist. The user can request [a cold email in chat](cold-email.md). |
 | [JobSpy](https://github.com/speedyapply/JobSpy) supports multi-board searches and [MCP](https://github.com/speedyapply/JobSpy/blob/main/mcp/README.md). | Keep the command line usable on its own. Use the same report in chat and in tools. |
@@ -25,30 +25,30 @@ see [the project comparison](project-comparison.md).
   support scoped message searches. The assistant handles authorized mailbox
   access. The local tool checks public posting IDs independently.
 - [Greenhouse](https://docs.greenhouse.io/job-board.html) publishes job lists
-  with optional content. Its update timestamp can reflect an edit. Jobbird
+  with optional content. Its update timestamp can reflect an edit. JobHawk
   does not use it as a posting date.
 - [Ashby](https://developers.ashbyhq.com/docs/public-job-posting-api) can
   return secondary locations, remote status and listings hidden from the
-  public board. Jobbird skips entries explicitly marked unlisted.
+  public board. JobHawk skips entries explicitly marked unlisted.
 - [Lever](https://github.com/lever/postings-api) distinguishes a hosted
-  description from the application form. Jobbird links to the description.
+  description from the application form. JobHawk links to the description.
 
 [Open web discovery](platforms.md) reaches beyond the named platforms.
 The remote feed, public alert links and saved employer boards are
 additional sources. The
-[portable skill](../skills/jobbird/SKILL.md) can find additional employers. Browser coverage, source access and search quality vary by client.
+[portable skill](../skills/jobhawk/SKILL.md) can find additional employers. Browser coverage, source access and search quality vary by client.
 A zero-result run only describes the sources that responded.
 
 ## ATS, forms and LinkedIn research
 
 We compared source code and public documentation for the following
-projects. Jobbird implements these ideas independently with its existing
+projects. JobHawk implements these ideas independently with its existing
 Python stack. It bundles none of these projects or their browser extensions.
 
 | Project and source | What we used | Where the behavior stops |
 | --- | --- | --- |
-| [Resume Matcher, keyword matching](https://github.com/srbhr/Resume-Matcher/blob/0732f44c19febc00709c35403a86156bef369433/apps/frontend/lib/utils/keyword-matcher.ts) | Compare terms in the job description against the resume. Print the matched and unseen terms so a reader can check them. | A missing term can be a synonym, a preference or an irrelevant mention. Jobbird leaves the resume unchanged. |
-| [ApplyAI, Greenhouse adapter](https://github.com/muhammad-saadd/applyai/blob/d4a97b5643aa219592883a43b068fc18dff94678/content_scripts/greenhouse.js) and [Work Pls, provider rules](https://github.com/jeffistyping/workpls/blob/be9fada0f18551b7a9cfdd7d8a7a9f279d708420/providers/greenhouse.js) | Separate provider-specific extraction from identifying shared field labels. Jobbird groups resume upload and paste alternatives under one question. | For Greenhouse, use only labels and question metadata. No autofill or saved answers. |
+| [Resume Matcher, keyword matching](https://github.com/srbhr/Resume-Matcher/blob/0732f44c19febc00709c35403a86156bef369433/apps/frontend/lib/utils/keyword-matcher.ts) | Compare terms in the job description against the resume. Print the matched and unseen terms so a reader can check them. | A missing term can be a synonym, a preference or an irrelevant mention. JobHawk leaves the resume unchanged. |
+| [ApplyAI, Greenhouse adapter](https://github.com/muhammad-saadd/applyai/blob/d4a97b5643aa219592883a43b068fc18dff94678/content_scripts/greenhouse.js) and [Work Pls, provider rules](https://github.com/jeffistyping/workpls/blob/be9fada0f18551b7a9cfdd7d8a7a9f279d708420/providers/greenhouse.js) | Separate provider-specific extraction from identifying shared field labels. JobHawk groups resume upload and paste alternatives under one question. | For Greenhouse, use only labels and question metadata. No autofill or saved answers. |
 | [JobOps, Greenhouse URL parsing](https://github.com/DaKheera47/job-ops/blob/c28135328ddcac31cafffbc614f8b8725610abd5/career-boards/greenhouse/src/greenhouse-url.ts) | Resolve board identity and posting ID independently of a tracking URL. | Live checks use fixed official API hosts. Unrecognized URLs remain unverified. |
 | [JobSpy, posting fields](https://github.com/speedyapply/JobSpy#jobpost-schema) | Keep the discovery link separate from the direct employer link. Deduplicate shared LinkedIn links by job or activity ID. | Use indexed results or optional saved leads. Do not operate a LinkedIn crawler. |
 
@@ -56,32 +56,32 @@ Python stack. It bundles none of these projects or their browser extensions.
 documents `questions=true`, multiple controls per question, compliance
 groups and explicit consent flags. [Lever](https://github.com/lever/postings-api)
 and [Ashby](https://developers.ashbyhq.com/docs/public-job-posting-api) offer
-public listing data. Jobbird leaves their form details unknown unless a user
+public listing data. JobHawk leaves their form details unknown unless a user
 or assistant supplies visible labels.
 
 [LinkedIn restricts third-party site automation](https://www.linkedin.com/help/linkedin/answer/a1341543).
 Its [Job Posting API](https://learn.microsoft.com/en-us/linkedin/talent/job-postings/api/overview)
-serves authorized posting partners. Jobbird uses a public web index for
+serves authorized posting partners. JobHawk uses a public web index for
 discovery and looks to employers for confirmation.
 
 ## Find LinkedIn vacancies and hiring posts automatically
 
-Three open-source projects informed the design. Jobbird implements these
+Three open-source projects informed the design. JobHawk implements these
 ideas independently. None of their code or dependencies is bundled.
 
-| Project and source | What Jobbird uses |
+| Project and source | What JobHawk uses |
 | --- | --- |
 | [Between Jobs, hiring signal search](https://github.com/Career-Forge/between-jobs/blob/5112d5c7d6ecade348428d1179cc668cbbc95128/src/between_jobs/api/hiring_signal_search.py) | Query a search provider for hiring leads. Bound the results and treat returned URLs as data. |
 | [Vigía, LinkedIn posts](https://github.com/joseguzmann/vigia/blob/52857710d268a48e5bffe548c2e270673f7771b6/src/vigia/sources/linkedin_posts.py) | Search posts separately. Filter candidate pitches and stale activity. A post timestamp inferred from its ID is a heuristic. |
 | [Sarthi, hiring posts](https://github.com/tech-shubh7/Sarthi/blob/47afceb0bead5c48fb7e9f15dd7ecfada9a23648/src/sarthi/profile/hiring_posts.py) | Build targeted queries from role titles. Collapse different public links to the same activity ID. |
 
-Jobbird calls the read-only web search tool on
+JobHawk calls the read-only web search tool on
 [Exa's hosted MCP server](https://exa.ai/docs/get-started/exa-mcp)
 using its [public interface](https://github.com/exa-labs/exa-mcp-server).
 That lets the basic CLI run without installing an SDK or configuring a key.
 Free access can be throttled. Results depend on indexing and their format
 can change. A supported host can search the public web independently and
-send hits to Jobbird for [offline ranking](review.md#use-local-mcp).
+send hits to JobHawk for [offline ranking](review.md#use-local-mcp).
 No sign-in, LinkedIn session, automated feed reading or browser extension
 is involved.
 
@@ -89,15 +89,15 @@ is involved.
 
 [The application evidence review](applications.md) separates a randomized
 resume study from observational findings about letters and from ATS vendor
-documentation. These sources inform editing and form checks. Jobbird
+documentation. These sources inform editing and form checks. JobHawk
 does not assign an interview probability or a universal ATS score.
 
 [Agent Reach](review.md#agent-reach) can provide public job listings and
 posts through its existing CLI. Its public route uses the same web index
-as Jobbird. We keep the original ranking, deduplication and employer checks.
+as JobHawk. We keep the original ranking, deduplication and employer checks.
 Applicants choose which sites or email recipients can receive their CV.
 Our [comparison of application tools](assisted-apply.md#what-we-learned-from-other-projects)
-explains how Jobbird handles approval and uncertain results across hosted forms.
+explains how JobHawk handles approval and uncertain results across hosted forms.
 
 ## What can we learn from a shortlist?
 
@@ -108,7 +108,7 @@ start reviewing your experience. It never changes the ranking.
 
 [Karpathy's experiment loop](https://github.com/karpathy/autoresearch)
 gave us a way to compare a small change against a fixed baseline.
-[Jobbird's version](../program.md) scores anonymous pairs of choices and
+[JobHawk's version](../program.md) scores anonymous pairs of choices and
 checks the training winner against a separate set. The objective is narrow.
 Someone may prefer a particular opening line even if it has no effect on
 replies. A better ranking on a handful of decisions can also reflect chance.

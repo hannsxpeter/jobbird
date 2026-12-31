@@ -5,7 +5,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from jobbird import boards, links, preparation, resume, review
+from jobhawk import boards, links, preparation, resume, review
 
 
 PAGE = "https://job-boards.greenhouse.io/example/jobs/123"
@@ -16,7 +16,7 @@ QUESTION = {"label": "Resume", "required": True, "fields": [{"type": "input_file
 
 class PreparationTests(unittest.TestCase):
     def setUp(self):
-        self.fetch = self.enterContext(patch("jobbird.boards._fetch_json"))
+        self.fetch = self.enterContext(patch("jobhawk.boards._fetch_json"))
         self.fetch.side_effect = AssertionError("Unexpected request")
 
     def board(self, text="Build dashboards with SQL.", *, bio=BIO, questions=None, location="Remote"):

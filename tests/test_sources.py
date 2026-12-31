@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import MagicMock, call, patch
 from urllib.parse import urlsplit
 
-from jobbird import boards, fit, hunt, shortlist, sources, webindex
+from jobhawk import boards, fit, hunt, shortlist, sources, webindex
 
 
 ROLE = "Data Analyst"
@@ -48,7 +48,7 @@ class SourceTests(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch("socket.create_connection", side_effect=AssertionError("Unexpected request")))
         self.https = self.enterContext(patch("http.client.HTTPSConnection"))
-        self.wait = self.enterContext(patch("jobbird.sources.sleep"))
+        self.wait = self.enterContext(patch("jobhawk.sources.sleep"))
 
     def test_fixed_exa_queries_and_no_result_fetches(self):
         self.assertEqual(sources.PROVIDERS, SOURCES)

@@ -102,10 +102,10 @@ def _pdf_worker():
 
 def _pdf(data):
     if find_spec("pypdf") is None:
-        raise ValueError("For PDFs install '.[pdf]' in the Jobbird checkout or export UTF-8 text.")
+        raise ValueError("For PDFs install '.[pdf]' in the JobHawk checkout or export UTF-8 text.")
     try:
         result = subprocess.run(
-            [sys.executable, "-c", "from jobbird.resume import _pdf_worker; _pdf_worker()"],
+            [sys.executable, "-c", "from jobhawk.resume import _pdf_worker; _pdf_worker()"],
             cwd=Path(__file__).resolve().parent.parent, input=data, stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL, timeout=10,
         )

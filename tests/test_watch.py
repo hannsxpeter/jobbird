@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import call, patch
 
-from jobbird import boards, cli, config, discovery, scout, webindex
+from jobhawk import boards, cli, config, discovery, scout, webindex
 
 
 BIO = "Data Analyst\nBuilt dashboards in SQL. Analyzed sales with Excel.\npat@example.test"
@@ -34,14 +34,14 @@ class WatchTests(unittest.TestCase):
         self.resume = self.root / "sample file.txt"
         self.resume.write_text(BIO, encoding="utf-8")
         self.alerts = self.root / "links.json"
-        self.feed = self.enterContext(patch("jobbird.discovery.read_himalayas", return_value=[]))
-        self.board = self.enterContext(patch("jobbird.boards.read", return_value=[]))
-        self.form = self.enterContext(patch("jobbird.review.check_form", side_effect=AssertionError))
-        self.lookup = self.enterContext(patch("jobbird.webindex.lookup", return_value=[]))
-        self.spacing = self.enterContext(patch("jobbird.scout.sleep"))
+        self.feed = self.enterContext(patch("jobhawk.discovery.read_himalayas", return_value=[]))
+        self.board = self.enterContext(patch("jobhawk.boards.read", return_value=[]))
+        self.form = self.enterContext(patch("jobhawk.review.check_form", side_effect=AssertionError))
+        self.lookup = self.enterContext(patch("jobhawk.webindex.lookup", return_value=[]))
+        self.spacing = self.enterContext(patch("jobhawk.scout.sleep"))
         self.wait = self.enterContext(patch("time.sleep", side_effect=KeyboardInterrupt))
         for name in ("socket.create_connection", "subprocess.Popen", "os.system", "os.getenv",
-                     "jobbird.config.load"):
+                     "jobhawk.config.load"):
             self.enterContext(patch(name, side_effect=AssertionError(name)))
 
     def invoke(self, *args, **kwargs):
@@ -94,7 +94,7 @@ class WatchTests(unittest.TestCase):
         self.assertEqual([[(j["rank"], j["kind"], j["url"]) for j in jobs] for jobs in remaining], [
             [(1, "job", "https://www.linkedin.com/jobs/view/789/")],
             [(1, "post", "https://www.linkedin.com/feed/update/urn:li:activity:456/")], []])
-        history = (self.root / ".jobbird/history.sqlite3").read_bytes()
+        history = (self.root / ".jobhawk/history.sqlite3").read_bytes()
         self.assertEqual(self.lookup.call_args_list, QUERIES * 5)
         self.form.assert_not_called()
         for secret in ("pat@", "private", "sample file.txt", WEB["snippet"]):
@@ -349,7 +349,7 @@ class WatchTests(unittest.TestCase):
         self.lookup.side_effect = [[], webindex.RateLimited(), OSError(), OSError(), OSError(), [JOB], [], []]
         status, empty = self.invoke("--once")
         self.assertEqual(status, 0)
-        for term in ("Jobbird watch", "UTC", "0/1 boards", "Himalayas", "LinkedIn", "rate_limited", "No new"):
+        for term in ("JobHawk watch", "UTC", "0/1 boards", "Himalayas", "LinkedIn", "rate_limited", "No new"):
             self.assertIn(term, empty)
         status, failed = self.invoke("--once")
         self.assertEqual(status, 1)
@@ -410,7 +410,7 @@ class WatchTests(unittest.TestCase):
         self.lookup.assert_not_called()
         self.board.assert_not_called()
         self.wait.assert_not_called()
-        self.assertFalse((self.root / ".jobbird").exists())
+        self.assertFalse((self.root / ".jobhawk").exists())
 
     def test_broken_output_stops_and_rolls_back(self):
         self.lookup.side_effect = [[JOB], [], [WEB]] * 2
@@ -420,8 +420,18 @@ class WatchTests(unittest.TestCase):
         self.assertEqual([job["url"] for job in self.once()[1]["jobs"]],
                          [WEB["url"], "https://www.linkedin.com/jobs/view/123/"])
 
+    def test_invalid_history_directory_stops_before_discovery(self):
+        (self.root / ".jobhawk").write_text("occupied", encoding="utf-8")
+        status, text = self.invoke()
+        self.assertEqual(status, 2)
+        self.assertIn("history", text)
+        self.assertNotIn("No new", text)
+        self.feed.assert_not_called()
+        self.lookup.assert_not_called()
+        self.wait.assert_not_called()
+
     def test_local_history_error_does_not_claim_no_new_matches(self):
-        (self.root / ".jobbird").write_text("occupied", encoding="utf-8")
+        (self.root / ".jobhawk" / "history.sqlite3").mkdir(parents=True)
         status, text = self.invoke()
         self.assertEqual(status, 1)
         self.assertIn("history", text)

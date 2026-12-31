@@ -9,7 +9,7 @@ from threading import Event, Thread
 import unittest
 from unittest.mock import patch
 
-from jobbird import engine
+from jobhawk import engine
 from test_apply import URL
 
 

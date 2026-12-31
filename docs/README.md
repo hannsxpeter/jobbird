@@ -1,8 +1,10 @@
-# Jobbird guides
+# JobHawk guides
 
 **[Start in chat](../README.md#start-in-chat)** with just your resume.
 For your first search, you can skip installation, email connections and
-account setup in Jobbird.
+account setup in JobHawk.
+
+![How JobHawk works, from your resume to a shortlist and optional Autopilot applications](brand/how-it-works.webp)
 
 ## Apply while you’re away
 
@@ -14,8 +16,8 @@ account setup in Jobbird.
 
 - [ChatGPT, Claude and other assistants](assistants.md) covers web search,
   optional mail alerts, [recurring searches](assistants.md#repeat-a-search)
-  and connecting Jobbird tools to a compatible assistant.
-- [Local setup](local.md) explains how to run Jobbird on your computer.
+  and connecting JobHawk tools to a compatible assistant.
+- [Local setup](local.md) covers installation and [upgrading to JobHawk](local.md#upgrading-to-jobhawk).
 - [Check recent listings](platforms.md#check-recent-listings) on Arbeitnow and Remotive.
 - [Search coverage](platforms.md) explains how general web searches and
   targeted board checks work together.
@@ -35,7 +37,7 @@ account setup in Jobbird.
 
 - [Try interview practice, review a CV version or check upcoming dates](next-steps.md).
 - [Keep a private timeline](next-steps.md#keep-a-private-timeline) of applications, interviews and offers.
-- [How Jobbird compares with other projects](project-comparison.md) separates the ideas in this release from possible improvements.
+- [How JobHawk compares with other projects](project-comparison.md) separates the ideas in this release from possible improvements.
 
 ## Understand the project
 

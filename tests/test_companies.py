@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import call, patch
 
-from jobbird import cli, companies, dna, pilot, plans, profiles, webindex
+from jobhawk import cli, companies, dna, pilot, plans, profiles, webindex
 
 
 TEXT = """Experience
@@ -44,16 +44,16 @@ class CompanyTests(unittest.TestCase):
         self.enterContext(patch("socket.getaddrinfo", side_effect=AssertionError("DNS")))
         self.enterContext(patch("http.client.HTTPSConnection", side_effect=AssertionError("network")))
         self.output = self.enterContext(redirect_stdout(StringIO()))
-        self.enterContext(patch("jobbird.apply._terminal", return_value=True))
-        self.enterContext(patch("jobbird.hunt.find_spec", return_value=True))
-        self.sleep = self.enterContext(patch("jobbird.profiles.time.sleep"))
-        self.lookup = self.enterContext(patch("jobbird.webindex._search", return_value=[EMPLOYER]))
+        self.enterContext(patch("jobhawk.apply._terminal", return_value=True))
+        self.enterContext(patch("jobhawk.hunt.find_spec", return_value=True))
+        self.sleep = self.enterContext(patch("jobhawk.profiles.time.sleep"))
+        self.lookup = self.enterContext(patch("jobhawk.webindex._search", return_value=[EMPLOYER]))
         self.cv = home / "fictional.txt"
         self.cv.write_text(TEXT, encoding="utf-8")
         self.jobs, self.postings = [job()], [(BODY, URL)]
         self.source, self.status = "exa", "ok"
-        self.enterContext(patch("jobbird.hunt.report", side_effect=self.search))
-        self.enterContext(patch("jobbird.engine.submit", side_effect=AssertionError("submit")))
+        self.enterContext(patch("jobhawk.hunt.report", side_effect=self.search))
+        self.enterContext(patch("jobhawk.engine.submit", side_effect=AssertionError("submit")))
 
     def search(self, *args, evidence, **kwargs):
         evidence.extend(self.postings)
@@ -63,7 +63,7 @@ class CompanyTests(unittest.TestCase):
         path = self.home / "plan.json"
         path.write_text(json.dumps(dict(tracks=[dict(cv=self.cv.name, title=TRACK["title"])], **options)),
                         encoding="utf-8")
-        with patch("jobbird.approval._ask", side_effect=lambda prompt, token:
+        with patch("jobhawk.approval._ask", side_effect=lambda prompt, token:
                    token.split()[0] in (*approvals, "ENABLE")) as ask:
             self.assertEqual(cli.main(["autopilot", "setup", "--plan", str(path)]), 0)
         self.assertEqual(ask.call_args.args[1].split()[0], "ENABLE")
@@ -106,7 +106,7 @@ class CompanyTests(unittest.TestCase):
         self.lookup.assert_not_called()
 
     def test_simple_setup_enter_skips_and_explicit_history_is_still_separate(self):
-        with patch("jobbird.plans.secrets.token_hex", side_effect=lambda n: "a" * (2 * n)), \
+        with patch("jobhawk.plans.secrets.token_hex", side_effect=lambda n: "a" * (2 * n)), \
                 patch("sys.stdin", StringIO("\nENABLE aaaaaaaaaa\n")):
             self.assertEqual(cli.main(["autopilot", "setup", str(self.cv)]), 0)
         self.assertFalse(json.loads(plans.current()[1])["prospects"])
@@ -131,7 +131,7 @@ class CompanyTests(unittest.TestCase):
                 self.assertEqual([s for s in output.splitlines() if s in expected], expected)
             return token.split()[0] in ("PROSPECTS", "ENABLE")
 
-        with patch("jobbird.approval._ask", side_effect=approve) as ask:
+        with patch("jobhawk.approval._ask", side_effect=approve) as ask:
             self.assertEqual(cli.main(["autopilot", "setup", "--plan", str(path)]), 0)
         self.assertEqual([c.args[1].split()[0] for c in ask.call_args_list],
                          ["RESEARCH", "PROSPECTS", "ENABLE"])
@@ -171,7 +171,7 @@ class CompanyTests(unittest.TestCase):
     def test_invalid_board_lists_are_rejected_before_consent(self):
         path = self.home / "plan.json"
         too_many = ["board" + chr(97 + i) for i in range(13)]
-        with patch("jobbird.approval._ask", return_value=True) as ask, redirect_stderr(StringIO()):
+        with patch("jobhawk.approval._ask", return_value=True) as ask, redirect_stderr(StringIO()):
             for boards in (True, None, "papersystems", {}, [None], [True], [1], [["paper"]], ["a"],
                            ["b" * 41], ["Paper", "paper"], ["paper "], ["paper-bank"], ["pápér"],
                            ["paper\n"], ["1234"], ['paper" site:private'], [QUERY], too_many):
@@ -181,11 +181,11 @@ class CompanyTests(unittest.TestCase):
                     self.assertEqual(cli.main(["autopilot", "setup", "--plan", str(path)]), 2)
         ask.assert_not_called()
         self.lookup.assert_not_called()
-        self.assertFalse((self.home / ".jobbird").exists())
+        self.assertFalse((self.home / ".jobhawk").exists())
 
     def test_changed_query_or_replaced_scope_cannot_reuse_authority_or_cache(self):
         self.setup_plan("PROSPECTS", prospect_boards=["papersystems"])
-        with patch("jobbird.companies.TEMPLATE", '"{account}" different query'):
+        with patch("jobhawk.companies.TEMPLATE", '"{account}" different query'):
             self.assertEqual(pilot.once()["research"]["prospective"], "local-only")
         self.lookup.assert_not_called()
         self.setup_plan("PROSPECTS", prospect_boards=["papersystems"])
@@ -211,8 +211,8 @@ class CompanyTests(unittest.TestCase):
         queries = plan["tracks"][0]["queries"]
         self.lookup.side_effect = lambda body: [EMPLOYER] if QUERY in json.loads(body)["params"][
             "arguments"]["query"] else [HISTORY]
-        with patch("jobbird.reports.email", return_value=True) as email, \
-                patch("jobbird.reports.sheet", return_value=True) as sheets:
+        with patch("jobhawk.reports.email", return_value=True) as email, \
+                patch("jobhawk.reports.sheet", return_value=True) as sheets:
             report = pilot.once()
             self.assertEqual(self.sent(), [queries[0], QUERY])
             self.assertEqual(self.sleep.call_args_list, [call(7), call(7)])
@@ -267,9 +267,9 @@ class CompanyTests(unittest.TestCase):
                 plan = json.loads(data)
                 if old:
                     plan.pop("prospects")
-                with patch("jobbird.plans.claim", return_value=(token, plan, 0, 9999999999)), \
-                        patch("jobbird.plans.allowed", return_value=True), \
-                        patch("jobbird.plans.dispatch", return_value=nullcontext(True)):
+                with patch("jobhawk.plans.claim", return_value=(token, plan, 0, 9999999999)), \
+                        patch("jobhawk.plans.allowed", return_value=True), \
+                        patch("jobhawk.plans.dispatch", return_value=nullcontext(True)):
                     pilot.once()
                 self.lookup.assert_not_called()
 
@@ -298,7 +298,7 @@ class CompanyTests(unittest.TestCase):
             with self.subTest(days=days):
                 cache = {QUERY: dict(checked=100, sources=sources)}
                 expiry = 100 + days * 86400
-                with patch("jobbird.companies.time.time", return_value=expiry - 1):
+                with patch("jobhawk.companies.time.time", return_value=expiry - 1):
                     current = companies.prospective(rows, cache, approval, self.lookup, anchors=[])
                 self.assertEqual(current["jobs"][0]["sources"], sources)
                 self.lookup.assert_not_called()
@@ -306,7 +306,7 @@ class CompanyTests(unittest.TestCase):
                 old = {f"old{i}": dict(checked=i, sources=[]) for i in range(64)}
                 cache = {**old, **cache}
                 self.lookup.return_value = [source]
-                with patch("jobbird.companies.time.time", return_value=expiry):
+                with patch("jobhawk.companies.time.time", return_value=expiry):
                     updated = companies.prospective(rows, cache, approval, self.lookup, anchors=[])
                 self.lookup.assert_called_once_with(QUERY, cache_failure=True)
                 self.lookup.reset_mock()
@@ -357,7 +357,7 @@ class CompanyTests(unittest.TestCase):
 
     def test_prospective_throttle_and_denied_dispatch_do_not_cache_a_search(self):
         self.setup_plan("PROSPECTS", prospect_boards=["papersystems"])
-        with patch("jobbird.plans.dispatch", return_value=nullcontext(False)):
+        with patch("jobhawk.plans.dispatch", return_value=nullcontext(False)):
             report = pilot.once()
         self.lookup.assert_not_called()
         self.assertEqual(self.snapshot()["employer_cache"], {})
@@ -379,7 +379,7 @@ class CompanyTests(unittest.TestCase):
                                          jobs=[job()], prospects=scope, guard=lambda: nullcontext(True))
                 self.assertEqual(state["prospective"]["status"], "local-only")
         self.setup_plan("PROSPECTS", prospect_boards=["papersystems"])
-        with patch("jobbird.hunt.find_spec", return_value=None):
+        with patch("jobhawk.hunt.find_spec", return_value=None):
             pilot.once()
         self.lookup.assert_not_called()
 
@@ -388,14 +388,14 @@ class CompanyTests(unittest.TestCase):
         pilot.once()
         self.output.seek(0)
         self.output.truncate()
-        with patch("jobbird.apply._terminal", return_value=False):
+        with patch("jobhawk.apply._terminal", return_value=False):
             self.assertEqual(cli.main(["profile", str(self.cv), "--role", TRACK["title"], "--review"]), 2)
         self.assertEqual(self.output.getvalue(), "")
 
     def test_private_progress_is_local_and_not_in_delivered_digest(self):
         self.setup_plan("PROSPECTS", "EMAIL", prospect_boards=["papersystems"],
                         mail=dict(service="outlook", account="paper_1", report_to="me@paper.test"))
-        with patch("jobbird.reports.email", return_value=True) as email:
+        with patch("jobhawk.reports.email", return_value=True) as email:
             pilot.once()
         self.assertEqual(cli.main(["autopilot", "report"]), 0)
         self.assertIn("Research | Past local-only | Prospective done", self.output.getvalue())

@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
-from jobbird import pipeline, timeline
+from jobhawk import pipeline, timeline
 
 
 TODAY = "2030-04-12"
@@ -32,17 +32,17 @@ class TimelineTests(unittest.TestCase):
     def setUp(self):
         self.home = Path(self.enterContext(TemporaryDirectory())).resolve()
         self.source = self.home / (PRIVATE + ".json")
-        self.base = self.home / ".jobbird"
+        self.base = self.home / ".jobhawk"
         self.folder = self.base / "autopilot"
         self.file = self.folder / "timeline.json"
         self.enterContext(patch("pathlib.Path.home", return_value=self.home))
-        clock = self.enterContext(patch("jobbird.timeline.datetime", wraps=datetime))
+        clock = self.enterContext(patch("jobhawk.timeline.datetime", wraps=datetime))
         clock.now.return_value = datetime(2030, 4, 12, 10, tzinfo=timezone.utc)
         for name in ("socket.getaddrinfo", "socket.socket", "subprocess.Popen", "builtins.input",
-                     "jobbird.pilot.once", "jobbird.pilot._latest", "jobbird.plans.current",
-                     "jobbird.plans.setup", "jobbird.ledger.reserve", "jobbird.reports.email"):
+                     "jobhawk.pilot.once", "jobhawk.pilot._latest", "jobhawk.plans.current",
+                     "jobhawk.plans.setup", "jobhawk.ledger.reserve", "jobhawk.reports.email"):
             self.enterContext(patch(name, side_effect=AssertionError("Unexpected external access")))
-        self.parser = argparse.ArgumentParser(prog="jobbird", allow_abbrev=False)
+        self.parser = argparse.ArgumentParser(prog="jobhawk", allow_abbrev=False)
         timeline.arguments(self.parser.add_subparsers(dest="mode", required=True))
 
     def cli(self, *argv, code=0, plain=False):
@@ -72,7 +72,7 @@ class TimelineTests(unittest.TestCase):
     def test_empty_show_and_ignored_reports_create_nothing(self):
         empty = self.cli("show")
         self.assertEqual((empty["current"], empty["receipts"], empty["due"], empty["total"]), ([], [], [], 0))
-        self.assertIn("~/.jobbird/autopilot/timeline.json", self.cli("show", plain=True))
+        self.assertIn("~/.jobhawk/autopilot/timeline.json", self.cli("show", plain=True))
         for data in (report("manual", "held", "recommended", "skipped", "deferred"),
                      report(mode="waiting"), report("recommended", mode="review"),
                      report("manual", mode="fictional preview", run_id="demo")):
@@ -90,7 +90,7 @@ class TimelineTests(unittest.TestCase):
                     timeline._project(PureWindowsPath(name), TODAY)
 
     def test_local_file_path_rules(self):
-        from jobbird.localfiles import safe_path
+        from jobhawk.localfiles import safe_path
 
         for name in ("", "/", "..", "//server/file"):
             self.assertFalse(safe_path(PurePosixPath(name)))
@@ -226,7 +226,7 @@ class TimelineTests(unittest.TestCase):
     def test_record_receipt_confirms_next_date_and_explains_removal(self):
         output = self.record("X1", "offer", TODAY, "--next-date", "2030-04-15", plain=True)
         self.assertIn("X1 | offer | manual | 2030-04-12 | next 2030-04-15", output)
-        self.assertIn("delete only ~/.jobbird/autopilot/timeline.json", output)
+        self.assertIn("delete only ~/.jobhawk/autopilot/timeline.json", output)
 
     def test_all_reads_refuse_damaged_history_including_older_events(self):
         self.load(report("sent"))
@@ -333,7 +333,7 @@ class TimelineTests(unittest.TestCase):
         self.assertEqual(list(self.folder.iterdir()), [])
 
     def test_windows_owners_and_grants(self):
-        from jobbird.windows_acl import _validate
+        from jobhawk.windows_acl import _validate
 
         user = "S-1-5-21-1-2-3-1000"
         other = "S-1-5-21-1-2-3-1001"

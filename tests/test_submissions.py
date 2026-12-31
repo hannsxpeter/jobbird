@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import Mock, patch
 from zipfile import ZipFile
 
-from jobbird import apply, boards, cli
+from jobhawk import apply, boards, cli
 from test_apply import ROW, URL, Terminal
 
 OTHER = URL.replace("fictional", "second").replace("-89ab", "-89ac")
@@ -48,7 +48,7 @@ class Commands(unittest.TestCase):
             [listing(URL if board.slug == "fictional" else OTHER)]))
         self.api = self.enterContext(patch.object(boards, "_fetch_json", side_effect=AssertionError))
         self.enterContext(patch.object(apply, "available", return_value=True))
-        self.enterContext(patch("jobbird.approval.secrets.token_hex", return_value="abc123"))
+        self.enterContext(patch("jobhawk.approval.secrets.token_hex", return_value="abc123"))
         self.form = Mock()
         self.form.snapshot.return_value = {"missing": [], "fields": [1]}
         self.form.submit.return_value = True
@@ -70,7 +70,7 @@ class Commands(unittest.TestCase):
         self.run_cli(["apply", str(self.path), URL], ANSWERS)
         self.run_cli(["apply", str(self.path), URL, OTHER], ANSWERS)
         self.launch.assert_not_called()
-        self.assertFalse((self.root / ".jobbird").exists())
+        self.assertFalse((self.root / ".jobhawk").exists())
         self.auto(URL, expected=0)
         self.form.fill_auto.assert_called_once()
         self.form.fill.assert_not_called()
@@ -156,10 +156,10 @@ class Commands(unittest.TestCase):
         self.auto(URL)
         self.form.snapshot.side_effect = None
         self.form.snapshot.return_value = {"missing": [], "fields": [1]}
-        with patch("jobbird.approval.monotonic", side_effect=[0] + [901] * 12):
+        with patch("jobhawk.approval.monotonic", side_effect=[0] + [901] * 12):
             self.assertIn("expired", self.auto(URL))
         self.form.submit.assert_not_called()
-        self.assertFalse((self.root / ".jobbird").exists())
+        self.assertFalse((self.root / ".jobhawk").exists())
 
     def test_no_pipes_callbacks_abbreviations_or_unsupported_targets(self):
         args = ["apply", str(self.path), URL, "--auto-submit"]
@@ -180,7 +180,7 @@ class Commands(unittest.TestCase):
     def test_manual_record_links_cooldown_across_providers(self):
         args = ["applications", "--record", LINKEDIN, "--company", "fictional"]
         self.run_cli(args, "cancel\n")
-        self.assertFalse((self.root / ".jobbird").exists())
+        self.assertFalse((self.root / ".jobhawk").exists())
         self.run_cli(args, "RECORD\n", 0)
         self.assertIn("already recorded", self.run_cli(["applications", "--check", LINKEDIN,
                                                        "--company", "fictional"]))
@@ -195,7 +195,7 @@ class Commands(unittest.TestCase):
             return {"provider": "lever", "url": url, "decision": {"fit": "strong", "constraints": "clear",
                     "route": "form", "status": "open" if verified else "unverified"}}
         report = {"errors": [], "jobs": [hit(OTHER, False), hit(URL), hit(URL)]}
-        with patch("jobbird.hunt.report", return_value=report) as scout:
+        with patch("jobhawk.hunt.report", return_value=report) as scout:
             self.auto(extra=["--scout"], expected=0)
         self.assertTrue(scout.call_args.kwargs["crawl"])
         self.launch.assert_called_once_with(URL, TITLE)
@@ -212,7 +212,7 @@ class Commands(unittest.TestCase):
                 (fixture.WORK, fixture.workable(), fixture.WORK_OK, 201)]:
             with self.subTest(job=url), tempfile.TemporaryDirectory() as folder, \
                     patch.object(Path, "home", return_value=Path(folder)), \
-                    patch("jobbird.apply._key", return_value=fixture.KEY), \
+                    patch("jobhawk.apply._key", return_value=fixture.KEY), \
                     patch("http.client.HTTPSConnection") as transport:
                 names = ""
                 if url == fixture.GH:
@@ -250,7 +250,7 @@ class Commands(unittest.TestCase):
         metadata.update(title=TITLE, content=BODY, location={"name": "Remote"})
         self.api.side_effect = None
         self.api.return_value = metadata
-        with patch("jobbird.apply._key", return_value=fixture.KEY), \
+        with patch("jobhawk.apply._key", return_value=fixture.KEY), \
                 patch("http.client.HTTPSConnection") as transport:
             connection = transport.return_value
             connection.getresponse.side_effect = [
@@ -269,8 +269,8 @@ class Commands(unittest.TestCase):
         metadata.update(title=TITLE, content=BODY, location={"name": "Remote"})
         self.api.side_effect = None
         self.api.return_value = metadata
-        with patch("jobbird.apply._key", return_value=fixture.KEY), \
-                patch("jobbird.approval.monotonic", return_value=10) as clock, \
+        with patch("jobhawk.apply._key", return_value=fixture.KEY), \
+                patch("jobhawk.approval.monotonic", return_value=10) as clock, \
                 patch("http.client.HTTPSConnection") as transport:
             connection = transport.return_value
 
@@ -292,8 +292,8 @@ class Commands(unittest.TestCase):
         metadata.update(title=TITLE, content=BODY, location={"name": "Remote"})
         self.api.side_effect = None
         self.api.return_value = metadata
-        with patch("jobbird.apply._key", return_value=fixture.KEY), \
-                patch("jobbird.approval.monotonic", return_value=10) as clock, \
+        with patch("jobhawk.apply._key", return_value=fixture.KEY), \
+                patch("jobhawk.approval.monotonic", return_value=10) as clock, \
                 patch("http.client.HTTPSConnection") as transport:
             connection = transport.return_value
             connection.getresponse.side_effect = lambda: fixture.Response(metadata)
@@ -316,8 +316,8 @@ class Commands(unittest.TestCase):
         self.form.submit.side_effect = lambda state, *, before_send: before_send()
         args = ["apply", str(self.path), GH, "--employer-api"]
         answers = CONTACT + "Alex\nExample\nfictional\nFILL fictional\n"
-        with patch("jobbird.apply._key", return_value="fictional-test-key"), \
-                patch("jobbird.provider.open_form", return_value=nullcontext(self.form)):
+        with patch("jobhawk.apply._key", return_value="fictional-test-key"), \
+                patch("jobhawk.provider.open_form", return_value=nullcontext(self.form)):
             self.run_cli(args, answers + "cancel\n")
             self.form.submit.assert_not_called()
             self.run_cli(args, answers + "SUBMIT fictional abc123\n", 0)
@@ -330,8 +330,8 @@ class Commands(unittest.TestCase):
                                  "location": {"name": "Remote"}, "content": BODY}
         self.form.submit.side_effect = lambda state, *, before_send: before_send()
         answers = CONTACT + "Alex\nExample\nfictional\n"
-        with patch("jobbird.apply._key", return_value="fictional-test-key"), \
-                patch("jobbird.provider.open_form", return_value=nullcontext(self.form)) as start:
+        with patch("jobhawk.apply._key", return_value="fictional-test-key"), \
+                patch("jobhawk.provider.open_form", return_value=nullcontext(self.form)) as start:
             self.run_cli(["apply", str(self.path), GH, "--employer-api"], answers + "cancel\n")
             self.form.submit.assert_not_called()
             output = self.auto(GH, answers=answers + "AUTO 1 abc123\n", extra=["--employer-api"], expected=0)
@@ -365,9 +365,9 @@ class BrowserRun(unittest.TestCase):
             ctx.route("**/*", respond)
             screen = Terminal()
             with patch.object(boards, "fetch", return_value=[listing(URL)]), \
-                    patch("jobbird.lever._browser", return_value=nullcontext(ctx)), \
+                    patch("jobhawk.lever._browser", return_value=nullcontext(ctx)), \
                     patch.object(Path, "home", return_value=root), patch("sys.stdin", Terminal(ANSWERS * 2)), \
-                    patch("jobbird.approval.secrets.token_hex", return_value="abc123"), redirect_stdout(screen):
+                    patch("jobhawk.approval.secrets.token_hex", return_value="abc123"), redirect_stdout(screen):
                 args = ["apply", str(path), URL, "--auto-submit"]
                 self.assertEqual(cli.main(args), 0, screen.getvalue())
                 self.assertEqual(cli.main(args), 2)
@@ -375,5 +375,5 @@ class BrowserRun(unittest.TestCase):
             upload = requests[-1][2]
             for value in (path.read_bytes(), b"alex@example.test", b"Test City", b"Alex Example"):
                 self.assertIn(value, upload)
-            self.assertNotIn(b"jobbird_ticket", upload)
+            self.assertNotIn(b"jobhawk_ticket", upload)
             browser.close()

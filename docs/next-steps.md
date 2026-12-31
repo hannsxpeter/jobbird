@@ -1,12 +1,12 @@
 # After the shortlist
 
-Jobbird can help you decide what to learn, prepare for an interview and
+JobHawk can help you decide what to learn, prepare for an interview and
 see which applications need attention. These tools work offline. They never
 send a message, apply again or change your saved plan.
 
 ## Try it in chat
 
-Give your assistant the [Jobbird instructions](../skills/jobbird/SKILL.md).
+Give your assistant the [JobHawk instructions](../skills/jobhawk/SKILL.md).
 You can leave your contact details out. Choose one request.
 
 > I’m considering these roles. Which requirements appear in more than
@@ -22,12 +22,12 @@ You can leave your contact details out. Choose one request.
 
 For the same calculations on your computer, use the [local version](local.md)
 or a [connected assistant](assistants.md#interview-practice-and-application-updates).
-The examples below use fictional data. Open a terminal in the Jobbird
+The examples below use fictional data. Open a terminal in the JobHawk
 folder. On Windows you can use `py` in place of `python3`.
 
 ```sh
-python3 -m jobbird practice --demo
-python3 -m jobbird pipeline --demo
+python3 -m jobhawk practice --demo
+python3 -m jobhawk pipeline --demo
 ```
 
 ## Spot repeated gaps
@@ -43,7 +43,7 @@ existing reports or worked from exported data. Those are different
 experiences. If you never used SQL, a small practice project might help.
 Describe it as practice.
 
-Jobbird looks for recognized terms across distinct open roles with
+JobHawk looks for recognized terms across distinct open roles with
 moderate or strong fit and clear constraints. It excludes closed jobs,
 unverified leads and jobs marked to skip. A repeated requirement needs
 at least two qualifying openings. Required evidence and optional skills
@@ -61,7 +61,7 @@ opening. Choose 10, 20 or 45 minutes. The default
 is 20.
 
 ```sh
-python3 -m jobbird practice "$HOME/Documents/analyst.docx" --title "Systems Analyst" --text "$HOME/Documents/posting.txt" --minutes 20
+python3 -m jobhawk practice "$HOME/Documents/analyst.docx" --title "Systems Analyst" --text "$HOME/Documents/posting.txt" --minutes 20
 ```
 
 In a 20-minute session, spend four minutes on the opening questions,
@@ -88,8 +88,8 @@ new file in a private folder outside the repository. You can also open a
 report you already saved. A report can contain job links and filenames.
 
 ```sh
-jobbird autopilot report --json > "$HOME/Documents/jobbird-latest.json"
-jobbird pipeline "$HOME/Documents/jobbird-latest.json"
+jobhawk autopilot report --json > "$HOME/Documents/jobhawk-latest.json"
+jobhawk pipeline "$HOME/Documents/jobhawk-latest.json"
 ```
 
 The first command requires an existing local plan and report. It never
@@ -101,10 +101,10 @@ later. Jobs left for manual review or deferred are counted separately.
 **For your own tracking**, keep one row per job in a private JSON file.
 Update the existing row when its stage changes. Use an anonymous ID like
 `A1` that you can look up privately. Leave out names, emails, job links
-and notes. Try this [sample file](../jobbird/examples/pipeline.json).
+and notes. Try this [sample file](../jobhawk/examples/pipeline.json).
 
 ```sh
-python3 -m jobbird pipeline jobbird/examples/pipeline.json --as-of 2030-04-12
+python3 -m jobhawk pipeline jobhawk/examples/pipeline.json --as-of 2030-04-12
 ```
 
 ```json
@@ -144,7 +144,7 @@ files without symbolic links. The report can be up to 512 KiB and the
 CV up to 5 MiB.
 
 ```sh
-jobbird pipeline "$HOME/Documents/jobbird-latest.json" --compare-cv "$HOME/Documents/analyst.docx"
+jobhawk pipeline "$HOME/Documents/jobhawk-latest.json" --compare-cv "$HOME/Documents/analyst.docx"
 ```
 
 Match each anonymous ID to its original row in the report. The check
@@ -163,13 +163,16 @@ trying again. This check does not open any path named inside the report.
 
 ## Keep a private timeline
 
+Upgrading with an existing timeline? [Follow the upgrade steps](local.md#upgrading-to-jobhawk)
+before importing or recording another event.
+
 Use this option if you want to remember outcomes across runs. The timeline
 is off until you import a saved run or record an event. Both actions are
 local. You can use the read-only `pipeline` report without saving anything.
 
 ```sh
-jobbird timeline import "$HOME/Documents/jobbird-latest.json"
-jobbird timeline show
+jobhawk timeline import "$HOME/Documents/jobhawk-latest.json"
+jobhawk timeline show
 ```
 
 The import gives each attempt a stable ID such as `T1`. Keep the original
@@ -183,9 +186,9 @@ yourself, you could enter these two events. Replace the example IDs and
 dates before running the commands. They write to your local history.
 
 ```sh
-jobbird timeline record T1 interview --date 2026-04-10 --next-date 2026-04-14
-jobbird timeline record M1 submitted --channel manual --date 2026-04-11
-jobbird timeline show
+jobhawk timeline record T1 interview --date 2026-04-10 --next-date 2026-04-14
+jobhawk timeline record M1 submitted --channel manual --date 2026-04-11
+jobhawk timeline show
 ```
 
 Use the same stages and channels as the [snapshot](#check-application-updates).
@@ -199,8 +202,8 @@ The timeline counts each ID once per milestone. Two interview rounds for
 one job still count as one job that reached interview. These counts describe
 only the outcomes you recorded. No mailbox access or automatic follow-ups.
 
-Jobbird keeps unencrypted timeline data in
-`~/.jobbird/autopilot/timeline.json`. Keep your account and backups private.
+JobHawk keeps unencrypted timeline data in
+`~/.jobhawk/autopilot/timeline.json`. Keep your account and backups private.
 Use a private local folder on Windows, macOS or Linux. The first save
 requires a filesystem that can publish the file in one step without
 overwriting another file. If a privacy or storage check fails, leave the

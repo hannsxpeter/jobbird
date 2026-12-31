@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import MagicMock, call, patch
 
-from jobbird import boards, feeds, shortlist
+from jobhawk import boards, feeds, shortlist
 
 
 NOW = datetime(2026, 2, 4, 12, tzinfo=timezone.utc)
@@ -42,7 +42,7 @@ class FeedTests(unittest.TestCase):
         self.https = self.enterContext(patch("http.client.HTTPSConnection"))
         self.connection = self.https.return_value
         self.enterContext(patch.object(feeds, "_now", return_value=NOW))
-        self.parser = argparse.ArgumentParser(prog="jobbird", allow_abbrev=False)
+        self.parser = argparse.ArgumentParser(prog="jobhawk", allow_abbrev=False)
         feeds.arguments(self.parser.add_subparsers(dest="mode", required=True))
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.cv = root / "private-name.txt"

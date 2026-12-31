@@ -1,16 +1,20 @@
 # Apply while you’re away
 
-Jobbird runs on your computer. You choose the kind of work, exact location,
+JobHawk runs on your computer. You choose the kind of work, exact location,
 CV and permissions once. While the runner is on, it checks for new jobs,
 applies to eligible openings and reports what happened. You can start in
 review mode and keep every decision.
 
+Already have a plan? Stop all schedules and runners, then
+[upgrade your saved plan and history](local.md#upgrading-to-jobhawk)
+before running JobHawk.
+
 **Try it without sharing anything.** Open a terminal in the
-[downloaded Jobbird folder](https://github.com/hannsxpeter/jobbird/archive/refs/heads/main.zip)
+[downloaded JobHawk folder](https://github.com/hannsxpeter/jobhawk/archive/refs/heads/main.zip)
 with Python 3.11 or later. This example uses fictional data.
 
 ```sh
-python3 -m jobbird autopilot demo
+python3 -m jobhawk autopilot demo
 ```
 
 ## First setup
@@ -29,7 +33,7 @@ In Windows PowerShell, use `py -3 -m venv .venv` and
 document paths with your own. Activate the environment in each new terminal.
 
 1. Put your CV in a private folder outside the repository. To see
-   recommendations without applying, use `jobbird autopilot setup "$HOME/Documents/analyst.docx"`.
+   recommendations without applying, use `jobhawk autopilot setup "$HOME/Documents/analyst.docx"`.
 2. To allow automatic applications instead, run the command below. Check
    the suggested contact fields. Your current city and the target job
    location are separate. Review the plan and type each displayed confirmation
@@ -37,15 +41,15 @@ document paths with your own. Activate the environment in each new terminal.
 3. Start the loop in that terminal. Keep the computer awake and connected.
 
 ```sh
-jobbird autopilot setup "$HOME/Documents/analyst.docx" --title "Systems Analyst" --location "Remote" --apply
-jobbird autopilot run --loop
+jobhawk autopilot setup "$HOME/Documents/analyst.docx" --title "Systems Analyst" --location "Remote" --apply
+jobhawk autopilot run --loop
 ```
 
 `--apply` alone keeps the original Lever scope. To choose specific sites,
 list each one in the same setup command. This example requests all five.
 
 ```sh
-jobbird autopilot setup "$HOME/Documents/analyst.docx" \
+jobhawk autopilot setup "$HOME/Documents/analyst.docx" \
   --title "Systems Analyst" --location "Remote" --apply \
   --platform lever --platform greenhouse --platform ashby \
   --platform workable --platform workday
@@ -60,16 +64,16 @@ that matches these rules. Filling can disclose your data before submission.
 Check the [site limits](platforms.md) and employer rules before enabling it.
 Only allow this if you are comfortable with that scope.
 
-`jobbird autopilot status` tells you whether a plan is configured.
-It cannot tell whether a runner is alive. `jobbird autopilot report` reads
-the latest result. `jobbird autopilot stop` revokes the plan, including for
+`jobhawk autopilot status` tells you whether a plan is configured.
+It cannot tell whether a runner is alive. `jobhawk autopilot report` reads
+the latest result. `jobhawk autopilot stop` revokes the plan, including for
 scheduled calls. A connector send or guest application already in progress
-can delay a stop. Check the result. Jobbird cannot recall a request
+can delay a stop. Check the result. JobHawk cannot recall a request
 already sent. Ctrl+C alone ends
 the foreground process. The plan stays authorized.
 
 For background operation, use your computer's scheduler under your own
-account to call the absolute path to `jobbird autopilot run` at regular
+account to call the absolute path to `jobhawk autopilot run` at regular
 intervals. It performs at most one due pass and exits. An early call returns
 a waiting result. Schedule checks every few minutes to avoid missing the
 hourly boundary. Use either this or the loop. Restart the loop after changing
@@ -78,19 +82,19 @@ your plan. A chat-only assistant or an MCP connection cannot run this service.
 ## Which jobs qualify?
 
 - Search covers the public web. Indexing can miss roles. When Crawlee is
-  installed, Jobbird checks up to six matching public boards per pass.
+  installed, JobHawk checks up to six matching public boards per pass.
 - Only a **verified opening on an approved site** with the approved title
   (case-insensitive), exact location, strong fit and clear constraints can
   proceed. A broad label like Remote still needs a check for geographic
   restrictions. Custom forms, declarations and unresolved requirements
-  may need you. Workday often requires an applicant account. Jobbird
+  may need you. Workday often requires an applicant account. JobHawk
   can try a verified single-page guest form. It leaves sign-in,
   verification and multi-page flows to you. [See the form rules](assisted-apply.md).
 - [Screening and ATS checks](profile-dna.md) can hold an application. A
-  keyword match is insufficient. Jobbird uses only the approved DOCX or
+  keyword match is insufficient. JobHawk uses only the approved DOCX or
   text PDF and contact fields. Cover letters are for manual follow-up.
   Required letters, unknown questions and challenges stay manual.
-- Jobbird checks for previous attempts and allows at most **one employer
+- JobHawk checks for previous attempts and allows at most **one employer
   action per rolling hour**, across both applications and outreach. The
   default company cooldown is seven days. Employers are identified by
   board account. Different brands or accounts can represent one company.
@@ -109,11 +113,11 @@ your plan. A chat-only assistant or an MCP connection cannot run this service.
 Copy [the example plan](../autopilot.example.json) to a private folder.
 Keep the CV and letter paths relative to the plan or use absolute paths.
 Edit the example to match your documents, then run
-`jobbird autopilot setup --plan "$HOME/Documents/plan.json"`.
+`jobhawk autopilot setup --plan "$HOME/Documents/plan.json"`.
 A plan alone grants no permission. Changes require setup again.
 
 - Use one to eight tracks. Each pass checks one track in rotation. Use
-  `search` for a generic [supported role](../jobbird/resume.py) when the
+  `search` for a generic [supported role](../jobhawk/resume.py) when the
   exact `title` differs. Only the generic title goes to the search index.
 - Set `apply` to `true` to request automatic form applications. Add
   `"platforms": ["lever", "greenhouse", "ashby", "workable", "workday"]`
@@ -131,7 +135,7 @@ A plan alone grants no permission. Changes require setup again.
 
 ### Research a hiring company online
 
-You can find and apply for jobs without choosing companies. Jobbird
+You can find and apply for jobs without choosing companies. JobHawk
 already compares each verified posting with your experience locally.
 For more background, add up to 12 distinct board names to your private
 plan alongside `tracks`. Use 2 to 40 English letters per name. For
@@ -144,7 +148,7 @@ example, a posting on `jobs.lever.co/papermuseum` uses `papermuseum`.
 ```
 
 Repeat setup and review the exact search text before confirming
-`PROSPECTS`. Jobbird can run that query when it finds a verified
+`PROSPECTS`. JobHawk can run that query when it finds a verified
 opening on the matching board. Other hiring companies stay local.
 [See both research passes](profile-dna.md#two-kinds-of-company-research).
 
@@ -156,8 +160,8 @@ is on by default. Use `"files": ["csv", "xlsx"]` for both formats or
 reviewed report with your assistant.
 
 ```sh
-jobbird autopilot report --out "$HOME/Documents/jobbird-report.xlsx"
-jobbird autopilot report --json
+jobhawk autopilot report --out "$HOME/Documents/jobhawk-report.xlsx"
+jobhawk autopilot report --json
 ```
 
 > Summarize this run in chat. What was actually submitted? What should I
@@ -242,9 +246,9 @@ identify one CV and location. You can use email on its own. The
 }
 ```
 
-Run `jobbird autopilot setup --plan "$HOME/Documents/plan.json"`
+Run `jobhawk autopilot setup --plan "$HOME/Documents/plan.json"`
 with your private file’s location. Confirm only the routes you want,
-then start `jobbird autopilot run --loop`.
+then start `jobhawk autopilot run --loop`.
 
 - **Application** (`application`) sends the approved CV when the verified
   vacancy directs applicants to that exact address. Check any extra
@@ -261,7 +265,7 @@ routes, missing CV evidence or uncertain contact rules can hold a job.
 The runner takes one route. It does not follow an email with a form
 submission. A mail receipt means the connector reported a send. Check
 Sent and any employer reply before deciding what remains to do.
-Jobbird gives Composio a private temporary copy named `CV.docx` or
+JobHawk gives Composio a private temporary copy named `CV.docx` or
 `CV.pdf`. The approved document contents and embedded metadata pass
 through Composio and your mail provider. The application history stays
 unconfirmed because the employer has not issued a form receipt.
@@ -295,9 +299,9 @@ recognize every possible instruction. No automatic follow-ups.
 
 ## Data and controls
 
-Use a trusted private computer account and local storage. Jobbird saves
+Use a trusted private computer account and local storage. JobHawk saves
 unencrypted settings, contacts, optional message text, fingerprints,
-profiles, history and reports under `~/.jobbird/`. Protect backups. Signed-in
+profiles, history and reports under `~/.jobhawk/`. Protect backups. Signed-in
 mail and Sheets providers and Composio can process and retain delivery data.
 Reports include public listings, links and filenames. Use neutral filenames.
 Keep the executable search path and connected account aliases under your control.

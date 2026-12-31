@@ -8,17 +8,17 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from jobbird import cli
+from jobhawk import cli
 
 
 class PortableSkillTests(unittest.TestCase):
     def test_easy_apply_rehearsal_requires_a_real_log_check_or_an_unchecked_warning(self):
-        path = Path(__file__).resolve().parents[1] / "skills" / "jobbird" / "SKILL.md"
+        path = Path(__file__).resolve().parents[1] / "skills" / "jobhawk" / "SKILL.md"
         section = path.read_text(encoding="utf-8").split("### Experimental LinkedIn rehearsal", 1)[1]
         easy_apply = section.split("**Easy Apply.**", 1)[1].split("**Message.**", 1)[0]
         instructions = " ".join(easy_apply.split())
         for rule in ("with permission", "applicant's own local log",
-                     "jobbird applications --check URL --company SLUG",
+                     "jobhawk applications --check URL --company SLUG",
                      "Stop on a block or error", "Duplicate and employer cooldown unchecked"):
             self.assertIn(rule, instructions)
         self.assertNotIn("--record", instructions)
@@ -54,14 +54,14 @@ class OutreachTests(unittest.TestCase):
         self.assertEqual(list(self.home.iterdir()), [])
 
     def test_rehearsal_observes_the_real_log_location_without_writing(self):
-        from jobbird import ledger
+        from jobhawk import ledger
 
         url = "https://www.linkedin.com/jobs/view/500/"
         self.source.write_text(json.dumps({"url": url, "company": "sample",
                                            "fields": [{"label": "Resume", "required": True}]}))
         args = ("linkedin-lab", "apply", "--input", str(self.source))
         self.assertEqual(self.report(*args)["status"], "needs_review")
-        folder = self.home / ".jobbird" / "applications"
+        folder = self.home / ".jobhawk" / "applications"
         self.assertFalse(folder.exists())
         ledger.reserve(folder, url, mode="manual", company="sample")
         before = ledger.recent(folder)
@@ -69,7 +69,7 @@ class OutreachTests(unittest.TestCase):
         self.assertEqual(ledger.recent(folder), before)
 
     def test_hunter_only_calls_for_explicit_interactive_workflow(self):
-        with patch("jobbird.hunter.lookup") as call:
+        with patch("jobhawk.hunter.lookup") as call:
             for action in ("find", "pattern", "verify", "count"):
                 self.assertEqual(self.report("hunter", action, "--demo")["action"], action)
             data = {"domain": "sample.example"}
@@ -85,7 +85,7 @@ class OutreachTests(unittest.TestCase):
             call.assert_called_once_with("pattern", data, account="work")
 
     def test_invalid_or_duplicate_json_never_reaches_provider(self):
-        with patch("jobbird.hunter.lookup") as call:
+        with patch("jobhawk.hunter.lookup") as call:
             for raw in (b"[]", b"null", b"secret", b"\xff", b'{"domain":"secret","domain":"other.example"}',
                         b"[" * 1200, b" " * (512 * 1024 + 1)):
                 self.source.write_bytes(raw)

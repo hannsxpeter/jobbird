@@ -7,7 +7,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
-from jobbird import apply, approval, ledger, pilot
+from jobhawk import apply, approval, ledger, pilot
 import test_engine
 import test_guestflow as flow
 import test_hosted as pages
@@ -23,10 +23,10 @@ class GuestJourney(unittest.TestCase):
         site = flow.GuestFlow()
         self.addCleanup(site.doCleanups)
         site.setUp()
-        self.enterContext(patch.dict(sys.modules, {"jobbird.hosted": pages.hosted}))
+        self.enterContext(patch.dict(sys.modules, {"jobhawk.hosted": pages.hosted}))
         self.enterContext(patch.object(approval, "_ask", return_value=True))
-        self.enterContext(patch("jobbird.webindex.lookup", return_value=[dict(url=flow.GH, title=flow.TITLE)]))
-        self.enterContext(patch("jobbird.webindex.lookup_provider", return_value=[]))
+        self.enterContext(patch("jobhawk.webindex.lookup", return_value=[dict(url=flow.GH, title=flow.TITLE)]))
+        self.enterContext(patch("jobhawk.webindex.lookup_provider", return_value=[]))
         full = dict(label="Full name", required=True, fields=[dict(name="name", type="input_text")])
         for mode in ("review", "automatic", "recurring"):
             with self.subTest(mode=mode), patch.object(apply, "_folder", return_value=site.home / mode), \
@@ -61,12 +61,12 @@ class GuestJourney(unittest.TestCase):
                 site.setUp()
                 if provider == "greenhouse":
                     site.green["questions"] = greenhouse()["questions"]
-                stack.enter_context(patch.dict(sys.modules, {"jobbird.hosted": pages.hosted}))
+                stack.enter_context(patch.dict(sys.modules, {"jobhawk.hosted": pages.hosted}))
                 stack.enter_context(patch.object(approval, "_ask", side_effect=lambda prompt, token:
                                              token.split()[0] in ("APPLY", "ENABLE")))
                 hit = dict(url=url, title=flow.TITLE, snippet=flow.BODY)
-                stack.enter_context(patch("jobbird.webindex.lookup", return_value=[hit]))
-                stack.enter_context(patch("jobbird.webindex.lookup_provider", return_value=[]))
+                stack.enter_context(patch("jobhawk.webindex.lookup", return_value=[hit]))
+                stack.enter_context(patch("jobhawk.webindex.lookup_provider", return_value=[]))
                 sample = getattr(pages, provider.upper())
                 target = pages.TARGETS[sample].replace(sample, url)
                 posting = f'<section class="job__description"><p>{flow.BODY}</p></section>'
@@ -95,7 +95,7 @@ class GuestJourney(unittest.TestCase):
 class EmailJourney(unittest.TestCase):
     def test_verified_email_instructions_override_the_browser_once(self):
         from pathlib import Path
-        from jobbird import delivery
+        from jobhawk import delivery
         import test_mailapply as mail
 
         site = flow.GuestFlow()
@@ -104,10 +104,10 @@ class EmailJourney(unittest.TestCase):
         site.cv.write_bytes(mail.document())
         site.green["content"] = flow.BODY + mail.INVITE
         hit = dict(url=flow.GH, title=flow.TITLE, snippet="Use the form instead.")
-        self.enterContext(patch("jobbird.webindex.lookup", return_value=[hit]))
-        self.enterContext(patch("jobbird.webindex.lookup_provider", return_value=[]))
+        self.enterContext(patch("jobhawk.webindex.lookup", return_value=[hit]))
+        self.enterContext(patch("jobhawk.webindex.lookup_provider", return_value=[]))
         self.enterContext(patch.object(approval, "_ask", return_value=True))
-        self.enterContext(patch("jobbird.engine.submit", side_effect=AssertionError("Unexpected form")))
+        self.enterContext(patch("jobhawk.engine.submit", side_effect=AssertionError("Unexpected form")))
         rule = dict(mail.RULE, provider="greenhouse", company="fictional")
         plan = dict(apply=True, platforms=["greenhouse"], mail=mail.MAIL,
                     tracks=[dict(mail.TRACK, cv=site.cv.name)], email_applications=[rule])

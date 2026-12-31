@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from jobbird import boards, cli, priority, review
+from jobhawk import boards, cli, priority, review
 
 
 BIO = ("Data Analyst\nBuilt SQL dashboards with Power BI and Excel for store managers. "
@@ -54,7 +54,7 @@ class AutomaticRankingTests(unittest.TestCase):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.resume = self.root / "cv.txt"
         self.resume.write_text(BIO, encoding="utf-8")
-        self.watch = self.root / "jobbird.toml"
+        self.watch = self.root / "jobhawk.toml"
         self.watch.write_text('titles = ["Data Analyst"]\nkeywords = ["SQL", "Excel", "Power BI", "Tableau"]\n'
                               '[[boards]]\nprovider = "greenhouse"\nslug = "sample"\ncompany = "Example"\n',
                               encoding="utf-8")
@@ -63,8 +63,8 @@ class AutomaticRankingTests(unittest.TestCase):
              "absolute_url": f"https://example.org/jobs/{i}",
              "contentPlain": BASE["description"] + (" Tableau" if i == 1 else "")}
             for i in range(1, 9)]
-        self.board = self.enterContext(patch("jobbird.boards.fetch", return_value={"jobs": self.entries}))
-        self.details = self.enterContext(patch("jobbird.boards._fetch_json", side_effect=self.form))
+        self.board = self.enterContext(patch("jobhawk.boards.fetch", return_value={"jobs": self.entries}))
+        self.details = self.enterContext(patch("jobhawk.boards._fetch_json", side_effect=self.form))
 
     def form(self, host, path):
         self.assertEqual(host, "boards-api.greenhouse.io")
@@ -160,12 +160,12 @@ class AutomaticRankingTests(unittest.TestCase):
         self.assertEqual(doc["jobs"][0]["decision"]["priority"], "check_effort")
 
     def test_discover_compares_without_a_company_list(self):
-        from jobbird import discovery
+        from jobhawk import discovery
         pairs = [(discovery.Source("himalayas", "example", "Example"),
                   boards.Posting("Data Analyst", "Remote", "https://example.org/" + str(i),
                                  BASE["description"] + f" You must complete a {n}-minute form."))
                  for i, n in enumerate([25, 5])]
-        with patch("jobbird.discovery.read_himalayas", return_value=pairs):
+        with patch("jobhawk.discovery.read_himalayas", return_value=pairs):
             doc = self.run_command("discover", str(self.resume), "--limit", "1")
         self.details.assert_not_called()
         first = doc["jobs"][0]

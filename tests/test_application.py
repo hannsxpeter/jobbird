@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import call, patch
 
-from jobbird import cli
+from jobhawk import cli
 
 
 JOB = "https://job-boards.greenhouse.io/example/jobs/123"
@@ -29,8 +29,8 @@ class ApplicationTests(unittest.TestCase):
         self.letter = self.write("letter.md", LETTER)
         self.enterContext(patch("socket.create_connection", side_effect=AssertionError("network")))
         self.enterContext(patch("subprocess.Popen", side_effect=AssertionError("unexpected tool")))
-        self.enterContext(patch("jobbird.scout.sleep"))
-        self.enterContext(patch("jobbird.webindex.lookup", side_effect=AssertionError("unexpected query")))
+        self.enterContext(patch("jobhawk.scout.sleep"))
+        self.enterContext(patch("jobhawk.webindex.lookup", side_effect=AssertionError("unexpected query")))
 
     def write(self, name, text):
         path = self.folder / name
@@ -49,8 +49,8 @@ class ApplicationTests(unittest.TestCase):
     def test_reach_for_scout_and_recurring_searches(self):
         web = {"url": "https://careers.example.org/jobs/data-analyst-123", "title": "Data Analyst",
                "snippet": "SQL", "published": ""}
-        with patch("jobbird.reach.lookup", side_effect=HITS + (HITS + [[web]]) * 2) as lookup, \
-                patch("jobbird.discovery.read_himalayas", return_value=[]):
+        with patch("jobhawk.reach.lookup", side_effect=HITS + (HITS + [[web]]) * 2) as lookup, \
+                patch("jobhawk.discovery.read_himalayas", return_value=[]):
             report = self.invoke("linkedin", self.resume, "--agent-reach")
             self.assertEqual(report["source"], "agent_reach")
             self.assertEqual([lead["kind"] for lead in report["leads"]], ["job", "post"])
@@ -67,7 +67,7 @@ class ApplicationTests(unittest.TestCase):
 
     def test_explicit_offline_modes_do_not_launch_reach(self):
         saved = self.write("leads.json", "[]")
-        with patch("jobbird.reach.lookup") as lookup:
+        with patch("jobhawk.reach.lookup") as lookup:
             for flags in (["--offline"], ["--saved", saved]):
                 self.invoke("linkedin", self.resume, "--agent-reach", *flags, code=2)
             lookup.assert_not_called()
@@ -76,7 +76,7 @@ class ApplicationTests(unittest.TestCase):
         posting = self.write("posting.txt", "Data Analyst\nSQL, Excel and Tableau. Cover letter required.")
         fields = self.write("fields.json", '[{"label":"Cover letter","type":"file","required":true}]')
         args = ["prepare", self.resume, JOB, "--text", posting, "--fields", fields, "--letter", self.letter]
-        with patch("jobbird.boards._fetch_json", side_effect=AssertionError("offline")):
+        with patch("jobhawk.boards._fetch_json", side_effect=AssertionError("offline")):
             report = self.invoke(*args)
             self.assertEqual(report["mode"], "prepare")
             self.assertEqual(report["source"], "supplied")
@@ -84,7 +84,7 @@ class ApplicationTests(unittest.TestCase):
             self.assertEqual(report["skills"]["not_seen"], ["Tableau"])
             self.assertIn("Tableau", json.dumps(report["preparation"]))
             self.assertIn("Application", self.invoke(*args, raw=True))
-            self.assertFalse((self.folder / ".jobbird").exists())
+            self.assertFalse((self.folder / ".jobhawk").exists())
             self.invoke("prepare", self.resume, JOB, "--letter", self.folder / "missing.txt", code=2)
             self.invoke("prepare", self.resume, JOB, "--letter", self.write("empty.md", " "), code=2)
             self.invoke("prepare", self.resume, JOB, "--letter", self.write("large.md", "x"*100001), code=2)
@@ -93,7 +93,7 @@ class ApplicationTests(unittest.TestCase):
         row = {"id": 123, "absolute_url": "https://example.org/role?trk=hidden", "title": "Data Analyst", "location": {"name": "Remote"},
                "content": "Maintain SQL reports. A cover letter is required.",
                "questions": [{"label": "Resume", "required": True, "fields": [{"type": "input_file"}]}]}
-        with patch("jobbird.boards._fetch_json", return_value=row) as fetch:
+        with patch("jobhawk.boards._fetch_json", return_value=row) as fetch:
             report = self.invoke("prepare", self.resume, JOB)
             fetch.assert_called_once_with("boards-api.greenhouse.io", "/v1/boards/example/jobs/123?questions=true")
             self.assertEqual(report["source"], "public_board")

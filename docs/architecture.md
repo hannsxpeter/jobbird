@@ -1,4 +1,4 @@
-# Jobbird architecture map
+# JobHawk architecture map
 
 A CV starts two connected paths. Profile DNA helps the applicant recover
 missing examples. Search finds jobs and checks the approved version of the CV
@@ -49,18 +49,18 @@ A search, assistant prompt or MCP call cannot grant permission. One-off
 
 ## Choose a way in
 
-- **Chat only.** The [portable skill](../skills/jobbird/SKILL.md) guides an
+- **Chat only.** The [portable skill](../skills/jobhawk/SKILL.md) guides an
   assistant's own tools. It can try synonyms, regions and languages beyond
   the local role vocabulary. A chat attachment follows the host's data
   policies. A chat without web access or connected search can compare
   supplied jobs.
-- **Local.** The [command line](../jobbird/cli.py) and optional
-  [MCP server](../jobbird/mcp.py) share report functions. MCP lets a
+- **Local.** The [command line](../jobhawk/cli.py) and optional
+  [MCP server](../jobhawk/mcp.py) share report functions. MCP lets a
   compatible assistant call local tools over standard input and output.
   [Setup and examples](assistants.md#local-mcp-clients) cover both a
   configured file and redacted text.
 
-| Task | Local command after `jobbird` | MCP tool |
+| Task | Local command after `jobhawk` | MCP tool |
 | --- | --- | --- |
 | Build role profiles offline | `profile` | `profile_dna` uses supplied text only |
 | Broad search from a resume | `scout` | `scout_jobs` |
@@ -106,22 +106,22 @@ flowchart LR
   Q["Visible form fields"] --> R["Checklist for manual answers"]
 ```
 
-- [CLI](../jobbird/cli.py) and [MCP](../jobbird/mcp.py) use the same
-  [coaching code](../jobbird/coach.py). `rank` and `scout` summarize the
+- [CLI](../jobhawk/cli.py) and [MCP](../jobhawk/mcp.py) use the same
+  [coaching code](../jobhawk/coach.py). `rank` and `scout` summarize the
   displayed subset after ranking. The summary never changes eligibility,
   scores, order or the list sent to the application runner.
-- `practice` uses [the same requirement checks](../jobbird/suitability.py)
+- `practice` uses [the same requirement checks](../jobhawk/suitability.py)
   on one supplied posting. The report uses recognized labels and questions.
   It cannot confirm an applicant's experience or edit Profile DNA.
-- [Pipeline review](../jobbird/pipeline.py) accepts the applicant's
+- [Pipeline review](../jobhawk/pipeline.py) accepts the applicant's
   snapshot. The CLI can also read a saved Autopilot report. It never
   opens the application ledger, sends reminders or schedules retries.
-  A sent email can still lack employer confirmation. The [optional CV comparison](../jobbird/receipts.py)
+  A sent email can still lack employer confirmation. The [optional CV comparison](../jobhawk/receipts.py)
   checks the version label from the report.
-- The [timeline](../jobbird/timeline.py) projects a saved run into anonymous
+- The [timeline](../jobhawk/timeline.py) projects a saved run into anonymous
   stages on explicit import. The applicant records later events. It uses
   the same stage and due date rules as pipeline review.
-- [Form review](../jobbird/review.py) adds a checklist to `inspect` and
+- [Form review](../jobhawk/review.py) adds a checklist to `inspect` and
   `prepare`. A group of questions cannot authorize an answer or a submission.
 - [Feed tests](../tests/test_feeds.py) intercept the two public endpoints.
   [Timeline tests](../tests/test_timeline.py) use a temporary home, and
@@ -131,60 +131,60 @@ flowchart LR
 
 ## How the parts connect
 
-1. [Resume inference](../jobbird/resume.py) extracts generic titles and
-   skills locally. The [public index client](../jobbird/webindex.py)
+1. [Resume inference](../jobhawk/resume.py) extracts generic titles and
+   skills locally. The [public index client](../jobhawk/webindex.py)
    builds queries from a supported title and fixed terms. It never sends
    the resume or follows a search result.
-2. For `scout`, [hunt.report](../jobbird/hunt.py) calls
-   [sources.find](../jobbird/sources.py) for a general web query plus six
+2. For `scout`, [hunt.report](../jobhawk/hunt.py) calls
+   [sources.find](../jobhawk/sources.py) for a general web query plus six
    targeted queries. Supplied index results replace those queries. The
    optional Crawlee step checks matching records on four public board APIs.
-   The applicant workflow can separately verify up to three [Workday postings](../jobbird/workday.py)
+   The applicant workflow can separately verify up to three [Workday postings](../jobhawk/workday.py)
    from structured job data on public tenant pages. Other sites remain eligible for discovery. See [coverage](platforms.md).
-3. For `watch`, [watch.combine](../jobbird/watch.py) adds public LinkedIn
-   jobs, hiring posts and a general web query to [remote listings](../jobbird/discovery.py)
-   and optional [alert matches](../jobbird/alerts.py). The module
-   [scout.py](../jobbird/scout.py) handles the LinkedIn queries and this
-   extra web query. It can use [Agent Reach](../jobbird/reach.py) on
+3. For `watch`, [watch.combine](../jobhawk/watch.py) adds public LinkedIn
+   jobs, hiring posts and a general web query to [remote listings](../jobhawk/discovery.py)
+   and optional [alert matches](../jobhawk/alerts.py). The module
+   [scout.py](../jobhawk/scout.py) handles the LinkedIn queries and this
+   extra web query. It can use [Agent Reach](../jobhawk/reach.py) on
    request. A failed source is visible in the report.
-4. [Link handling](../jobbird/links.py) removes tracking parameters and
-   preserves recognized posting IDs. [Review](../jobbird/review.py) and
-   [shortlist ranking](../jobbird/shortlist.py) use the same link rules.
+4. [Link handling](../jobhawk/links.py) removes tracking parameters and
+   preserves recognized posting IDs. [Review](../jobhawk/review.py) and
+   [shortlist ranking](../jobhawk/shortlist.py) use the same link rules.
    An index snippet alone cannot confirm an opening. Different links can
    still describe the same vacancy.
-5. [Priority](../jobbird/priority.py) combines [fit](../jobbird/fit.py),
-   constraints, status and [route estimates](../jobbird/routes.py).
-   [Form questions](../jobbird/forms.py) can change the estimated effort.
-   [Preparation](../jobbird/preparation.py) helps check the applicant's
+5. [Priority](../jobhawk/priority.py) combines [fit](../jobhawk/fit.py),
+   constraints, status and [route estimates](../jobhawk/routes.py).
+   [Form questions](../jobhawk/forms.py) can change the estimated effort.
+   [Preparation](../jobhawk/preparation.py) helps check the applicant's
    evidence. See the [decision tree](decision-tree.md).
 
 ## From a profile to an outcome
 
-1. [Local setup](../jobbird/plans.py) validates the plan and files and obtains
+1. [Local setup](../jobhawk/plans.py) validates the plan and files and obtains
    separate terminal consent for applications, outreach, research and each
    report destination. A transaction reserves a due pass before any search.
-2. [Profile DNA](../jobbird/dna.py) extracts evidence and transferable skills.
-   [Context](../jobbird/context.py) proposes public topics. [Profile updates](../jobbird/profiles.py)
-   use [separate company research](../jobbird/companies.py) to ask about
+2. [Profile DNA](../jobhawk/dna.py) extracts evidence and transferable skills.
+   [Context](../jobhawk/context.py) proposes public topics. [Profile updates](../jobhawk/profiles.py)
+   use [separate company research](../jobhawk/companies.py) to ask about
    previous responsibilities and identify the hiring team's needs. Each pass
    uses local information first. Public research can run only for exact
    queries reviewed during setup. Public information never fills an evidence gap by itself. Only confirmed
-   details can enter a [new draft](../jobbird/draft.py).
-3. [Suitability](../jobbird/suitability.py) and [ATS checks](../jobbird/ats.py)
+   details can enter a [new draft](../jobhawk/draft.py).
+3. [Suitability](../jobhawk/suitability.py) and [ATS checks](../jobhawk/ats.py)
    compare the posting to the CV. A blocking gap holds the application.
    New facts can explain a gap. Changing the authorized document requires setup.
-4. [Autopilot](../jobbird/pilot.py) runs the broad search, then checks the
-   plan, role, location, route and application log. [The engine](../jobbird/engine.py)
+4. [Autopilot](../jobhawk/pilot.py) runs the broad search, then checks the
+   plan, role, location, route and application log. [The engine](../jobhawk/engine.py)
    reserves a durable shared slot before any employer action. The
-   [approval workflow](../jobbird/approval.py) rechecks a one-use authorization
-   and the listing for [Lever](../jobbird/lever.py) or the other
-   [hosted forms](../jobbird/hosted.py). An exact mail rule can select
-   [CV delivery](../jobbird/mailapply.py) or text-only outreach instead.
+   [approval workflow](../jobhawk/approval.py) rechecks a one-use authorization
+   and the listing for [Lever](../jobhawk/lever.py) or the other
+   [hosted forms](../jobhawk/hosted.py). An exact mail rule can select
+   [CV delivery](../jobhawk/mailapply.py) or text-only outreach instead.
    For new guest routes and CV emails, final dispatch shares a lock
    with plan changes and cancellation. A send receipt and a confirmed
    form submission have distinct outcomes.
-5. [Reports](../jobbird/reports.py) export the local record before optional
-   [Composio delivery](../jobbird/delivery.py). A report failure cannot start
+5. [Reports](../jobhawk/reports.py) export the local record before optional
+   [Composio delivery](../jobhawk/delivery.py). A report failure cannot start
    another application. [The offline journey](../tests/test_pilot_browser.py)
    exercises a fictional DOCX through the real scheduler, crawler, browser and ledger.
    [Guest form tests](../tests/test_guest_journey.py) check the other four
@@ -193,15 +193,20 @@ flowchart LR
 
 ## What gets saved or sent
 
+The [manual upgrade](local.md#upgrading-to-jobhawk) preserves the original
+ledger and each local search history. If the previous data path exists
+beside the target, JobHawk refuses to open or create that history. It
+never combines the two directories.
+
 | Boundary | What happens |
 | --- | --- |
 | Interview practice and pipeline | The new reports are computed on demand. They write no profile, settings or application records. MCP accepts inline inputs for these tools. The chat host can retain what it receives. |
-| Optional listings | [Feeds](../jobbird/feeds.py) fetches one batch per selected provider. Role matching and age filters run locally. No feed request carries a CV, a role or personal details. |
+| Optional listings | [Feeds](../jobhawk/feeds.py) fetches one batch per selected provider. Role matching and age filters run locally. No feed request carries a CV, a role or personal details. |
 | Timeline | The local [history command](next-steps.md#keep-a-private-timeline) stores anonymous stage changes separately. No background import. The application ledger and duplicate checks are independent. |
-| Search history | [Selection](../jobbird/search.py) stores keys for returned jobs in `.jobbird/history.sqlite3` beside the resume or configuration for `search`, `discover` and `watch`. A failed report write rolls back. `scout` and `rank` skip history. Supplemental chat results need the host's own history. |
-| Autopilot | Private settings, enrollment, pacing, Profile DNA, confirmed details and reports live in `~/.jobbird/autopilot/`. See [data and controls](autopilot.md#data-and-controls) for what leaves the device. |
+| Search history | [Selection](../jobhawk/search.py) stores keys for returned jobs in `.jobhawk/history.sqlite3` beside the resume or configuration for `search`, `discover` and `watch`. A failed report write rolls back. `scout` and `rank` skip history. Supplemental chat results need the host's own history. |
+| Autopilot | Private settings, enrollment, pacing, Profile DNA, confirmed details and reports live in `~/.jobhawk/autopilot/`. See [data and controls](autopilot.md#data-and-controls) for what leaves the device. |
 | Connected services | The host reads [mail alerts](assistants.md#job-alerts-and-recruiter-emails) only on request. [Hunter](outreach.md) requires separate permission for a lookup. LinkedIn practice runs offline. |
-| Applications | [Assisted apply](assisted-apply.md) uses the [local application workflow](../jobbird/apply.py). The separate [ledger](../jobbird/ledger.py) in `~/.jobbird/applications/` tracks attempts and manually recorded outcomes. It blocks repeat submissions and spaces applications to the same company by seven days by default. |
+| Applications | [Assisted apply](assisted-apply.md) uses the [local application workflow](../jobhawk/apply.py). The separate [ledger](../jobhawk/ledger.py) in `~/.jobhawk/applications/` tracks attempts and manually recorded outcomes. It blocks repeat submissions and spaces applications to the same company by seven days by default. |
 
 ## Check a change
 
@@ -209,5 +214,5 @@ Run the [project checks](../AGENTS.md#checks) with fictional data.
 [Interface tests](../tests/test_open_search.py) compare CLI, MCP and
 review results. [Source tests](../tests/test_sources.py) cover filtering
 and limits. [Watch tests](../tests/test_watch.py) cover repeated searches
-and outages. Update this map and the [chat instructions](../skills/jobbird/SKILL.md)
+and outages. Update this map and the [chat instructions](../skills/jobhawk/SKILL.md)
 when a tool, source or permission changes.

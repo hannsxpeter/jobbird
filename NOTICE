@@ -1,10 +1,10 @@
-Jobbird
+JobHawk
 Copyright (C) 2026 Jobbird contributors
 
-Jobbird is an independent implementation of a job discovery workflow.
+JobHawk is an independent implementation of a job discovery workflow.
 It adapts the idea of local, agent-assisted discovery and human review
 from Sellbird. No Sellbird runtime, sales prompts or branding are bundled.
-Jobbird uses the same AGPL-3.0-only license. See LICENSE.
+JobHawk uses the same AGPL-3.0-only license. See LICENSE.
 
 Reference
 https://github.com/ethanplusai/sellbird/tree/b9787e43dd06f75fb000b42aab8cd611fd93abb4

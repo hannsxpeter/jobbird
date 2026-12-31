@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from jobbird import dna, resume
+from jobhawk import dna, resume
 
 
 EXPORT = """Contact

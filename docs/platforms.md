@@ -1,8 +1,8 @@
 # Search the open web
 
-Jobbird can surface a job on a small company's website, a university
+JobHawk can surface a job on a small company's website, a university
 careers page, a public sector portal or a specialist board. A site does
-not need a Jobbird integration to appear. The search index still has to
+not need a JobHawk integration to appear. The search index still has to
 find the listing, and some pages are private, blocked, stale or missing.
 
 ## Start a broad search
@@ -12,7 +12,7 @@ assistant to use [`scout_jobs`](assistants.md#local-mcp-clients) or run
 the following from a [local checkout](local.md).
 
 ```sh
-python3 -m jobbird scout ~/Documents/resume.docx --limit 10
+python3 -m jobhawk scout "$HOME/Documents/resume.docx" --limit 10
 ```
 
 The local scout sends one generic role to [Exa](https://exa.ai/docs/get-started/exa-mcp).
@@ -23,7 +23,7 @@ least 42 seconds plus network time. A rate limit stops subsequent index
 queries. `coverage.web` reports the general search. Each targeted search
 has its own status. Check `errors` for partial failures.
 
-Jobbird considers up to ten results per query and keeps up to eight
+JobHawk considers up to ten results per query and keeps up to eight
 distinct leads per source. It combines evidence from matching links before
 [ranking by fit and effort](decision-tree.md). It keeps recognized job
 IDs and skips ambiguous links that could merge different openings. If more than 50 qualify,
@@ -43,7 +43,7 @@ Use the local `feeds` command to try two more sources. Choose either
 within seven days.
 
 ```sh
-python3 -m jobbird feeds "$HOME/Documents/resume.docx" --source arbeitnow --source remotive --max-age 7
+python3 -m jobhawk feeds "$HOME/Documents/resume.docx" --source arbeitnow --source remotive --max-age 7
 ```
 
 - [Arbeitnow](https://www.arbeitnow.com/blog/job-board-api) collects
@@ -56,10 +56,10 @@ python3 -m jobbird feeds "$HOME/Documents/resume.docx" --source arbeitnow --sour
 
 This command makes one request per selected source. Each site sees
 your network request. Your role, search filters and resume stay on your
-computer. Jobbird checks the returned batch locally. With an age limit,
+computer. JobHawk checks the returned batch locally. With an age limit,
 listings without a usable date are left out. A missing match only tells
 you about that batch. Choose an age of 1 to 365 UTC calendar days.
-Jobbird alternates between the newest matches from each source and
+JobHawk alternates between the newest matches from each source and
 ranks up to 50. It shows 10 by default. Use `--limit` for 1 to 50.
 Check each source's status even when the other returns matches.
 
@@ -74,12 +74,12 @@ Running `feeds` never changes your schedule or submission permissions.
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install '.[crawl,pdf]'
-.venv/bin/jobbird scout ~/Documents/resume.pdf --crawlee --json
+.venv/bin/jobhawk scout "$HOME/Documents/resume.pdf" --crawlee --json
 ```
 
 [Python Crawlee](https://crawlee.dev/python/api/class/BasicCrawler) runs a
 local in-memory queue of up to six distinct employer boards, taking turns
-between the supported providers. Jobbird builds the API URLs from
+between the supported providers. JobHawk builds the API URLs from
 validated identifiers. The queue uses one worker, the existing bounded
 HTTP reader, no proxy, no login and no automatic retries. It never opens
 search-result links. No search history, browser or paid Apify service is
@@ -88,25 +88,25 @@ needed. Public index availability and provider limits still apply.
 A matching public posting replaces the snippet before ranking. A
 different job code, ambiguous match, missing record or unavailable feed
 leaves the lead unverified. When Workable publishes one row per city for
-the same job code, Jobbird combines locations only if the title and
+the same job code, JobHawk combines locations only if the title and
 posting details agree. `boards.verified` counts matched postings
 before the display limit. `boards.failed` counts unavailable board reads.
 Neither count predicts the outcome of an application.
 
 In the local applicant workflow, Workday has an additional check.
-Jobbird validates the tenant and requisition in the public job URL and
+JobHawk validates the tenant and requisition in the public job URL and
 requires a single, self-contained job description in the page's structured
 data. Pages with multiple or linked records stay unverified.
-Approving an email to one Workday employer lets Jobbird check that
+Approving an email to one Workday employer lets JobHawk check that
 employer's listings. Approving Workday forms also allows checks on
 other Workday career sites. No check signs in. Missing or ambiguous
 records stay unverified. If a posting lists a required applicant
-location in its structured data, Jobbird leaves it for manual review,
+location in its structured data, JobHawk leaves it for manual review,
 even when the job is remote.
 
-## What Jobbird can verify and submit
+## What JobHawk can verify and submit
 
-| Platform | What Jobbird can check | How to apply |
+| Platform | What JobHawk can check | How to apply |
 | --- | --- | --- |
 | Other public sites | Review the link, employer and date. Supply visible form labels for an offline review. | Follow the employer's instructions yourself. |
 | Greenhouse | Match a public posting. Use `prepare` for published questions and required uploads. | Use the hosted applicant form for supported jobs. Some employers request [identity verification](https://support.greenhouse.io/hc/en-us/articles/40497797083419-CLEAR-FAQ-for-candidates). The [submission API](https://developers.greenhouse.io/job-board.html) needs the employer's Job Board API key. |
@@ -152,7 +152,7 @@ listing details. Save this example outside the repository as `index.json`.
 ```
 
 ```sh
-python3 -m jobbird scout ~/Documents/resume.docx --index ~/Documents/index.json --json
+python3 -m jobhawk scout "$HOME/Documents/resume.docx" --index "$HOME/Documents/index.json" --json
 ```
 
 These are fictional links. Use up to ten records per provider. Each needs
@@ -163,7 +163,7 @@ comparison is offline. Adding `--crawlee` explicitly enables public board
 checks while skipping Exa. With MCP, pass the same object as `index_hits`.
 MCP does not expose the crawler or any submission action.
 
-## Which crawler fits Jobbird?
+## Which crawler fits JobHawk?
 
 | Tool | Where it helps | Decision |
 | --- | --- | --- |

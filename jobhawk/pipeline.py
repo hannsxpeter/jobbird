@@ -20,7 +20,7 @@ _CHANNELS = ("form", "email", "manual")
 _SKIPPED = ("recommended", "manual", "held", "deferred", "skipped")
 _PRIORITIES = ("overdue", "today", "review", "approaching", "later")
 _GUIDANCE = ("Manual review only. No automatic follow-up. Sent mail and uncertain attempts do not "
-             "confirm an application. Interviews and offers do not prove Jobbird submitted one.")
+             "confirm an application. Interviews and offers do not prove JobHawk submitted one.")
 _INVALID = "Invalid pipeline snapshot."
 _BAD_DATE = "Invalid pipeline date."
 _BAD_SOURCE = "Invalid Autopilot report."
@@ -160,7 +160,7 @@ def analyze(records, *, as_of=None) -> dict:
 def demo() -> dict:
     """Load the fictional example from the installed package."""
     try:
-        with resources.files("jobbird.examples").joinpath("pipeline.json").open("rb") as stream:
+        with resources.files("jobhawk.examples").joinpath("pipeline.json").open("rb") as stream:
             data = stream.read(65537)
         if len(data) <= 65536:
             rows = json.loads(data.decode("utf-8"))
@@ -214,7 +214,7 @@ def render(report) -> str:
     data = _checked(report)
     noun = "snapshot" if data["total"] == 1 else "snapshots"
     lines = [
-        f"Jobbird pipeline | {data['as_of']} | {data['total']} {noun}", _GUIDANCE,
+        f"JobHawk pipeline | {data['as_of']} | {data['total']} {noun}", _GUIDANCE,
         "Attention today | " + (", ".join(data["attention_today"]) or "None"),
         "Missing confirmation | " + (", ".join(data["missing_confirmations"]) or "None"),
         "Stages | " + " | ".join(f"{n} {k}" for k, n in data["stage_counts"].items()),

@@ -2,12 +2,14 @@ import contextlib
 import io
 import json
 from pathlib import Path
+import runpy
 import sqlite3
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from jobbird.cli import main
+from jobhawk.cli import main
 
 
 CONFIG = """titles = ["Engineer", "Product Manager"]
@@ -49,9 +51,9 @@ class CliTests(unittest.TestCase):
         self.root = Path(temp.name)
         self.path = self.root / "my jobs.toml"
         self.path.write_text(CONFIG, encoding="utf-8")
-        fetch = patch("jobbird.boards.fetch")
+        fetch = patch("jobhawk.boards.fetch")
         self.fetch = fetch.start()
-        self.details = self.enterContext(patch("jobbird.boards._fetch_json", side_effect=OSError("offline")))
+        self.details = self.enterContext(patch("jobhawk.boards._fetch_json", side_effect=OSError("offline")))
         self.addCleanup(fetch.stop)
 
     def search(self, *args):
@@ -65,6 +67,7 @@ class CliTests(unittest.TestCase):
             self.assertTrue(doc["jobs"])
             status, report = run("demo")
             self.assertEqual(status, 0)
+            self.assertTrue(report.startswith("JobHawk demo | "))
             self.assertIn("sample", report.lower())
             for job in doc["jobs"]:
                 self.assertIn(job["url"], report)
@@ -72,6 +75,36 @@ class CliTests(unittest.TestCase):
             self.fetch.assert_not_called()
             connect.assert_not_called()
             self.assertEqual(list(self.root.iterdir()), [self.path])
+
+    def test_module_demo_leaves_private_state_untouched(self):
+        from jobhawk import apply, pilot, plans
+
+        home = self.root.resolve()
+        state = home / ".jobhawk"
+        state.mkdir(mode=0o700)
+        files = {
+            state / "autopilot" / "settings.sqlite3": b"fictional plan",
+            state / "applications" / "ledger.sqlite3": b"fictional ledger",
+        }
+        for path, content in files.items():
+            path.parent.mkdir(mode=0o700)
+            path.write_bytes(content)
+        with (contextlib.chdir(home), patch.object(Path, "home", return_value=home),
+              patch.object(apply, "command") as submit, patch.object(pilot, "command") as automate,
+              patch("sqlite3.connect") as connect):
+            self.assertEqual(plans.root(), state / "autopilot")
+            self.assertEqual(apply._folder(), state / "applications")
+            expected = run("demo", "--json")
+            with (patch.object(sys, "argv", ["jobhawk", "demo", "--json"]),
+                  contextlib.redirect_stdout(io.StringIO()) as out, self.assertRaises(SystemExit) as result):
+                runpy.run_module("jobhawk", run_name="__main__")
+            self.assertEqual((result.exception.code, json.loads(out.getvalue())), expected)
+            self.fetch.assert_not_called()
+            submit.assert_not_called()
+            automate.assert_not_called()
+            connect.assert_not_called()
+        self.assertFalse((home / ".jobbird").exists())
+        self.assertEqual({p: p.read_bytes() for p in state.rglob("*") if p.is_file()}, files)
 
     def test_rank_exact_phrases_dedup_and_exclusions(self):
         rows = [
@@ -119,7 +152,7 @@ class CliTests(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertIn("https://example.com/jobs/1", text)
         self.assertNotIn("jobs/2", text)
-        self.assertTrue((self.root / ".jobbird" / "history.sqlite3").is_file())
+        self.assertTrue((self.root / ".jobhawk" / "history.sqlite3").is_file())
         self.fetch.return_value["jobs"][-1]["absolute_url"] += "?ref=new"
         for expected in [["2"], ["3"], []]:
             status, doc = self.search("--new", "--limit", "1", "--json")
@@ -164,7 +197,7 @@ class CliTests(unittest.TestCase):
                 self.assertTrue(result["errors"])
                 self.assertEqual(result["jobs"], [])
         self.fetch.assert_not_called()
-        self.assertFalse((self.root / ".jobbird").exists())
+        self.assertFalse((self.root / ".jobhawk").exists())
 
     def test_invalid_limits_before_work(self):
         for value in ["0", "-1", "many", "101"]:
@@ -175,12 +208,34 @@ class CliTests(unittest.TestCase):
         self.fetch.assert_not_called()
 
     def test_default_path_and_empty_success(self):
-        self.path.rename(self.root / "jobbird.toml")
+        self.path.rename(self.root / "jobhawk.toml")
         self.fetch.return_value = {"jobs": []}
         with contextlib.chdir(self.root):
             status, doc = run("search", "--json", "--new")
         self.assertEqual((status, doc["boards_succeeded"], doc["jobs"], doc["errors"]),
                          (0, 1, [], []))
+
+    def test_old_config_is_only_used_when_explicit(self):
+        self.fetch.return_value = {"jobs": [opening(1)]}
+        with contextlib.chdir(self.root):
+            Path("jobbird.toml").write_text(CONFIG, encoding="utf-8")
+            self.assertEqual(run("search", "--json")[0], 2)
+            self.fetch.assert_not_called()
+            self.assertFalse(Path(".jobhawk").exists())
+            status, old = run("search", "--config", "jobbird.toml", "--json")
+            self.assertEqual((status, old["jobs"][0]["company"]), (0, "North"))
+            Path("jobhawk.toml").write_text(CONFIG.replace("North", "New North"), encoding="utf-8")
+            unseen = dict(old, jobs=[], new_only=True, form_checks={"attempted": 0, "failed": 0})
+            self.assertEqual(run("search", "--new", "--json"), (0, unseen))
+            status, new = run("search", "--json")
+            self.assertEqual((status, new["jobs"][0]["company"]), (0, "New North"))
+            self.assertEqual(run("search", "--config", "jobbird.toml", "--json"), (0, old))
+            Path("jobhawk.toml").write_text("[", encoding="utf-8")
+            self.fetch.reset_mock()
+            self.assertEqual(run("search", "--json")[0], 2)
+            self.fetch.assert_not_called()
+        self.assertTrue((self.root / ".jobhawk" / "history.sqlite3").is_file())
+        self.assertFalse((self.root / ".jobbird").exists())
 
     def test_minimal_config_shared_link_and_no_provider_id(self):
         self.path.write_text('titles = ["Engineer"]\n[[boards]]\nprovider = "greenhouse"\n'
@@ -201,7 +256,7 @@ class CliTests(unittest.TestCase):
 
     def test_incompatible_history_schema_is_refused(self):
         self.fetch.return_value = {"jobs": [opening(1)]}
-        history = self.root / ".jobbird"
+        history = self.root / ".jobhawk"
         history.mkdir()
         with contextlib.closing(sqlite3.connect(history / "history.sqlite3")) as db:
             db.execute("CREATE TABLE seen (something_else TEXT)")
@@ -212,7 +267,7 @@ class CliTests(unittest.TestCase):
 
     def test_bad_history_never_silently_resets(self):
         self.fetch.return_value = {"jobs": [opening(1)]}
-        history = self.root / ".jobbird"
+        history = self.root / ".jobhawk"
         history.mkdir()
         db = history / "history.sqlite3"
         db.write_bytes(b"invalid database")
@@ -223,7 +278,7 @@ class CliTests(unittest.TestCase):
 
     def test_missing_seen_in_existing_history_is_refused_unchanged(self):
         self.fetch.return_value = {"jobs": [opening(1)]}
-        history = self.root / ".jobbird"
+        history = self.root / ".jobhawk"
         history.mkdir()
         with contextlib.closing(sqlite3.connect(history / "history.sqlite3")) as db:
             db.execute("CREATE TABLE old_seen (key TEXT PRIMARY KEY NOT NULL)")
@@ -237,7 +292,7 @@ class CliTests(unittest.TestCase):
 
     def test_failed_output_rolls_back_under_lock(self):
         self.fetch.return_value = {"jobs": [opening(1)]}
-        db = self.root / ".jobbird" / "history.sqlite3"
+        db = self.root / ".jobhawk" / "history.sqlite3"
 
         def fail_output(*args, **kwargs):
             with contextlib.closing(sqlite3.connect(db, timeout=0)) as second:

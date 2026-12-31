@@ -7,7 +7,7 @@ import sys
 import unittest
 from unittest.mock import Mock, call, patch
 
-from jobbird import hosted
+from jobhawk import hosted
 
 
 GREENHOUSE = "https://job-boards.greenhouse.io/example/jobs/12345"
@@ -483,7 +483,7 @@ class RecurringDispatchTests(unittest.TestCase):
 
     def setUp(self):
         import sqlite3
-        from jobbird import approval, plans
+        from jobhawk import approval, plans
         import test_engine
         import test_guestflow as flow
 
@@ -493,7 +493,7 @@ class RecurringDispatchTests(unittest.TestCase):
         site = flow.GuestFlow()
         self.addCleanup(site.doCleanups)
         site.setUp()
-        self.enterContext(patch.dict(sys.modules, {"jobbird.hosted": hosted}))
+        self.enterContext(patch.dict(sys.modules, {"jobhawk.hosted": hosted}))
         self.enterContext(patch.object(hosted, "_TIMEOUT", 2500))
         self.enterContext(patch.object(approval, "_ask", return_value=True))
         self.browser.html = rendered(GREENHOUSE).replace(TITLE, flow.TITLE)
@@ -509,7 +509,7 @@ class RecurringDispatchTests(unittest.TestCase):
                                        connect(*a, **(kw | {"timeout": 0}))))
 
     def run_guest(self, guard, expected):
-        from jobbird import apply, ledger, pilot, plans
+        from jobhawk import apply, ledger, pilot, plans
 
         report = dict(jobs=[self.row], next_check=self.due, errors=[])
         pilot._actions(report, self.plan, self.track, *plans.read_cv(self.track),
@@ -525,7 +525,7 @@ class RecurringDispatchTests(unittest.TestCase):
     def test_stop_cannot_finish_at_intercepted_post_release(self):
         import sqlite3
         from playwright.sync_api import Route
-        from jobbird import plans
+        from jobhawk import plans
 
         observed = []
         fulfill = Route.fulfill
@@ -545,7 +545,7 @@ class RecurringDispatchTests(unittest.TestCase):
         self.assertFalse(plans.allowed(self.token, self.plan))
 
     def test_stop_wins_before_dispatch(self):
-        from jobbird import plans
+        from jobhawk import plans
 
         def stop_first():
             plans.stop()
@@ -555,7 +555,7 @@ class RecurringDispatchTests(unittest.TestCase):
         self.assertFalse(plans.allowed(self.token, self.plan))
 
     def test_missing_dispatch_guard_holds_before_disclosure(self):
-        from jobbird import apply, engine, ledger, plans
+        from jobhawk import apply, engine, ledger, plans
 
         status, _ = engine.submit(self.row["url"], *plans.read_cv(self.track), self.track["contacts"],
                                   role=self.track["title"], location=self.track["location"],
@@ -563,7 +563,7 @@ class RecurringDispatchTests(unittest.TestCase):
         self.assertEqual((status, self.browser.requests, ledger.recent(apply._folder())), ("held", [], []))
 
     def test_pacing_ticket_lost_while_acquiring_dispatch_lock(self):
-        from jobbird import engine, plans
+        from jobhawk import engine, plans
 
         @contextmanager
         def lost_ticket():
@@ -574,7 +574,7 @@ class RecurringDispatchTests(unittest.TestCase):
         self.run_guest(lost_ticket, "uncertain")
 
     def test_unavailable_journal_after_dispatch_lock_vetoes_post(self):
-        from jobbird import ledger, plans
+        from jobhawk import ledger, plans
 
         @contextmanager
         def lost_journal():
@@ -585,7 +585,7 @@ class RecurringDispatchTests(unittest.TestCase):
         self.run_guest(lost_journal, "uncertain")
 
     def test_plan_expiry_after_dispatch_lock_vetoes_post(self):
-        from jobbird import plans
+        from jobhawk import plans
 
         @contextmanager
         def expire():
@@ -596,7 +596,7 @@ class RecurringDispatchTests(unittest.TestCase):
         self.run_guest(expire, "uncertain")
 
     def test_grant_expiry_after_dispatch_lock_vetoes_post(self):
-        from jobbird import approval, plans
+        from jobhawk import approval, plans
 
         @contextmanager
         def expire():

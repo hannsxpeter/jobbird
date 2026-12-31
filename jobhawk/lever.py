@@ -58,7 +58,7 @@ class _Gate:
             return None
         boundary = b"\r\n--" + match[1].encode()
         end = boundary + b"--\r\n"
-        marker = (boundary + b'\r\nContent-Disposition: form-data; name="jobbird_ticket"\r\n\r\n'
+        marker = (boundary + b'\r\nContent-Disposition: form-data; name="jobhawk_ticket"\r\n\r\n'
                   + self.ticket.encode() + end)
         if (data.endswith(marker) and data.count(self.ticket.encode()) == 1
                 and b"\r\n\r\n" + self.attachment + boundary in data):
@@ -430,12 +430,12 @@ _INIT = r"""
       if (!matchesReview(e.formData)) return
       if (JSON.stringify(snapshot()) !== reviewed) return
       e.stopImmediatePropagation()
-      e.formData.append('jobbird_ticket', active.ticket)
+      e.formData.append('jobhawk_ticket', active.ticket)
       active.stamped = true
     }, {once:true})
   }, true)
 
-  Object.defineProperty(window, '__jobbird', {value: secret => {
+  Object.defineProperty(window, '__jobhawk', {value: secret => {
     require(secret === key)
     return {
       init(args) {
@@ -597,7 +597,7 @@ def open_form(url: str, title: str, *, headless=False):
             gate.loading = False
             if not response or response.status != 200 or gate.invalid or gate.initial:
                 raise ValueError
-            handle = page.evaluate_handle("key => window.__jobbird(key)", key)
+            handle = page.evaluate_handle("key => window.__jobhawk(key)", key)
             form = LeverForm(page, gate, handle)
             form._run("init", {"target": gate.target, "title": title})
         except Exception:

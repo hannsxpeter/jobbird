@@ -5,7 +5,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from jobbird import coach, links, resume, shortlist, suitability
+from jobhawk import coach, links, resume, shortlist, suitability
 
 
 CV = "Data Analyst\nBuilt SQL dashboards and analyzed shipment delays with Excel.\nLearning Python."

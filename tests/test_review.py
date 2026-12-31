@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from jobbird import boards, cli, review
+from jobhawk import boards, cli, review
 
 
 GH = "https://job-boards.greenhouse.io/example/jobs/123"
@@ -33,7 +33,7 @@ class ReviewTests(unittest.TestCase):
         self.resume = self.root / "resume.txt"
         self.resume.write_text(BIO, encoding="utf-8")
         self.fields = self.root / "fields.json"
-        self.fetch = self.enterContext(patch("jobbird.boards._fetch_json"))
+        self.fetch = self.enterContext(patch("jobhawk.boards._fetch_json"))
         self.fetch.side_effect = AssertionError("Unexpected network request")
 
     def test_live_greenhouse_uses_public_ids_and_reports_questions_once(self):
@@ -60,7 +60,7 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(doc["form"]["source"], "greenhouse")
         self.assertNotIn("private", str(doc))
         self.assertNotIn("pat@example.test", str(doc))
-        self.assertFalse((self.root / ".jobbird").exists())
+        self.assertFalse((self.root / ".jobhawk").exists())
 
     def test_wrong_id_or_missing_listing_never_counts_as_verified(self):
         self.fetch.side_effect = [{"id": 124}, boards.BoardError("HTTP 404"), {"jobs": []}]
@@ -134,7 +134,7 @@ class ReviewTests(unittest.TestCase):
         for key in ("jobs", "posts", "people"):
             self.assertIn(doc["searches"][0][key], rendered)
         self.fetch.assert_not_called()
-        self.assertFalse((self.root / ".jobbird").exists())
+        self.assertFalse((self.root / ".jobhawk").exists())
 
     def test_no_messages_or_profile_objects(self):
         for saved in [[{"url": GH}], [{"url": LI, "sender": "private"}], [{"url": LI}] * 26,

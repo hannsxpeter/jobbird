@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, call, patch
 
-from jobbird import apply, approval, boards, engine, ledger, lever
+from jobhawk import apply, approval, boards, engine, ledger, lever
 from test_browser import DETAILS, RESUME, STYLED
 from test_submissions import BIO, BODY, TITLE, URL, listing
 

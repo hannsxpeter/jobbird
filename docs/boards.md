@@ -3,23 +3,26 @@
 For jobs across the web, start with [`scout`](platforms.md). This guide
 covers two narrower searches for remote jobs and saved employers.
 
+If you used an earlier release, [rename your local history and config](local.md#upgrading-to-jobhawk)
+before your first search.
+
 ## Start with a resume
 
 ```sh
-python3 -m jobbird discover ~/Documents/resume.docx --limit 5
-python3 -m jobbird discover ~/Documents/resume.docx --new --json
+python3 -m jobhawk discover "$HOME/Documents/resume.docx" --limit 5
+python3 -m jobhawk discover "$HOME/Documents/resume.docx" --new --json
 ```
 
 No employer list or TOML file is read in this mode. Use a UTF-8 text or
 Markdown file, DOCX or a text PDF with the [PDF extra](local.md#optional-installation).
 Use files up to 5 MiB and PDFs of at most 25 pages. Export scans as text first.
 
-The [local reader](../jobbird/resume.py) selects up to three English job
+The [local reader](../jobhawk/resume.py) selects up to three English job
 titles from a built-in vocabulary and looks for skills. A title and a few
 skills are enough. If the role is unclear, add a target title to a private
 text copy, or use [web search](assistants.md) for roles outside this vocabulary.
 
-Jobbird checks one page per role on [Himalayas](https://himalayas.app)
+JobHawk checks one page per role on [Himalayas](https://himalayas.app)
 and drops expired listings. This is a sample of remote jobs. Check country
 and time zone restrictions before deciding whether to apply. You can add
 [public links from alerts](assistants.md#check-alert-links-locally) for
@@ -30,9 +33,9 @@ and level of responsibility. Verify location eligibility separately.
 For resume searches, each opening includes `skills.matched` and
 `skills.not_seen`. These use a fixed vocabulary. Skill overlap can
 support a fit estimate. Missing words alone never disqualify a job.
-`linkedin_searches` provides manual search links for the inferred roles. [`jobbird linkedin`](review.md#linkedin-without-email) searches
+`linkedin_searches` provides manual search links for the inferred roles. [`jobhawk linkedin`](review.md#linkedin-without-email) searches
 for actual listings and hiring posts. If a board result includes a
-`review_url`, pass it to [`jobbird inspect`](review.md). Jobbird checks up
+`review_url`, pass it to [`jobhawk inspect`](review.md). JobHawk checks up
 to five distinct matching Greenhouse IDs for public form details before
 final ranking. A rate limit stops further form checks. `form_checks` records
 attempts and failures. A form response with no description keeps the
@@ -45,7 +48,9 @@ that run. Alert boards can still return results.
 
 ## Optional employer watchlist
 
-Copy [jobbird.example.toml](../jobbird.example.toml) to `jobbird.toml`.
+For a new watchlist, copy [jobhawk.example.toml](../jobhawk.example.toml)
+to `jobhawk.toml`. This is the only default filename. Use `--config`
+to select a different file.
 Start with a broad role, check the wording in the results, then add constraints.
 The example employers are a starting point. Add your own to change coverage.
 
@@ -107,9 +112,9 @@ A score measures text matches. It cannot tell whether you will get an interview.
 ## Reruns and output
 
 ```sh
-python3 -m jobbird search --config jobbird.toml --limit 10
-python3 -m jobbird search --config jobbird.toml --resume ~/Documents/resume.docx
-python3 -m jobbird search --new --json > shortlist.json
+python3 -m jobhawk search --config jobhawk.toml --limit 10
+python3 -m jobhawk search --config jobhawk.toml --resume "$HOME/Documents/resume.docx"
+python3 -m jobhawk search --new --json > shortlist.json
 ```
 
 The CLI defaults to 20 results and accepts limits from 1 to 100.
@@ -118,7 +123,7 @@ one, fit describes your search preferences. Each returned role includes
 `rank`, a `decision`, URL, source, employer, location, score and reasons.
 Deduplication uses the URL and, when supplied, the board's posting ID. Reposts with a new ID and URL can appear again.
 
-Resumes and profiles in the same folder share `.jobbird/history.sqlite3`. Use separate
+Resumes and profiles in the same folder share `.jobhawk/history.sqlite3`. Use separate
 folders for independent histories. Keep personal profiles and exported
 reports outside version control. The default names are in `.gitignore`.
 

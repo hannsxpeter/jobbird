@@ -6,7 +6,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from jobbird import cli, ledger, plans
+from jobhawk import cli, ledger, plans
 import test_engine
 from test_submissions import BODY, TITLE, URL, document
 
@@ -21,26 +21,26 @@ class Workflow(unittest.TestCase):
         browser.ask.return_value = True
         cv = browser.root / "applicant.docx"
         cv.write_bytes(document())
-        self.enterContext(patch("jobbird.sources.sleep"))
-        self.enterContext(patch("jobbird.plans._offer", return_value=False))
-        self.enterContext(patch("jobbird.webindex.lookup", return_value=[]))
+        self.enterContext(patch("jobhawk.sources.sleep"))
+        self.enterContext(patch("jobhawk.plans._offer", return_value=False))
+        self.enterContext(patch("jobhawk.webindex.lookup", return_value=[]))
         hit = {"url": URL, "title": TITLE, "snippet": BODY}
-        self.enterContext(patch("jobbird.webindex.lookup_provider",
+        self.enterContext(patch("jobhawk.webindex.lookup_provider",
                                 side_effect=lambda _, p: [hit] if p == "lever" else []))
-        self.enterContext(patch("jobbird.webindex._search", side_effect=AssertionError("Unexpected search")))
-        with redirect_stdout(StringIO()), patch("jobbird.apply._terminal", return_value=True), \
+        self.enterContext(patch("jobhawk.webindex._search", side_effect=AssertionError("Unexpected search")))
+        with redirect_stdout(StringIO()), patch("jobhawk.apply._terminal", return_value=True), \
                 patch("builtins.input", side_effect=["", "", "-", "Example City"]):
             self.assertEqual(cli.main(["autopilot", "setup", str(cv), "--location", "Remote", "--apply"]), 0)
         self.assertEqual(browser.requests, [])
         self.assertEqual([c.args[1].split()[0] for c in browser.ask.call_args_list], ["APPLY", "ENABLE"])
-        with redirect_stdout(StringIO()) as out, patch("jobbird.apply._terminal", return_value=False):
+        with redirect_stdout(StringIO()) as out, patch("jobhawk.apply._terminal", return_value=False):
             self.assertEqual(cli.main(["autopilot", "run", "--json"]), 0)
         report = json.loads(out.getvalue())
         self.assertEqual(report["errors"], [])
         self.assertEqual([(j["url"], j["status"]) for j in report["jobs"]], [(URL, "submitted")])
         self.assertEqual([r[:2] for r in browser.requests], [("GET", URL + "/apply"), ("POST", URL + "/apply")])
         self.assertIn(cv.read_bytes(), browser.requests[1][2])
-        self.assertEqual(ledger.recent(browser.root / ".jobbird" / "applications")[0]["status"], "confirmed")
+        self.assertEqual(ledger.recent(browser.root / ".jobhawk" / "applications")[0]["status"], "confirmed")
         self.assertEqual(plans.current()[-1], report["run_id"])
         self.assertNotIn("alex@example.test", out.getvalue())
         self.assertEqual(browser.ask.call_count, 2)

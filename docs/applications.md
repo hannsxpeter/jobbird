@@ -85,8 +85,8 @@ posting URL from the shortlist, preferably `review_url`. These commands
 use illustrative paths. Replace the example URL with the employer listing.
 
 ```sh
-python3 -m jobbird prepare resume.docx "https://example.org/jobs/analyst"
-python3 -m jobbird prepare resume.txt "https://example.org/jobs/analyst" --letter letter.md --json
+python3 -m jobhawk prepare resume.docx "https://example.org/jobs/analyst"
+python3 -m jobhawk prepare resume.txt "https://example.org/jobs/analyst" --letter letter.md --json
 ```
 
 For a completely offline review, supply the posting text or the
@@ -94,7 +94,7 @@ For a completely offline review, supply the posting text or the
 disables all board requests. This example uses a fictional employer.
 
 ```sh
-python3 -m jobbird prepare resume.txt https://example.org/jobs/analyst --text posting.txt --fields fields.json --letter letter.md
+python3 -m jobhawk prepare resume.txt https://example.org/jobs/analyst --text posting.txt --fields fields.json --letter letter.md
 ```
 
 The CLI checks the materials and returns a plan. The assistant writes edits
@@ -142,7 +142,7 @@ prepare materials. Never treat a search snippet as an open application.
 [Lever](https://github.com/lever/postings-api)
 require employer credentials for their submission APIs.
 [Ashby](https://developers.ashbyhq.com/docs/public-job-posting-api)
-publishes candidate application links. Jobbird points back to a recognized
+publishes candidate application links. JobHawk points back to a recognized
 job page when the review permits it. The applicant uses the employer's
 own form and checks any extra questions before submitting.
 

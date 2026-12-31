@@ -10,7 +10,7 @@ from types import ModuleType
 import unittest
 from unittest.mock import Mock, call, patch
 
-from jobbird import apply, approval, boards, cli, engine, hunt, ledger, pilot, plans, review
+from jobhawk import apply, approval, boards, cli, engine, hunt, ledger, pilot, plans, review
 from test_apply import Terminal
 from test_submissions import BIO, BODY, CONTACT, GH, TITLE, URL, document, listing
 
@@ -46,20 +46,20 @@ class GuestFlow(unittest.TestCase):
         self.home = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.enterContext(patch.object(Path, "home", return_value=self.home))
         self.enterContext(patch("socket.getaddrinfo", side_effect=AssertionError("Unexpected DNS")))
-        self.enterContext(patch("jobbird.apply.available", return_value=True))
-        self.enterContext(patch("jobbird.plans._offer", return_value=False))
-        self.enterContext(patch("jobbird.apply._key", side_effect=AssertionError("No credentials")))
-        self.enterContext(patch("jobbird.hunt.find_spec", return_value=True))
-        self.enterContext(patch("jobbird.sources.sleep"))
-        self.enterContext(patch("jobbird.webindex._search", side_effect=AssertionError("Unexpected search")))
+        self.enterContext(patch("jobhawk.apply.available", return_value=True))
+        self.enterContext(patch("jobhawk.plans._offer", return_value=False))
+        self.enterContext(patch("jobhawk.apply._key", side_effect=AssertionError("No credentials")))
+        self.enterContext(patch("jobhawk.hunt.find_spec", return_value=True))
+        self.enterContext(patch("jobhawk.sources.sleep"))
+        self.enterContext(patch("jobhawk.webindex._search", side_effect=AssertionError("Unexpected search")))
         self.cv = self.home / "cv.docx"
         self.cv.write_bytes(document())
         self.form = Mock()
         self.form.snapshot.return_value = dict(missing=[], fields=["sample"])
         self.form.submit.side_effect = lambda snapshot, *, still_authorized: still_authorized()
-        hosted = ModuleType("jobbird.hosted")
+        hosted = ModuleType("jobhawk.hosted")
         self.open = hosted.open_form = Mock(return_value=nullcontext(self.form))
-        self.enterContext(patch.dict(sys.modules, {"jobbird.hosted": hosted}))
+        self.enterContext(patch.dict(sys.modules, {"jobhawk.hosted": hosted}))
         self.http = self.enterContext(patch("http.client.HTTPSConnection"))
         self.response = self.http.return_value.getresponse
         self.response.side_effect = lambda: Reply(html(LD))
@@ -253,10 +253,10 @@ class GuestFlow(unittest.TestCase):
 
         self.email_plan("greenhouse", "fictional", forms=True)
         self.green.update(content=BODY + mail.INVITE, questions=[CV, LETTER])
-        with patch("jobbird.webindex.lookup", return_value=[dict(url=GH, title=TITLE)]), \
-                patch("jobbird.webindex.lookup_provider", return_value=[]), \
+        with patch("jobhawk.webindex.lookup", return_value=[dict(url=GH, title=TITLE)]), \
+                patch("jobhawk.webindex.lookup_provider", return_value=[]), \
                 patch.object(hunt, "_verify", side_effect=self.fake_crawl), \
-                patch("jobbird.delivery.email_application") as deliver:
+                patch("jobhawk.delivery.email_application") as deliver:
             row, = pilot.once()["jobs"]
         self.assertEqual(row["status"], "held")
         self.assertIn(call("boards-api.greenhouse.io", "/v1/boards/fictional/jobs/123?questions=true"),
@@ -329,7 +329,7 @@ class GuestFlow(unittest.TestCase):
             self.setup_plan("workable")
         self.form.fill_auto.side_effect = lambda *_: plans.stop()
         hit = dict(url=WORK, title=TITLE, snippet=BODY)
-        with patch("jobbird.webindex.lookup", return_value=[hit]), patch("jobbird.webindex.lookup_provider", return_value=[]), \
+        with patch("jobhawk.webindex.lookup", return_value=[hit]), patch("jobhawk.webindex.lookup_provider", return_value=[]), \
                 patch.object(hunt, "_verify", side_effect=self.fake_crawl):
             report = pilot.once()
         row, = report["jobs"]
@@ -347,13 +347,13 @@ class GuestFlow(unittest.TestCase):
 
     def test_recurring_enrollment_exact_scope_and_legacy_default(self):
         hits = [dict(url=url, title=TITLE, snippet=BODY) for url in (WD, WORK, GH, URL)]
-        with patch.object(approval, "_ask", return_value=True), patch("jobbird.webindex.lookup", return_value=hits), \
-                patch("jobbird.webindex.lookup_provider", return_value=[]), patch.object(hunt, "_verify", side_effect=self.fake_crawl):
+        with patch.object(approval, "_ask", return_value=True), patch("jobhawk.webindex.lookup", return_value=hits), \
+                patch("jobhawk.webindex.lookup_provider", return_value=[]), patch.object(hunt, "_verify", side_effect=self.fake_crawl):
             for provider in ("", "workday", "greenhouse", "workable"):
                 with self.subTest(provider=provider), patch.object(Path, "home", return_value=self.home / (provider or "old")):
                     Path.home().mkdir()
                     self.setup_plan(*([provider] if provider else []))
-                    with patch("jobbird.engine.submit", return_value=("submitted", "Receipt.")) as submit:
+                    with patch("jobhawk.engine.submit", return_value=("submitted", "Receipt.")) as submit:
                         report = pilot.once()
                     self.assertEqual([j["url"] for j in report["jobs"] if j["status"] == "submitted"],
                                      [GUESTS[provider] if provider else URL])
@@ -386,7 +386,7 @@ class GuestFlow(unittest.TestCase):
         hunt.report(TEXT, hits={"workday": [hit]}, crawl=True)
         review.inspect_job(WD)
         self.http.assert_not_called()
-        with patch("jobbird.webindex.lookup", return_value=[hit]), patch("jobbird.webindex.lookup_provider", return_value=[]):
+        with patch("jobhawk.webindex.lookup", return_value=[hit]), patch("jobhawk.webindex.lookup_provider", return_value=[]):
             for reply in ("", "yes", "VERIFY WORKDAY museum stale", "VERIFY WORKDAY other sample"):
                 self.auto("--scout", answers=reply + "\n")
                 self.http.assert_not_called()
@@ -409,10 +409,10 @@ class GuestFlow(unittest.TestCase):
         hits = [dict(url=url, title=TITLE) for url in urls]
         for forms in (False, True):
             with self.subTest(forms=forms), patch.object(Path, "home", return_value=self.home / str(forms)), \
-                    patch("jobbird.webindex.lookup", return_value=hits), \
-                    patch("jobbird.webindex.lookup_provider", return_value=[]), \
-                    patch("jobbird.workday._read", side_effect=boards.BoardError("Unavailable")) as read, \
-                    patch("jobbird.delivery.email_application") as deliver:
+                    patch("jobhawk.webindex.lookup", return_value=hits), \
+                    patch("jobhawk.webindex.lookup_provider", return_value=[]), \
+                    patch("jobhawk.workday._read", side_effect=boards.BoardError("Unavailable")) as read, \
+                    patch("jobhawk.delivery.email_application") as deliver:
                 Path.home().mkdir()
                 self.email_plan("workday", "museum", forms=forms)
                 pilot.once()
@@ -486,11 +486,11 @@ class GuestFlow(unittest.TestCase):
         self.assertEqual(ledger.recent(apply._folder())[0]["status"], "unconfirmed")
 
     def test_recurring_guest_receipts_and_literal_authorization(self):
-        with patch.object(approval, "_ask", return_value=True), patch("jobbird.webindex.lookup_provider", return_value=[]), \
+        with patch.object(approval, "_ask", return_value=True), patch("jobhawk.webindex.lookup_provider", return_value=[]), \
                 patch.object(hunt, "_verify", side_effect=self.fake_crawl):
             for provider, url in GUESTS.items():
                 with self.subTest(provider=provider), patch.object(Path, "home", return_value=self.home / provider), \
-                        patch("jobbird.webindex.lookup", return_value=[dict(url=url, title=TITLE)]):
+                        patch("jobhawk.webindex.lookup", return_value=[dict(url=url, title=TITLE)]):
                     Path.home().mkdir()
                     self.setup_plan(provider)
                     report = pilot.once()

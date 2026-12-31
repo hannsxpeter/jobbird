@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from jobbird import cli, pipeline, plans, resume
+from jobhawk import cli, pipeline, plans, resume
 
 
 DAY = "2026-01-10"
@@ -47,8 +47,8 @@ class ReceiptTests(unittest.TestCase):
         self.row = dict(status="submitted", approach=FORM, cv=version(CV))
         self.save(report([self.row]))
         for name in ("socket.getaddrinfo", "socket.socket", "subprocess.Popen", "sqlite3.connect",
-                     "pathlib.Path.home", "jobbird.resume.read_document", "jobbird.plans.current",
-                     "jobbird.pilot._latest", "jobbird.pilot.once", "jobbird.timeline._storage"):
+                     "pathlib.Path.home", "jobhawk.resume.read_document", "jobhawk.plans.current",
+                     "jobhawk.pilot._latest", "jobhawk.pilot.once", "jobhawk.timeline._storage"):
             self.enterContext(patch(name, side_effect=AssertionError(name)))
 
     def save(self, data):
@@ -178,7 +178,7 @@ class ReceiptTests(unittest.TestCase):
                 self.refuse(self.args)
 
     def test_windows_paths_checked_before_directory_access(self):
-        from jobbird import receipts
+        from jobhawk import receipts
 
         report = PureWindowsPath("C:/fictional/report.json")
         with patch.object(receipts.dna, "_directory", side_effect=FileNotFoundError) as directory, \
@@ -210,7 +210,7 @@ class ReceiptTests(unittest.TestCase):
         self.assertEqual(result, dict(base, cv_comparison=dict(guidance=GUIDANCE, attempts=attempts)))
 
     def test_reject_ctime_change_within_either_source(self):
-        from jobbird import receipts
+        from jobhawk import receipts
 
         target = self.source.stat()
         for name in ("stat", "fstat"):
@@ -231,7 +231,7 @@ class ReceiptTests(unittest.TestCase):
                     receipts._read(self.source, 512 * 1024)
 
     def test_mismatched_handle_rejected_before_read(self):
-        from jobbird import receipts
+        from jobhawk import receipts
 
         target = self.source.stat()
         fdopen, fstat = os.fdopen, os.fstat

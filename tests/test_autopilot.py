@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import ANY, patch
 
-from jobbird import cli, pilot, plans
+from jobhawk import cli, pilot, plans
 
 
 TEXT = "Systems Analyst\nBuilt SQL dashboards. Led release planning and managed risks."
@@ -28,25 +28,25 @@ class PilotTests(unittest.TestCase):
         self.enterContext(patch("socket.getaddrinfo", side_effect=AssertionError("Unexpected DNS")))
         self.enterContext(patch("http.client.HTTPSConnection", side_effect=AssertionError("Unexpected request")))
         self.enterContext(redirect_stdout(StringIO()))
-        self.enterContext(patch("jobbird.apply._terminal", return_value=True))
-        self.enterContext(patch("jobbird.hunt.find_spec", return_value=True))
-        self.enterContext(patch("jobbird.apply.available", return_value=True))
-        self.consent = self.enterContext(patch("jobbird.approval._ask", return_value=True))
+        self.enterContext(patch("jobhawk.apply._terminal", return_value=True))
+        self.enterContext(patch("jobhawk.hunt.find_spec", return_value=True))
+        self.enterContext(patch("jobhawk.apply.available", return_value=True))
+        self.consent = self.enterContext(patch("jobhawk.approval._ask", return_value=True))
         # Existing enrollment scenarios keep both new optional passes local.
-        self.research = self.enterContext(patch("jobbird.plans._offer", return_value=False))
-        self.enterContext(patch("jobbird.apply.contacts", return_value=CONTACT.copy()))
-        self.enterContext(patch("jobbird.apply._contact_field", return_value="Example City"))
-        self.enterContext(patch("jobbird.resume.read_document", side_effect=lambda p: (p.read_bytes(), TEXT)))
+        self.research = self.enterContext(patch("jobhawk.plans._offer", return_value=False))
+        self.enterContext(patch("jobhawk.apply.contacts", return_value=CONTACT.copy()))
+        self.enterContext(patch("jobhawk.apply._contact_field", return_value="Example City"))
+        self.enterContext(patch("jobhawk.resume.read_document", side_effect=lambda p: (p.read_bytes(), TEXT)))
         self.doc = self.home / "analyst.docx"
         self.doc.write_bytes(b"fictional version 1")
-        self.enterContext(patch("jobbird.ats.assess", return_value=HIT["ats"]))
-        self.enterContext(patch("jobbird.suitability.assess", return_value=HIT["suitability"]))
-        self.search = self.enterContext(patch("jobbird.hunt.report", return_value={
+        self.enterContext(patch("jobhawk.ats.assess", return_value=HIT["ats"]))
+        self.enterContext(patch("jobhawk.suitability.assess", return_value=HIT["suitability"]))
+        self.search = self.enterContext(patch("jobhawk.hunt.report", return_value={
             "jobs": [HIT], "errors": [], "coverage": {"web": {"status": "ok"}}
         }))
-        self.submit = self.enterContext(patch("jobbird.engine.submit", return_value=("submitted", "Receipt.")))
-        self.email = self.enterContext(patch("jobbird.reports.email", return_value=True))
-        self.sheet = self.enterContext(patch("jobbird.reports.sheet", return_value=True))
+        self.submit = self.enterContext(patch("jobhawk.engine.submit", return_value=("submitted", "Receipt.")))
+        self.email = self.enterContext(patch("jobhawk.reports.email", return_value=True))
+        self.sheet = self.enterContext(patch("jobhawk.reports.sheet", return_value=True))
         self.plan = self.home / "plan.json"
         self.track = {"title": "Systems Analyst", "location": "Remote", "cv": self.doc.name}
 
@@ -87,7 +87,7 @@ class PilotTests(unittest.TestCase):
         self.submit.assert_not_called()
 
     def test_setup_requires_human_and_strict_values(self):
-        with patch("jobbird.apply._terminal", return_value=False):
+        with patch("jobhawk.apply._terminal", return_value=False):
             self.assertEqual(self.setup_plan(apply=True), 2)
         self.consent.return_value = False
         self.assertEqual(self.setup_plan(apply=True), 2)
@@ -109,14 +109,14 @@ class PilotTests(unittest.TestCase):
         self.assertEqual(cli.main(["autopilot", "demo", "--json"]), 0)
         self.search.assert_not_called()
         self.submit.assert_not_called()
-        self.assertFalse((self.home / ".jobbird").exists())
+        self.assertFalse((self.home / ".jobhawk").exists())
 
     def test_privacy_report_targets_approval_and_no_retry(self):
         mail = dict(service="outlook", account="paper_1", report_to="me@paper.test")
         sheet = dict(account="paper_2", spreadsheet_id="a" * 40, tab="Jobs")
         self.consent.side_effect = [True, False]
         self.assertEqual(self.setup_plan(mail=mail, sheet=sheet), 2)
-        self.assertFalse((self.home / ".jobbird").exists())
+        self.assertFalse((self.home / ".jobhawk").exists())
         self.consent.reset_mock(side_effect=True)
         self.assertEqual(self.setup_plan(mail=mail, sheet=sheet, files=["xlsx", "csv"]), 0)
         self.assertEqual([call.args[1].split()[0] for call in self.consent.call_args_list],
@@ -171,14 +171,14 @@ class PilotTests(unittest.TestCase):
         self.submit.assert_called_once()
 
     def test_approved_outreach_only_and_blocked_repeat(self):
-        from jobbird.boards import Posting
+        from jobhawk.boards import Posting
         action = dict(company="museum", title="Systems Analyst", to="team@paper.test",
                       subject="Archive testing", body="Who checks the archive imports?")
         mail = dict(service="gmail", account="paper")
         self.assertEqual(self.setup_plan(mail=mail, outreach=[action], apply=True), 0)
         posting = Posting("Systems Analyst", "Remote", URL, "Build dashboards.", "001")
-        with patch("jobbird.apply._verified", return_value=posting), \
-                patch("jobbird.priority.evaluate", return_value=HIT["decision"]):
+        with patch("jobhawk.apply._verified", return_value=posting), \
+                patch("jobhawk.priority.evaluate", return_value=HIT["decision"]):
             report = pilot.once()
             self.assertEqual(report["jobs"][0]["status"], "sent")
             self.email.assert_called_once_with("paper", "gmail", action["to"], action["subject"], action["body"],
@@ -189,7 +189,7 @@ class PilotTests(unittest.TestCase):
         self.submit.assert_not_called()
 
     def test_no_contact_or_revocation_never_sends(self):
-        from jobbird.boards import Posting
+        from jobhawk.boards import Posting
         action = dict(company="museum", title="Systems Analyst", to="team@paper.test",
                       subject="Archive testing", body="Who checks the archive imports?")
         mail = dict(service="gmail", account="paper", report_to="me@paper.test")
@@ -199,16 +199,16 @@ class PilotTests(unittest.TestCase):
             plans.stop()
             return Posting("Systems Analyst", "Remote", URL, "No unsolicited emails.", "001")
 
-        with patch("jobbird.apply._verified", side_effect=revoke), \
-                patch("jobbird.priority.evaluate", return_value=HIT["decision"]):
+        with patch("jobhawk.apply._verified", side_effect=revoke), \
+                patch("jobhawk.priority.evaluate", return_value=HIT["decision"]):
             self.assertEqual(pilot.once()["jobs"][0]["status"], "held")
         self.email.assert_not_called()
 
     def test_interrupt_finalizing_a_receipt_cannot_recommend_the_job_again(self):
         mail = dict(service="gmail", account="paper", report_to="me@paper.test")
         self.assertEqual(self.setup_plan(apply=True, mail=mail), 0)
-        with patch("jobbird.pilot.time.sleep", side_effect=AssertionError("Loop did not exit")), \
-                patch("jobbird.engine.finish", side_effect=KeyboardInterrupt):
+        with patch("jobhawk.pilot.time.sleep", side_effect=AssertionError("Loop did not exit")), \
+                patch("jobhawk.engine.finish", side_effect=KeyboardInterrupt):
             self.assertEqual(cli.main(["autopilot", "run", "--loop"]), 2)
         report = pilot._latest()
         self.assertEqual(report["jobs"][0]["status"], "submitted")
@@ -220,8 +220,8 @@ class PilotTests(unittest.TestCase):
         mail = dict(service="gmail", account="paper", report_to="me@paper.test")
         self.assertEqual(self.setup_plan(apply=True, mail=mail), 0)
         self.submit.side_effect = KeyboardInterrupt
-        with patch("jobbird.pilot.time.sleep", side_effect=AssertionError("Loop did not exit")), \
-                patch("jobbird.engine.finish", wraps=pilot.engine.finish) as finish:
+        with patch("jobhawk.pilot.time.sleep", side_effect=AssertionError("Loop did not exit")), \
+                patch("jobhawk.engine.finish", wraps=pilot.engine.finish) as finish:
             self.assertEqual(cli.main(["autopilot", "run", "--loop"]), 2)
         self.assertEqual(finish.call_args.args[-1], "uncertain")
         self.assertEqual(pilot._latest()["jobs"][0]["status"], "uncertain")
@@ -230,12 +230,12 @@ class PilotTests(unittest.TestCase):
 
     def test_revocation_stops_sleeping_loop(self):
         self.assertEqual(self.setup_plan(), 0)
-        with patch("jobbird.pilot.time.sleep", side_effect=lambda _: plans.stop()):
+        with patch("jobhawk.pilot.time.sleep", side_effect=lambda _: plans.stop()):
             self.assertEqual(cli.main(["autopilot", "run", "--loop"]), 0)
         self.search.assert_called_once()
 
     def test_manual_review_cannot_lose_research_or_cause_repeated_queries(self):
-        from jobbird import profiles
+        from jobhawk import profiles
         track = dict(cv=dict(sha256="c" * 64), title="Data Analyst")
         text = "Experience\nData Analyst\nSupported a rollout."
         query = profiles.dna.queries(profiles.dna.build(text, roles=["Data Analyst"]))[0]
@@ -246,7 +246,7 @@ class PilotTests(unittest.TestCase):
             profiles.refresh(text, dict(track, queries=[query]), active=lambda: True, errors=[])
             return "I tested the rollout."
 
-        with patch("jobbird.profiles.time.sleep"), patch("jobbird.profiles._lookup", return_value=data) as lookup, \
+        with patch("jobhawk.profiles.time.sleep"), patch("jobhawk.profiles._lookup", return_value=data) as lookup, \
                 patch("builtins.input", side_effect=refresh_while_answering):
             profiles.refresh(text, track, postings=prompts, review=True)
             later = profiles.refresh(text, dict(track, queries=[query]), active=lambda: True, errors=[])
@@ -255,7 +255,7 @@ class PilotTests(unittest.TestCase):
         self.assertEqual(later["confirmed"][0]["answer"], "I tested the rollout.")
 
     def test_stop_during_connector_selection_blocks_report_dispatch(self):
-        from jobbird import delivery
+        from jobhawk import delivery
         mail = dict(service="gmail", account="paper", report_to="me@paper.test")
         self.assertEqual(self.setup_plan(mail=mail), 0)
 
@@ -264,8 +264,8 @@ class PilotTests(unittest.TestCase):
             return str(self.home / "composio")
 
         self.email.side_effect = delivery.email
-        with patch("jobbird.delivery.shutil.which", side_effect=stop_while_resolving) as lookup, \
-                patch("jobbird.delivery._exchange", return_value="") as exchange:
+        with patch("jobhawk.delivery.shutil.which", side_effect=stop_while_resolving) as lookup, \
+                patch("jobhawk.delivery._exchange", return_value="") as exchange:
             report = pilot.once()
         lookup.assert_called_once()
         exchange.assert_not_called()
@@ -285,7 +285,7 @@ class PilotTests(unittest.TestCase):
         query = json.loads(plans.current()[1])["tracks"][0]["queries"][0]
         rows = [dict(url="https://example.org/careers", snippet="An analyst runs acceptance tests."),
                 dict(url="https://www.linkedin.com/in/person", snippet="Personal profile")]
-        with patch("jobbird.profiles.time.sleep"), patch("jobbird.webindex._search", return_value=rows) as lookup:
+        with patch("jobhawk.profiles.time.sleep"), patch("jobhawk.webindex._search", return_value=rows) as lookup:
             pilot.once()
         args = json.loads(lookup.call_args.args[0])["params"]["arguments"]
         self.assertEqual(args["query"], query)
@@ -295,7 +295,7 @@ class PilotTests(unittest.TestCase):
         self.assertNotIn("acceptance tests", str(saved["roles"]))
 
     def test_recall_questions_need_both_sources_and_applicant_confirmation(self):
-        from jobbird import profiles
+        from jobhawk import profiles
         text = "Experience\nSystems Analyst | Paper Museum | 2019 - 2022\nSupported a software rollout."
         track = dict(cv=dict(sha256="a" * 64), title="Project Manager")
         profile = profiles.refresh(text, track)

@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import patch
 
-from jobbird import fit, forms
+from jobhawk import fit, forms
 
 
 EXPERIENCE = ("Senior Data Analyst\nBuilt sales dashboards in SQL. "

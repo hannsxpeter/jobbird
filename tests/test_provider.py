@@ -12,7 +12,7 @@ from threading import Event, Thread
 import unittest
 from unittest.mock import Mock, call, patch
 
-from jobbird import provider
+from jobhawk import provider
 
 
 BOARD = "fictional-co"
@@ -617,7 +617,7 @@ class ProviderTests(unittest.TestCase):
         self.refused(ASH, large)
         self.assertEqual(sum(large.sizes), 1048577)
         self.assertTrue(large.closed)
-        with patch("jobbird.provider.monotonic", side_effect=[0, 31]):
+        with patch("jobhawk.provider.monotonic", side_effect=[0, 31]):
             self.refused(ASH, ashby())
         self.assertEqual(self.https.call_count, len(self.requests))
         self.assertTrue(all(path == "/jobPosting.info" for _, _, path, _, _ in self.requests))

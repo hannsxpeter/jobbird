@@ -11,30 +11,71 @@ import unittest
 
 @unittest.skipUnless(importlib.util.find_spec("mcp"), "Install the mcp extra to test stdio")  # check-tests: allow optional SDK, required in CI
 class McpTests(unittest.IsolatedAsyncioTestCase):
+    def test_cli_and_mcp_select_the_same_config_at_startup(self):
+        from contextlib import chdir
+        from unittest.mock import patch
+        from jobhawk import cli, mcp
+
+        folder = self.enterContext(tempfile.TemporaryDirectory())
+        with chdir(folder), patch.object(mcp, "make_server") as create:
+            for add, args, expected in (
+                (None, [], "jobhawk.toml"),
+                ("jobbird.toml", [], "jobhawk.toml"),
+                (None, ["--config", "jobhawk.toml"], "jobhawk.toml"),
+                ("jobhawk.toml", [], "jobhawk.toml"),
+                (None, ["--config", "jobbird.toml"], "jobbird.toml"),
+                (None, ["--config", "custom.toml"], "custom.toml"),
+            ):
+                if add:
+                    Path(add).touch()
+                with self.subTest(add=add, args=args), patch.object(sys, "argv", ["jobhawk-mcp", *args]):
+                    mcp.main()
+                    self.assertEqual(create.call_args.args[0], Path(expected).absolute())
+                    self.assertEqual(cli._arguments(["search", *args]).config, Path(expected))
+
     def test_server_startup_requires_the_complete_opt_in_flag(self):
         from contextlib import redirect_stderr
         from io import StringIO
         from unittest.mock import patch
-        from jobbird import mcp
+        from jobhawk import mcp
 
         with patch.object(mcp, "make_server") as create:
             for option in ("--a", "--agent", "--agent-rea"):
-                with self.subTest(option=option), patch.object(sys, "argv", ["jobbird-mcp", option]):
+                with self.subTest(option=option), patch.object(sys, "argv", ["jobhawk-mcp", option]):
                     with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as failure:
                         mcp.main()
                     self.assertEqual(failure.exception.code, 2)
             create.assert_not_called()
             for args, enabled in (([], False), (["--agent-reach"], True)):
-                with patch.object(sys, "argv", ["jobbird-mcp", *args]):
+                with patch.object(sys, "argv", ["jobhawk-mcp", *args]):
                     mcp.main()
                 self.assertIs(create.call_args.kwargs["use_reach"], enabled)
+
+    async def test_legacy_history_refuses_mcp_search_before_providers(self):
+        from unittest.mock import patch
+        from jobhawk.mcp import make_server
+
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        config = folder / "jobhawk.toml"
+        config.write_text('titles = ["Designer"]\n[[boards]]\nprovider = "lever"\n'
+                          'slug = "example"\ncompany = "Example"\n', encoding="utf-8")
+        (folder / ".jobbird").mkdir()
+        server = make_server(config)
+        with patch("jobhawk.boards.read", return_value=[]) as read:
+            async with asyncio.timeout(10):
+                result = await server.call_tool("search_jobs", {})
+            self.assertTrue(result.is_error)
+            self.assertIn(".jobbird", result.structured_content["errors"][0])
+            self.assertEqual(result.structured_content["jobs"], [])
+            read.assert_not_called()
+        self.assertFalse((folder / ".jobhawk").exists())
 
     async def test_offline_preferences(self):
         from mcp import ClientSession, StdioServerParameters
         from mcp.client.stdio import stdio_client
 
-        root = Path(__file__).resolve().parents[1] / "jobbird" / "examples"
-        server = StdioServerParameters(command=sys.executable, args=["-m", "jobbird.mcp"])
+        root = Path(__file__).resolve().parents[1] / "jobhawk" / "examples"
+        server = StdioServerParameters(command=sys.executable, args=["-m", "jobhawk.mcp"])
         async with asyncio.timeout(30), stdio_client(server) as (reader, writer):
             async with ClientSession(reader, writer) as client:
                 await client.initialize()
@@ -61,22 +102,22 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_search_feedback_checked_before_every_provider(self):
         from unittest.mock import call, patch
-        from jobbird import cli
-        from jobbird.mcp import make_server
+        from jobhawk import cli
+        from jobhawk.mcp import make_server
 
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        config = folder / "jobbird.toml"
+        config = folder / "jobhawk.toml"
         config.write_text('titles = ["Data Analyst"]\n[[boards]]\nprovider = "lever"\n'
                           'slug = "example"\ncompany = "Example"\n', encoding="utf-8")
         resume = folder / "sample.txt"
         resume.write_text("Data Analyst\nSQL Excel", encoding="utf-8")
         server = make_server(config, resume)
-        examples = Path(__file__).resolve().parents[1] / "jobbird" / "examples"
+        examples = Path(__file__).resolve().parents[1] / "jobhawk" / "examples"
         email = json.loads((examples / "email.json").read_text(encoding="utf-8"))
         ranking = json.loads((examples / "ranking.json").read_text(encoding="utf-8"))
         providers = [self.enterContext(patch(name, return_value=[])) for name in
-                     ("jobbird.boards.read", "jobbird.discovery.read_himalayas", "jobbird.webindex.lookup")]
-        self.enterContext(patch("jobbird.scout.sleep"))
+                     ("jobhawk.boards.read", "jobhawk.discovery.read_himalayas", "jobhawk.webindex.lookup")]
+        self.enterContext(patch("jobhawk.scout.sleep"))
         commands = {"search": ["--config", config], "discover": [resume], "watch": [resume, "--once"]}
         for mode, args in commands.items():
             for spec, message in ((email, "ranking feedback"), ({"text": "do_not_echo"}, "Invalid experiment")):
@@ -93,7 +134,7 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(report["errors"], result.structured_content["errors"])
         for provider in providers:
             provider.assert_not_called()
-        self.assertFalse((folder / ".jobbird").exists())
+        self.assertFalse((folder / ".jobhawk").exists())
 
         for mode, args in commands.items():
             with self.subTest(mode=mode):
@@ -113,11 +154,12 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as folder:
             missing = str(Path(folder) / "no profile.toml")
             server = StdioServerParameters(
-                command=sys.executable, args=["-m", "jobbird.mcp", "--config", missing]
+                command=sys.executable, args=["-m", "jobhawk.mcp", "--config", missing]
             )
             async with asyncio.timeout(30), stdio_client(server) as (reader, writer):
                 async with ClientSession(reader, writer) as client:
-                    await client.initialize()
+                    info = await client.initialize()
+                    self.assertEqual(info.server_info.name, "JobHawk")
                     tools = {t.name: t for t in (await client.list_tools()).tools}
                     self.assertEqual(set(tools), {"search_jobs", "demo_jobs", "discover_jobs",
                                                   "inspect_job", "linkedin_scout", "rank_jobs", "watch_jobs", "autoresearch",
@@ -145,7 +187,7 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                                                     "url": "https://www.linkedin.com/jobs/view/123/"}]}})
                     self.assertFalse(scouted.is_error)
                     self.assertEqual(scouted.structured_content["jobs"][0]["application"]["mode"], "verify")
-                    from jobbird import coach
+                    from jobhawk import coach
                     self.assertEqual(scouted.structured_content["trends"], coach.trends(scouted.structured_content["jobs"]))
                     prompts = {p.name: p for p in (await client.list_prompts()).prompts}
                     for name, rules in {
@@ -241,6 +283,10 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                     self.assertNotIn("resume_path", tools["rank_jobs"].input_schema["properties"])
                     demo = await client.call_tool("demo_jobs", {})
                     self.assertFalse(demo.is_error)
+                    from jobhawk import cli
+                    expected = {}
+                    self.assertEqual(cli.main(["demo"], on_report=expected.update), 0)
+                    self.assertEqual(demo.structured_content, expected)
                     self.assertTrue(demo.structured_content["sample"])
                     self.assertTrue(demo.structured_content["jobs"])
                     self.assertNotIn("trends", demo.structured_content)
@@ -256,16 +302,16 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_reach_is_a_server_choice_and_offline_requests_keep_priority(self):
         from unittest.mock import patch, call
-        from jobbird.mcp import make_server
+        from jobhawk.mcp import make_server
 
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         resume = folder / "sample.md"
         resume.write_text("Data Analyst\nSQL Excel", encoding="utf-8")
         server = make_server(folder / "absent.toml", resume, use_reach=True)
-        self.enterContext(patch("jobbird.scout.sleep"))
-        self.enterContext(patch("jobbird.discovery.read_himalayas", return_value=[]))
-        self.enterContext(patch("jobbird.webindex.lookup", side_effect=AssertionError("wrong backend")))
-        lookup = self.enterContext(patch("jobbird.reach.lookup", return_value=[]))
+        self.enterContext(patch("jobhawk.scout.sleep"))
+        self.enterContext(patch("jobhawk.discovery.read_himalayas", return_value=[]))
+        self.enterContext(patch("jobhawk.webindex.lookup", side_effect=AssertionError("wrong backend")))
+        lookup = self.enterContext(patch("jobhawk.reach.lookup", return_value=[]))
         for args in ({"offline": True}, {"saved": []}, {"index_hits": []}):
             offline = await server.call_tool("linkedin_scout", args)
             self.assertFalse(offline.is_error)
@@ -281,16 +327,16 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_watch_runs_one_pass_and_shares_new_results_with_cli(self):
         from unittest.mock import call, patch
-        from jobbird import cli
-        from jobbird.mcp import make_server
+        from jobhawk import cli
+        from jobhawk.mcp import make_server
 
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         resume = folder / "private.md"
         resume.write_text("Data Analyst\nSQL Excel\npat@example.test", encoding="utf-8")
         server = make_server(folder / "absent.toml", resume)
-        self.enterContext(patch("jobbird.discovery.read_himalayas", return_value=[]))
-        self.enterContext(patch("jobbird.scout.sleep"))
-        lookup = self.enterContext(patch("jobbird.webindex.lookup"))
+        self.enterContext(patch("jobhawk.discovery.read_himalayas", return_value=[]))
+        self.enterContext(patch("jobhawk.scout.sleep"))
+        lookup = self.enterContext(patch("jobhawk.webindex.lookup"))
         hit = {"url": "https://www.linkedin.com/jobs/view/123/", "title": "Data Analyst",
                "snippet": "Excel and SQL", "published": ""}
         web = dict(hit, url="https://careers.example.org/jobs/data-analyst-123", snippet="Excel")
@@ -319,11 +365,11 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_search_and_history_match_cli(self):
         from unittest.mock import patch
-        from jobbird import cli
-        from jobbird.mcp import make_server
+        from jobhawk import cli
+        from jobhawk.mcp import make_server
 
         with tempfile.TemporaryDirectory() as folder:
-            config = Path(folder) / "jobbird.toml"
+            config = Path(folder) / "jobhawk.toml"
             config.write_text(
                 'titles = ["Designer"]\n[[boards]]\nprovider = "lever"\n'
                 'slug = "example"\ncompany = "Example"\n', encoding="utf-8"
@@ -331,7 +377,7 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
             server = make_server(config)
             jobs = [{"text": "Designer", "hostedUrl": f"https://example.com/{n}"}
                     for n in (1, 2)]
-            self.enterContext(patch("jobbird.boards.fetch", return_value=jobs))
+            self.enterContext(patch("jobhawk.boards.fetch", return_value=jobs))
             async with asyncio.timeout(10):
                 first = await server.call_tool("search_jobs", {"limit": 1})
                 self.assertFalse(first.is_error)
@@ -347,15 +393,15 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_discovery_uses_local_file_or_supplied_text_and_public_alerts(self):
         from unittest.mock import patch
-        from jobbird.mcp import make_server
+        from jobhawk.mcp import make_server
 
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         resume = folder / "resume.md"
         resume.write_text("Data Analyst\nSQL Excel", encoding="utf-8")
         server = make_server(folder / "missing.toml", resume)
-        self.enterContext(patch("jobbird.boards._fetch_json", side_effect=OSError("network disabled")))
-        feed = self.enterContext(patch("jobbird.discovery.read_himalayas", return_value=[]))
-        board = self.enterContext(patch("jobbird.boards.fetch", return_value={"jobs": [{
+        self.enterContext(patch("jobhawk.boards._fetch_json", side_effect=OSError("network disabled")))
+        feed = self.enterContext(patch("jobhawk.discovery.read_himalayas", return_value=[]))
+        board = self.enterContext(patch("jobhawk.boards.fetch", return_value={"jobs": [{
             "title": "Data Analyst", "id": 12, "absolute_url": "https://example.com/12"}]}))
         args = {"alert_links": ["https://boards.greenhouse.io/sample/jobs/12"]}
         async with asyncio.timeout(10):
@@ -372,13 +418,13 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_review_refuses_private_inputs_and_honors_each_offline_option(self):
         from unittest.mock import patch
-        from jobbird.mcp import make_server
+        from jobhawk.mcp import make_server
 
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        server = make_server(folder / "jobbird.toml")
+        server = make_server(folder / "jobhawk.toml")
         url = "https://job-boards.greenhouse.io/example/jobs/123"
         fields = [{"label": "Portfolio", "type": "url"}]
-        network = self.enterContext(patch("jobbird.boards._fetch_json",
+        network = self.enterContext(patch("jobhawk.boards._fetch_json",
                                           side_effect=AssertionError("unexpected request")))
         async with asyncio.timeout(10):
             for args in [{"url": "http://example.com/private"}, {
@@ -399,14 +445,14 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_automatic_linkedin_search_uses_startup_resume(self):
         from unittest.mock import call, patch
-        from jobbird.mcp import make_server
+        from jobhawk.mcp import make_server
 
         folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         resume = folder / "resume.txt"
         resume.write_text("Data Analyst\nExcel", encoding="utf-8")
         server = make_server(folder / "no.toml", resume)
-        lookup = self.enterContext(patch("jobbird.webindex.lookup", return_value=[]))
-        self.enterContext(patch("jobbird.scout.sleep"))
+        lookup = self.enterContext(patch("jobhawk.webindex.lookup", return_value=[]))
+        self.enterContext(patch("jobhawk.scout.sleep"))
         async with asyncio.timeout(10):
             scout = await server.call_tool("linkedin_scout", {})
             self.assertFalse(scout.is_error)

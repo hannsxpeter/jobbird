@@ -21,8 +21,11 @@ A held role needs review before proceeding.
 
 ## Install locally
 
+If you already have an application log, [follow the upgrade steps](local.md#upgrading-to-jobhawk)
+first. Keep the entire folder so earlier attempts still block duplicates.
+
 Use a computer with a display, a private terminal and Python 3.11 or later.
-From the [Jobbird checkout](../README.md#run-a-local-search), create
+From the [JobHawk checkout](../README.md#run-a-local-search), create
 a virtual environment and install the optional browser support.
 
 ```sh
@@ -32,31 +35,31 @@ python3 -m venv .venv
 ```
 
 On Windows PowerShell, use `py -m venv .venv`, then use
-`.venv\Scripts\python.exe` and `.venv\Scripts\jobbird.exe` for the commands.
+`.venv\Scripts\python.exe` and `.venv\Scripts\jobhawk.exe` for the commands.
 
 ## Choose a posting
 
 Pick a verified job from a search or ask your assistant for its canonical
 public posting link. Confirm the employer, location, duties and instructions.
 Use the job page itself. For Lever you can also use the link ending in `/apply`.
-Remove tracking parameters. Jobbird stops if its checks flag a closed role,
+Remove tracking parameters. JobHawk stops if its checks flag a closed role,
 a firm conflict or an application route other than the hosted form.
 Replace the fictional URL and file below.
 
 ```sh
-.venv/bin/jobbird prepare ~/Documents/resume.pdf "https://jobs.lever.co/fictional/01234567-89ab-cdef-0123-456789abcdef"
-.venv/bin/jobbird apply ~/Documents/resume.pdf "https://jobs.lever.co/fictional/01234567-89ab-cdef-0123-456789abcdef"
+.venv/bin/jobhawk prepare "$HOME/Documents/resume.pdf" "https://jobs.lever.co/fictional/01234567-89ab-cdef-0123-456789abcdef"
+.venv/bin/jobhawk apply "$HOME/Documents/resume.pdf" "https://jobs.lever.co/fictional/01234567-89ab-cdef-0123-456789abcdef"
 ```
 
 For example, an applicant can use the following Greenhouse link format without a key.
 
 ```sh
-.venv/bin/jobbird apply "$HOME/Documents/resume.pdf" "https://job-boards.greenhouse.io/example/jobs/123"
+.venv/bin/jobhawk apply "$HOME/Documents/resume.pdf" "https://job-boards.greenhouse.io/example/jobs/123"
 ```
 
 Use a readable DOCX or text PDF up to 5 MiB. The file you choose is the
 one attached, including its filename and metadata. Check it first.
-Jobbird reads it once and keeps those bytes in memory for this attempt.
+JobHawk reads it once and keeps those bytes in memory for this attempt.
 A later edit on disk won't replace the reviewed document.
 
 ## Two separate approvals by default
@@ -66,21 +69,21 @@ A later edit on disk won't replace the reviewed document.
    omit the phone. Check the local preview, job ID and file.
 2. **Filling can share data immediately.** Only type `FILL` and the
    employer's board name as shown if you trust the site and agree to
-   sharing the information. Jobbird opens a fresh Chromium window and
+   sharing the information. JobHawk opens a fresh Chromium window and
    rechecks the listing before entering your details.
 3. Stop if a required answer is missing or you need to sign in.
    Check the contact fields, upload and any disclosures. Leave the Submit button
    alone. Return to the terminal and type `REVIEW` or press Enter.
 4. Review the form again. To submit, type the full `SUBMIT` phrase with
    the employer name and the fresh code shown in the terminal. Each code
-   is for this review only. Jobbird checks the public listing again and
+   is for this review only. JobHawk checks the public listing again and
    compares the form with what you reviewed before allowing a single click.
    The Lever adapter also checks the outgoing entries against your reviewed answers.
 
 Press Ctrl+C to cancel before approval. Closing the browser or cancelling
 cannot retract data the page has already received. A changed form or
 posting requires another review. After approval, interruption can leave
-the result uncertain. On the four newer guest routes, Jobbird records
+the result uncertain. On the four newer guest routes, JobHawk records
 the attempt before entering personal information. If you cancel after
 that point, check the site and your local log before doing anything else.
 
@@ -92,22 +95,22 @@ fictional. Use the exact URLs from your shortlist.
 
 ```sh
 .venv/bin/python -m pip install '.[apply,crawl]'
-.venv/bin/jobbird apply ~/Documents/resume.pdf --auto-submit --scout
-.venv/bin/jobbird apply ~/Documents/resume.pdf \
+.venv/bin/jobhawk apply "$HOME/Documents/resume.pdf" --auto-submit --scout
+.venv/bin/jobhawk apply "$HOME/Documents/resume.pdf" \
   "https://jobs.lever.co/east/01234567-89ab-cdef-0123-456789abcdef" \
   "https://jobs.lever.co/west/10234567-89ab-cdef-0123-456789abcdef" \
   --auto-submit --cooldown-days 14
 ```
 
 1. With `--scout`, [search public listings](platforms.md) and take up
-   to three strong, verified matches in ranked order. Jobbird asks before
+   to three strong, verified matches in ranked order. JobHawk asks before
    checking each Workday link. Press Enter to skip it. With your own
    list, consider moderate or strong matches in the order supplied.
    Each mode checks the public posting again. It holds closed jobs,
    conflicts, unresolved eligibility or location, required or unclear cover
    letters and non-form routes. A batch takes one opening per employer.
 2. Review the contact details, enter your current location if you want
-   Jobbird to supply it when required, and verify each employer, job ID,
+   JobHawk to supply it when required, and verify each employer, job ID,
    location and file. Check the posting and terms yourself. A fit score
    cannot establish eligibility. **Filling can share your information.**
 3. Type the exact `AUTO` phrase with the count and fresh code displayed
@@ -115,7 +118,7 @@ fictional. Use the exact URLs from your shortlist.
    submission for that list and file, without another prompt per job.
    The grant lives in memory for this process only and expires after
    15 minutes. Ctrl+C stops future attempts. It cannot recall sent data.
-4. Jobbird rechecks the posting and form. It only handles simple supported
+4. JobHawk rechecks the posting and form. It only handles simple supported
    forms. A challenge, extra question, required answer it lacks, consent
    or a changed form can prevent submission. Check held jobs yourself.
    An uncertain submission stops the run. Never retry a timeout blindly.
@@ -131,14 +134,14 @@ fictional. Use the exact URLs from your shortlist.
 ## Application log
 
 ```sh
-.venv/bin/jobbird applications
-.venv/bin/jobbird applications --limit 10 --json
-.venv/bin/jobbird applications --check "https://job-boards.greenhouse.io/example/jobs/123"
-.venv/bin/jobbird applications --record "https://www.linkedin.com/jobs/view/123/" --company example
-.venv/bin/jobbird applications --record "https://north.wd1.myworkdayjobs.com/Careers/job/City/Analyst_R-42"
+.venv/bin/jobhawk applications
+.venv/bin/jobhawk applications --limit 10 --json
+.venv/bin/jobhawk applications --check "https://job-boards.greenhouse.io/example/jobs/123"
+.venv/bin/jobhawk applications --record "https://www.linkedin.com/jobs/view/123/" --company example
+.venv/bin/jobhawk applications --record "https://north.wd1.myworkdayjobs.com/Careers/job/City/Analyst_R-42"
 ```
 
-Use `--check` before applying outside Jobbird. Use `--record` after an
+Use `--check` before applying outside JobHawk. Use `--record` after an
 outside submission and type `RECORD` to save it locally. A manual record
 takes effect at the time you enter it. It sends nothing. Both commands
 enforce the same duplicate and cooldown rules as `apply`.
@@ -155,11 +158,11 @@ enforce the same duplicate and cooldown rules as `apply`.
   needs this option because a job ID alone has no company name. A shared
   staffing board can group unrelated employers. Different IDs on different
   platforms cannot reliably identify a repost after the cooldown.
-- Jobbird reserves an attempt before dispatch. A confirmed receipt starts
+- JobHawk reserves an attempt before dispatch. A confirmed receipt starts
   the full company cooldown. A crash or missing receipt leaves the attempt
   unconfirmed and blocked, with the wait measured from the reservation.
   Review the employer portal before taking any action.
-- Keep `~/.jobbird/applications/` private. Its `ledger.sqlite3` contains
+- Keep `~/.jobhawk/applications/` private. Its `ledger.sqlite3` contains
   employer identifiers, public job IDs, timestamps, cooldowns, modes and
   outcomes. It omits answers, documents, contact details and API keys.
   Empty Lever `.attempt` markers for hashed posting URLs still block older
@@ -175,13 +178,13 @@ only in your private terminal. The credential prompt hides input.
 Never paste keys into chats, a shell command or public issues.
 
 ```sh
-.venv/bin/jobbird apply ~/Documents/resume.pdf \
+.venv/bin/jobhawk apply "$HOME/Documents/resume.pdf" \
   "https://job-boards.greenhouse.io/example/jobs/123" --employer-api
 ```
 
 The default previews one package and asks before sending. To authorize
 one API submission up front add `--auto-submit`. Each invocation accepts one
-canonical URL. The provider must return a supported form. Jobbird checks
+canonical URL. The provider must return a supported form. JobHawk checks
 the public listing, validates the form again before sending, and looks
 for a provider-specific receipt. It never answers custom questions.
 
@@ -193,29 +196,29 @@ for a provider-specific receipt. It never answers custom questions.
 
 [Workday career sites](https://doc.workday.com/workday-education/en-us/course-manuals/recruiting-for-administrators/career-sites.html)
 can use account-specific application history. [LinkedIn limits automated activity](https://www.linkedin.com/help/linkedin/answer/a1341387).
-Jobbird does not operate either account. Use their own application workflows.
+JobHawk does not operate either account. Use their own application workflows.
 
 ## Limits
 
 - Browser support is experimental. It covers a subset of single-page
   forms on the five listed platforms. Tests use fictional forms and intercept requests.
   Employers can change controls, uploads, validation and confirmation pages.
-- Jobbird checks Greenhouse's published requirements as well as the
+- JobHawk checks Greenhouse's published requirements as well as the
   visible form. A missing or unsupported required field holds the
-  application. For example, Jobbird stops if the posting requires
+  application. For example, JobHawk stops if the posting requires
   separate first and last names but the form offers one name box.
 - The Greenhouse, Ashby, Workable and Workday routes require one
   verifiable guest form with ordinary contact fields, a single CV upload
   and a recognizable confirmation. The form must send its fields and
-  attachment together to the same application URL. Jobbird blocks
+  attachment together to the same application URL. JobHawk blocks
   separate upload services and private submission endpoints. Sites
   that load additional resources may stop. Even a simple-looking form can
   be incompatible. A passing fictional test cannot guarantee a specific
   employer's form will work.
-- Jobbird needs a recognizable submission and receipt. For
+- JobHawk needs a recognizable submission and receipt. For
   logins, challenges, background uploads, extra attachments, redirects or
   other flows, stop and check whether an attempt was recorded before
-  continuing manually. Respect site rules. Jobbird does not sign in or bypass challenges.
+  continuing manually. Respect site rules. JobHawk does not sign in or bypass challenges.
 - Use [preparation](applications.md) and apply yourself for unsupported
   forms and EU Lever. The integrations are tested against intercepted
   fictional requests. No live employer submission has been used as a test.
@@ -230,16 +233,16 @@ is a read-only research tool. Public job feeds give applicants links and
 descriptions. The [Lever submission API](https://github.com/lever/postings-api#apply-to-a-job-posting)
 and [Greenhouse application endpoint](https://developers.greenhouse.io/job-board.html)
 require employer credentials. [Ashby's submission endpoint](https://developers.ashbyhq.com/reference/applicationformsubmit)
-requires write access. Earlier Jobbird versions could prepare an application
+requires write access. Earlier versions could prepare an application
 but had no browser to fill a hosted form, capture approval or check a result.
 
 ## What we learned from other projects
 
 We inspected these implementation paths. The links point to specific
 revisions. They show how each project works and provide no evidence of a
-higher hiring rate. Jobbird implements its own adapters.
+higher hiring rate. JobHawk implements its own adapters.
 
-| Project | Mechanism in the source | Jobbird's choice |
+| Project | Mechanism in the source | JobHawk's choice |
 | --- | --- | --- |
 | [Jobpilot](https://github.com/anthonyturner/jobpilot/blob/e03aa918197cf4666aa04dd82682a078d27a95d8/server/src/services/apply/application-service.ts#L160-L310) and its [Playwright flow](https://github.com/anthonyturner/jobpilot/blob/e03aa918197cf4666aa04dd82682a078d27a95d8/server/src/services/apply/playwright-automation.ts#L93-L105) | Invalidate approval on edits and separate the click from confirmation. | Recheck the listing and form after approval. Report an uncertain outcome when confirmation is missing. |
 | [Apply Desk](https://github.com/SpaceCypher/apply-desk/blob/1b76076fea48c50ab5fd4b95854c989af1cf3c79/worker/lib/actions/registry.mjs#L625-L754) | Guard implicit submission and record an attempt before the irreversible action. | Gate the submission and create the local marker before clicking. |

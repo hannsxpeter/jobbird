@@ -5,7 +5,7 @@ import unittest
 from datetime import datetime, timezone
 from unittest.mock import Mock, patch
 
-from jobbird import boards, webindex
+from jobhawk import boards, webindex
 
 
 LISTING = (

@@ -1,4 +1,4 @@
-# Run Jobbird on your computer
+# Run JobHawk on your computer
 
 For hands-off applications, start with [Autopilot](autopilot.md).
 For a local CV review, see [Profile DNA and ATS readiness](profile-dna.md).
@@ -7,15 +7,72 @@ If you already have a web-enabled assistant, the [chat instructions](../README.m
 are enough. The local version lets you search without attaching your resume
 to a chat. It needs Python 3.11 or later. No model key is required.
 
+## Upgrading to JobHawk
+
+**Upgrading from Jobbird? Stop all schedules and commands before using
+JobHawk 2.5.1.** Pause scheduled tasks, let any current action finish and
+close watch loops, Autopilot runners and MCP clients. Use the same computer
+and user account. Back up your records privately.
+
+### Rename in place
+
+Open your home folder and show hidden files.
+
+- **macOS** In Finder, press `Command+Shift+H`, then `Command+Shift+.` (period).
+- **Linux** In your file manager, open Home and enable Show Hidden Files,
+  usually with `Ctrl+H`.
+- **Windows** In File Explorer, enter `%USERPROFILE%` in the address bar.
+  Under View, enable Hidden items and File name extensions.
+
+Check every location below first. **If both names exist, stop.** Leave both
+intact. Never merge, overwrite or delete either one. If you find a conflict,
+a link instead of a folder or missing records, keep schedules paused and
+get help reconciling your records privately.
+
+Use **Rename** in the same location only when the old name exists and the
+new name is absent. Rename each folder once, with all its contents.
+
+| Where | Old name | New name | What you keep |
+| --- | --- | --- | --- |
+| Home | `.jobbird` | `.jobhawk` | Application ledger, duplicate checks, cooldowns, saved plans and timeline |
+| Beside each resume or config, including any MCP working folder | `.jobbird` | `.jobhawk` | Search history in `history.sqlite3` |
+| Each folder with the old default config | `jobbird.toml` | `jobhawk.toml` | Your search settings |
+
+Renaming `~/.jobbird` to `~/.jobhawk` keeps the original ledger. JobHawk
+never moves, copies or merges data automatically. At home and beside each
+resume or config, it refuses to open or create history while the corresponding
+`.jobbird` path exists, even if `.jobhawk` exists too. Switching to an empty
+folder could bypass duplicate checks.
+
+### Update launchers before restarting
+
+1. Use the original installer to uninstall the old package and launchers.
+   [Install JobHawk](#optional-installation) with the extras you use.
+   Version 2.5.1 includes no legacy commands or Python package.
+2. Update shortcuts, scripts and each paused scheduler to the full path
+   of `jobhawk` or use `python -m jobhawk`. Update your
+   [MCP configuration](assistants.md#local-mcp-clients) to use
+   `jobhawk-mcp` or `python -m jobhawk.mcp`. Keep the same working
+   folders. Search defaults only to `jobhawk.toml`. An explicit `--config`
+   still selects the file you name, so update any renamed paths.
+3. Check your [application log](assisted-apply.md#application-log) and
+   saved plan, if used, with `jobhawk applications` and `jobhawk autopilot status`.
+   If a pinned CV or letter was inside a renamed folder, its path changed.
+   Resolve missing files and repeat [setup](autopilot.md#first-setup)
+   yourself to approve changed paths or versions. Previous approval
+   does not cover a replacement. Never edit saved approvals.
+4. Resume only after checking your history and permissions. Do not
+   resubmit earlier applications or run two schedulers for the same task.
+
 ## Try a search
 
-Download and unzip [Jobbird](https://github.com/hannsxpeter/jobbird/archive/refs/heads/main.zip).
+Download and unzip [JobHawk](https://github.com/hannsxpeter/jobhawk/archive/refs/heads/main.zip).
 Open a terminal in the folder containing `pyproject.toml`. On Windows
 you can use `py` in place of `python3` and your own file paths.
 
 ```sh
-python3 -m jobbird demo
-python3 -m jobbird scout ~/Documents/resume.docx --limit 5
+python3 -m jobhawk demo
+python3 -m jobhawk scout "$HOME/Documents/resume.docx" --limit 5
 ```
 
 The demo uses fictional jobs and works offline. Replace the resume path
@@ -26,13 +83,13 @@ If it misses your role, a web-enabled assistant can search in your own words.
 
 ## Choose a search
 
-| When you want to | Command after `python3 -m jobbird` |
+| When you want to | Command after `python3 -m jobhawk` |
 | --- | --- |
 | Look across public job sites and employer pages | [`scout resume.docx`](platforms.md) |
 | See new web, remote and LinkedIn leads in one pass | [`watch resume.docx --once`](assistants.md#repeat-a-search) |
 | Check recent listings from one or two more sources | [`feeds resume.docx --source arbeitnow --max-age 7`](platforms.md#check-recent-listings) |
 | Focus on remote work and optional public alert links | [`discover resume.docx`](boards.md) |
-| Check specific employers you saved | [`search --config jobbird.toml`](boards.md#optional-employer-watchlist) |
+| Check specific employers you saved | [`search --config jobhawk.toml`](boards.md#optional-employer-watchlist) |
 | Look for LinkedIn jobs and hiring posts | [`linkedin resume.docx`](review.md#linkedin-without-email) |
 | Compare listings you already have | [`rank resume.docx openings.json`](decision-tree.md#rank-a-supplied-shortlist) |
 
@@ -46,8 +103,8 @@ Use [interview practice and pipeline review](next-steps.md) without a
 search connection. Try either with fictional data first.
 
 ```sh
-python3 -m jobbird practice --demo
-python3 -m jobbird pipeline --demo
+python3 -m jobhawk practice --demo
+python3 -m jobhawk pipeline --demo
 ```
 
 ## Optional installation
@@ -58,7 +115,7 @@ as text first. On macOS or Linux run these commands in the same folder.
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install '.[pdf]'
-.venv/bin/jobbird scout ~/Documents/resume.pdf
+.venv/bin/jobhawk scout "$HOME/Documents/resume.pdf"
 ```
 
 In Windows PowerShell use the following commands.
@@ -66,7 +123,7 @@ In Windows PowerShell use the following commands.
 ```powershell
 py -m venv .venv
 .venv\Scripts\python.exe -m pip install '.[pdf]'
-.venv\Scripts\jobbird.exe scout "$HOME\Documents\resume.pdf"
+.venv\Scripts\jobhawk.exe scout "$HOME\Documents\resume.pdf"
 ```
 
 Other optional features have separate instructions for

@@ -5,7 +5,7 @@ from dataclasses import replace
 import re
 import sqlite3
 
-from . import boards, priority, review, shortlist
+from . import boards, priority, review, shortlist, storage
 from .config import Board, Config
 from .boards import Posting
 
@@ -127,7 +127,7 @@ def _refine(candidates, db, new, checks, person, terms, settings, weight=0):
 @contextmanager
 def select(path, candidates, new, limit, checks, *, settings, person=None, terms=None, weight=0):
     """Lock across the seen check, delivery and insert. Failed output rolls back."""
-    directory = path.parent / ".jobbird"
+    directory = storage.directory(path.parent)
     directory.mkdir(exist_ok=True)
     _sort(candidates, weight)
     with closing(sqlite3.connect(directory / "history.sqlite3", timeout=5)) as db, db:

@@ -1,4 +1,4 @@
-"""Command line and JSON interface for Jobbird."""
+"""Command line and JSON interface for JobHawk."""
 
 import argparse
 from dataclasses import replace
@@ -11,7 +11,7 @@ import stat
 import sys
 
 from . import alerts, boards, config, discovery, fit, links, preparation, priority, research
-from . import resume, review, search, shortlist, watch
+from . import resume, review, search, shortlist, storage, watch
 
 
 _DEFAULT_LIMIT = object()
@@ -63,7 +63,7 @@ def _arguments(argv):
                 message = _GUIDANCE_ERRORS[mode]
             super().error(message)
 
-    parser = Parser(prog="jobbird", allow_abbrev=False)
+    parser = Parser(prog="jobhawk", allow_abbrev=False)
     commands = parser.add_subparsers(dest="mode", required=True)
     from . import feeds, pilot, timeline
     pilot.arguments(commands)
@@ -162,7 +162,7 @@ def _arguments(argv):
         command.add_argument("--feedback", type=Path, help="test ranking preferences and use a validated winner")
     for command in (demo, live, auto, inspect, prepare, linkedin, rank, lab, practice, pipeline):
         command.add_argument("--json", action="store_true", help="print one JSON document")
-    live.add_argument("--config", type=Path, default=Path("jobbird.toml"), help="default jobbird.toml")
+    live.add_argument("--config", type=Path, default=Path("jobhawk.toml"), help="default jobhawk.toml")
     for command in (live, auto):
         command.add_argument("--new", action="store_true", help="skip jobs previously shown from this directory")
         command.add_argument("--limit", type=_limit, default=20, help="show 1 to 100 jobs (default 20)")
@@ -334,7 +334,7 @@ def _readiness(item):
 
 
 def _render_review(report):
-    lines = ["Jobbird | " + report["mode"]]
+    lines = ["JobHawk | " + report["mode"]]
     lines.extend("Error | " + message for message in report["errors"])
     if "coverage" in report:
         source = {"exa": "Exa web search", "agent_reach": "Agent Reach via Exa",
@@ -400,7 +400,7 @@ def scout_command(output, *, resume_path=None, resume_text=None, index=None, hit
     try:
         if resume_text is None:
             if not resume_path:
-                raise ValueError("Pass a resume or start Jobbird with --resume.")
+                raise ValueError("Pass a resume or start JobHawk with --resume.")
             resume_text = resume.read_resume(resume_path)
         if index is not None:
             try:
@@ -427,7 +427,7 @@ def review_command(mode, output, *, resume_path=None, resume_text=None, url=None
             resume_text = resume.read_resume(resume_path)
         if mode in ("linkedin", "rank"):
             if resume_text is None:
-                raise ValueError("Pass resume_text or start Jobbird with --resume.")
+                raise ValueError("Pass resume_text or start JobHawk with --resume.")
             if mode == "rank":
                 from . import coach
                 if openings_path is not None:
@@ -477,7 +477,7 @@ def _render(report):
     if report["mode"] == "scout":
         if "coverage" not in report:
             return "\n".join(report["errors"])
-        lines = [f"Jobbird | {report['role']} | {report['source']}"]
+        lines = [f"JobHawk | {report['role']} | {report['source']}"]
         for provider, data in report["coverage"].items():
             name = "Open web" if provider == "web" else provider
             lines.append(f"{name} | {data['status']} | {data['accepted']} leads")
@@ -485,14 +485,14 @@ def _render(report):
             lines.append(f"Public boards | {summary['checked']} checked, {summary['failed']} unavailable, "
                          f"{summary['verified']} matching postings")
     elif report["mode"] == "rank":
-        lines = ["Jobbird | Offline comparison of supplied evidence"]
+        lines = ["JobHawk | Offline comparison of supplied evidence"]
         if report["errors"]:
             return "\n".join(lines + report["errors"])
     elif report["sample"]:
-        lines = ["Jobbird demo | Offline sample data with fictional jobs and links"]
+        lines = ["JobHawk demo | Offline sample data with fictional jobs and links"]
     elif report["mode"] == "watch":
         checked = report["checked_at"].replace("T", " ").replace("+00:00", " UTC")
-        lines = [f"Jobbird watch | {checked} | "
+        lines = [f"JobHawk watch | {checked} | "
                  f"{report['boards_succeeded']}/{report['boards_total']} boards read"]
         if coverage := report["coverage"]:
             source = "Agent Reach via Exa" if report.get("linkedin_source") == "agent_reach" else "Exa"
@@ -501,7 +501,7 @@ def _render(report):
             lines.append(f"LinkedIn via {source} | Jobs {coverage['job']['status']} | "
                          f"Hiring posts {coverage['post']['status']}")
     else:
-        lines = [f"Jobbird search | {report['boards_succeeded']}/{report['boards_total']} boards read"]
+        lines = [f"JobHawk search | {report['boards_succeeded']}/{report['boards_total']} boards read"]
     if "profile" in report:
         lines.extend(["Roles | " + ", ".join(report["profile"]["titles"]),
                       "Skills | " + (", ".join(report["profile"]["keywords"]) or "None identified"),
@@ -675,11 +675,15 @@ def run(mode, output, *, config_path=None, resume_path=None, alerts_path=None,
     history_at = config_path
     if mode == "watch":
         report.update(checked_at=datetime.now(timezone.utc).isoformat(timespec="seconds"), coverage={})
-        history_at = config_path or resume_path or Path("jobbird.toml")
+        history_at = config_path or resume_path or Path("jobhawk.toml")
         if type(limit) is not int or not 1 <= limit <= 100:
             report["errors"].append("Use an integer limit from 1 to 100.")
             return emit(2)
+    if mode in ("discover", "watch") and resume_text is None and resume_path is not None:
+        history_at = resume_path
     try:
+        if history_at is not None:
+            storage.directory(history_at.parent)
         weight = research.configure(report, feedback_path, feedback)
     except ValueError as exc:
         report["errors"].append(str(exc))
@@ -688,9 +692,8 @@ def run(mode, output, *, config_path=None, resume_path=None, alerts_path=None,
         try:
             if resume_text is None:
                 if resume_path is None:
-                    raise ValueError("Pass resume_text or start Jobbird with --resume.")
+                    raise ValueError("Pass resume_text or start JobHawk with --resume.")
                 resume_text = resume.read_resume(resume_path)
-                history_at = resume_path
             profile = resume.infer(resume_text)
             if not profile.titles or not set(profile.titles) <= resume.ROLE_TITLES:
                 raise ValueError("Cannot identify a supported job title.")
@@ -717,7 +720,7 @@ def run(mode, output, *, config_path=None, resume_path=None, alerts_path=None,
             if resume_text is None and resume_path is not None:
                 resume_text = resume.read_resume(resume_path)
         except OSError:
-            report["errors"].append("Cannot read config file or resume. Check --config (default jobbird.toml) and --resume.")
+            report["errors"].append("Cannot read config file or resume. Check --config (default jobhawk.toml) and --resume.")
             return emit(2)
         except ValueError as exc:
             report["errors"].append(f"Invalid config. {exc}")
@@ -743,6 +746,10 @@ def run(mode, output, *, config_path=None, resume_path=None, alerts_path=None,
             report["jobs"] = jobs
             output_started = True
             emit(0)
+    except storage.UpgradeRequired as exc:
+        report["history_error"] = True
+        report["errors"].append(str(exc))
+        return emit(2)
     except (sqlite3.Error, OSError, UnicodeEncodeError):
         if output_started:
             message = "Could not finish writing the report or saving history."
@@ -754,6 +761,6 @@ def run(mode, output, *, config_path=None, resume_path=None, alerts_path=None,
             return 1
         if mode == "watch":
             report["history_error"] = True
-        report["errors"].append("Could not access local .jobbird history.")
+        report["errors"].append("Could not access local .jobhawk history.")
         return emit(1)
     return 0

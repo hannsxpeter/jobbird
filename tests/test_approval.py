@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import ANY, Mock, call, patch
 
-from jobbird import approval
+from jobhawk import approval
 
 
 URL = "https://jobs.lever.co/sun/12345678-abcd-4321-9000-123456789abc"

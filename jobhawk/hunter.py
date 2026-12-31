@@ -344,7 +344,7 @@ def example(action) -> dict:
 def render(report) -> str:
     action, status = report["action"], report["status"]
     _require(type(action) is str and action in _TOOLS and type(status) is str and status in _NEXT)
-    lines = [f"Jobbird Hunter | {action} | {status}"]
+    lines = [f"JobHawk Hunter | {action} | {status}"]
     if report.get("sample"):
         lines.append("Fictional example. No request sent.")
     for field in ("tool", "request", "domain", "count", "pattern", "email", "provenance",

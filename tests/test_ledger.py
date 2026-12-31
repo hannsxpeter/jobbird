@@ -13,7 +13,7 @@ from threading import Barrier, Event, Thread
 import unittest
 from unittest.mock import patch
 
-from jobbird import ledger
+from jobhawk import ledger
 
 
 UUID = "aa000000-11bb-22cc-33dd-000000000000"

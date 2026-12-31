@@ -6,8 +6,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from jobbird import boards, fit, forms, priority, resume, review, search, shortlist, watch
-from jobbird.config import Board, Config
+from jobhawk import boards, fit, forms, priority, resume, review, search, shortlist, watch
+from jobhawk.config import Board, Config
 
 
 BIO = "Data Analyst\nBuilt dashboards. Automated reports. SQL, Excel and Python."
@@ -102,7 +102,7 @@ def posting(number, minutes, extra="", location="Remote"):
 
 class SelectionTests(unittest.TestCase):
     def setUp(self):
-        self.path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "jobbird.toml"
+        self.path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "jobhawk.toml"
         self.person = fit.profile(BIO)
         self.terms = resume.resume_skills(BIO)
         self.enterContext(patch("socket.create_connection", side_effect=AssertionError("network")))
@@ -144,7 +144,7 @@ class SelectionTests(unittest.TestCase):
             return by_url[job["url"]], questions
 
         candidates = watch.Candidates([self.candidate(post, refine=True) for post in posts])
-        with patch("jobbird.review.check_form", side_effect=check):
+        with patch("jobhawk.review.check_form", side_effect=check):
             jobs = self.select(candidates, weight=2)
         self.assertEqual(checked, [posts[i].url for i in (1, 0, 2)])
         self.assertEqual(names(jobs), ["3", "1", "2"])
@@ -169,7 +169,7 @@ class SelectionTests(unittest.TestCase):
                         raise boards.BoardError("HTTP 404")
                     return short, questions
 
-                with patch("jobbird.review.check_form", side_effect=check):
+                with patch("jobhawk.review.check_form", side_effect=check):
                     jobs = self.select(watch.Candidates(rows), weight=3)
                 labels = [j["decision"]["priority"] for j in jobs]
                 if mixed_before:

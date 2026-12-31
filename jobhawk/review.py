@@ -135,7 +135,7 @@ def _validate_text(text):
 
 def inspect_job(url, *, resume_text=None, job_text=None, fields=None, prepare=False, letter_text=None):
     if prepare and (not isinstance(resume_text, str) or not resume_text.strip()):
-        raise ValueError("Pass resume_text or start Jobbird with --resume.")
+        raise ValueError("Pass resume_text or start JobHawk with --resume.")
     if letter_text is not None and (not isinstance(letter_text, str) or not letter_text.strip()
                                     or len(letter_text) > 100000):
         raise ValueError("Use 1 to 100000 characters for the cover letter.")

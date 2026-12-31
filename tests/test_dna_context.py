@@ -4,7 +4,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from jobbird import dna
+from jobhawk import dna
 
 
 CV = """Jules Vesper

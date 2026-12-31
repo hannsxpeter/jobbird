@@ -71,7 +71,7 @@ def summary(result):
 
 
 def render(report):
-    lines = ["Jobbird autoresearch | " + ("Fictional examples" if report["sample"] else "Offline preferences")]
+    lines = ["JobHawk autoresearch | " + ("Fictional examples" if report["sample"] else "Offline preferences")]
     lines.extend("Error | " + message for message in report["errors"])
     for result in report["results"]:
         lines.extend(["", f"{result['track']} | Preferred choices matched in training"])

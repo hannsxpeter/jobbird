@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from jobbird import alerts, boards, cli, config, discovery, resume
+from jobhawk import alerts, boards, cli, config, discovery, resume
 
 
 RESUME = "Software Engineer\nPython, SQL\nPat Example\npat@example.com\nPrivate Innovations Inc."
@@ -28,10 +28,10 @@ class DiscoverTests(unittest.TestCase):
         self.path = self.root / "private file.txt"
         self.path.write_text(RESUME, encoding="utf-8")
         self.alerts = self.root / "alerts.json"
-        self.feed = self.enterContext(patch("jobbird.discovery.read_himalayas"))
-        self.board = self.enterContext(patch("jobbird.boards.fetch"))
+        self.feed = self.enterContext(patch("jobhawk.discovery.read_himalayas"))
+        self.board = self.enterContext(patch("jobhawk.boards.fetch"))
         self.network = self.enterContext(patch("http.client.HTTPSConnection"))
-        self.enterContext(patch("jobbird.boards._fetch_json", side_effect=OSError("offline")))
+        self.enterContext(patch("jobhawk.boards._fetch_json", side_effect=OSError("offline")))
         self.feed.return_value = [
             (config.Board("lever", "first", "First"),
              boards.Posting("Software Engineer", "Remote", "https://example.com/first")),
@@ -57,7 +57,7 @@ class DiscoverTests(unittest.TestCase):
         self.assertIn("https://himalayas.app", text)
         self.assertIn("https://example.com/first", text)
         self.assertNotIn("https://example.com/second", text)
-        history = (self.root / ".jobbird/history.sqlite3").read_bytes()
+        history = (self.root / ".jobhawk/history.sqlite3").read_bytes()
         for secret in ["Pat Example", "pat@example.com", "Private Innovations", "private file.txt"]:
             self.assertNotIn(secret, text + json.dumps(doc) + repr(self.feed.call_args_list))
             self.assertNotIn(secret.encode(), history)
@@ -102,14 +102,14 @@ class DiscoverTests(unittest.TestCase):
             self.assertNotIn("pat@example.com", str(doc))
         self.feed.assert_not_called()
         self.board.assert_not_called()
-        self.assertFalse((self.root / ".jobbird").exists())
+        self.assertFalse((self.root / ".jobhawk").exists())
 
     def test_failed_input_and_unrecognized_role_do_not_query(self):
         self.path.write_text("pat@example.com", encoding="utf-8")
         self.assertEqual(run(self.path, "--json")[0], 2)
         self.assertEqual(run(self.root / "missing.txt", "--json")[0], 2)
         fake = config.Config(("pat@example.com",), ())
-        with patch("jobbird.resume.infer", return_value=fake):
+        with patch("jobhawk.resume.infer", return_value=fake):
             status, doc = run(self.path, "--json")
             self.assertEqual(status, 2)
             self.assertNotIn("pat@example.com", str(doc))

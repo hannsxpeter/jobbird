@@ -4,7 +4,7 @@ If changing two names makes an email suitable for another job, start
 again. Find something the recipient is working on and a specific piece
 of experience that makes the candidate worth hearing from.
 
-Ask the [portable skill](../skills/jobbird/SKILL.md) for a draft, or
+Ask the [portable skill](../skills/jobhawk/SKILL.md) for a draft, or
 choose the [`cold_email` prompt](assistants.md#cold-email-drafts) in
 a compatible MCP client. The assistant drafts in chat. Only the
 applicant can [authorize an email in Autopilot](autopilot.md#apply-by-email).
@@ -108,14 +108,14 @@ with. This is practical guidance for networking.
 
 **Evidence beyond repeated keywords.** A working paper on AI-assisted
 cover letters found that textual similarity to the posting became less
-predictive of callbacks after a writing tool arrived. Jobbird uses a
+predictive of callbacks after a writing tool arrived. JobHawk uses a
 specific work example to explain relevance. The paper studied cover
 letters and did not test this drafting rule.
 [Cowles Foundation working paper](https://cowles.yale.edu/research/cfdp-2577-signaling-age-ai-evidence-cover-letters)
 
 **A small request.** Gong compared 304,174 sales emails using meetings
 booked within ten days as the outcome. Asking about interest performed
-best in its cold sales sample. For a job inquiry, Jobbird borrows only
+best in its cold sales sample. For a job inquiry, JobHawk borrows only
 the idea of an easy first response. A specific question is a writing
 choice, and the sales data cannot predict interviews.
 [Gong analysis](https://www.gong.io/blog/this-surprising-cold-email-cta-will-help-you-book-a-lot-more-meetings)

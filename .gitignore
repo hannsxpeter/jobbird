@@ -1,4 +1,5 @@
 # Personal search profile and shortlists
+jobhawk.toml
 jobbird.toml
 *.pdf
 *.docx
@@ -22,15 +23,18 @@ linkedin-lab*.json
 plan.json
 autopilot.json
 dna.json
+jobhawk-report*
+jobhawk-latest*.json
 jobbird-report*
 jobbird-latest*.json
 timeline*.json
 feeds*.json
 pipeline*.json
-!jobbird/examples/pipeline.json
+!jobhawk/examples/pipeline.json
 *.xlsx
 *.csv
 private/
+.jobhawk/
 .jobbird/
 shortlist*.json
 shortlist*.txt

@@ -1,6 +1,6 @@
 import unittest
 
-from jobbird import forms
+from jobhawk import forms
 
 
 def item(label, kind, required=None, *types):

@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from jobbird import apply, boards, cli
+from jobhawk import apply, boards, cli
 
 
 URL = "https://jobs.lever.co/fictional/01234567-89ab-cdef-0123-456789abcdef"
@@ -45,7 +45,7 @@ class AssistedApplyTests(unittest.TestCase):
         self.enterContext(patch("sys.stdin", Terminal("\n\n\n")))
         self.fetch = self.enterContext(patch.object(boards, "fetch", return_value=[ROW]))
         self.enterContext(patch.object(apply, "available", return_value=True))
-        self.run_gate = self.enterContext(patch("jobbird.approval.run", return_value=2))
+        self.run_gate = self.enterContext(patch("jobhawk.approval.run", return_value=2))
 
     def test_immutable_document_and_verified_recheck(self):
         self.assertEqual(cli.main(["apply", str(self.path), URL + "/apply"]), 2)
@@ -153,7 +153,7 @@ class ApplicationFlowTests(unittest.TestCase):
                           body=FORM if method == "GET" else self.response)
 
         self.context.route("**/*", respond)
-        self.enterContext(patch("jobbird.lever._browser", return_value=nullcontext(self.context)))
+        self.enterContext(patch("jobhawk.lever._browser", return_value=nullcontext(self.context)))
 
     def invoke(self, approve):
         class Applicant(Terminal):
@@ -206,7 +206,7 @@ class ApplicationFlowTests(unittest.TestCase):
         for content in (self.path.read_bytes(), b'filename="fictional.docx"', b"Alex Example",
                         b"alex@example.test", b"+1 202 555 0100"):
             self.assertIn(content, self.upload)
-        self.assertNotIn(b"jobbird_ticket", self.upload)
+        self.assertNotIn(b"jobhawk_ticket", self.upload)
         self.assertNotIn(b'name="terms"', self.upload)
         self.screen.seek(0)
         self.screen.truncate()

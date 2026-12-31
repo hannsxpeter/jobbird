@@ -9,14 +9,14 @@ import json
 import unittest
 from unittest.mock import patch
 
-from jobbird import cli, pipeline
+from jobhawk import cli, pipeline
 
 
 TODAY = "2030-04-12"
 ROW = dict(id="A1", stage="submitted", date="2030-04-05", channel="form")
 PRIVATE = "private@example.test /hidden/letter.pdf Private job prose"
 GUIDANCE = ("Manual review only. No automatic follow-up. Sent mail and uncertain attempts do not "
-            "confirm an application. Interviews and offers do not prove Jobbird submitted one.")
+            "confirm an application. Interviews and offers do not prove JobHawk submitted one.")
 CHECK = "Check application status in your records or the portal."
 MAIL = "Check Sent and any receipt. Do not resend."
 VERIFY = "Check the portal or Sent for a receipt. Do not retry."
@@ -41,7 +41,7 @@ class PipelineTests(unittest.TestCase):
         self.out = self.enterContext(redirect_stdout(StringIO()))
         self.err = self.enterContext(redirect_stderr(StringIO()))
         for name in ("socket.getaddrinfo", "socket.socket", "subprocess.Popen", "pathlib.Path.home",
-                     "jobbird.pilot.once", "jobbird.pilot._latest", "jobbird.plans.current", "builtins.input"):
+                     "jobhawk.pilot.once", "jobhawk.pilot._latest", "jobhawk.plans.current", "builtins.input"):
             self.enterContext(patch(name, side_effect=AssertionError("Unexpected external access")))
 
     def tearDown(self):
@@ -60,7 +60,7 @@ class PipelineTests(unittest.TestCase):
         self.assertNotIn(PRIVATE, str(caught.exception))
 
     def test_demo_matches_packaged_input_and_full_review(self):
-        data = resources.files("jobbird.examples").joinpath("pipeline.json").read_text(encoding="utf-8")
+        data = resources.files("jobhawk.examples").joinpath("pipeline.json").read_text(encoding="utf-8")
         report = pipeline.demo()
         self.assertEqual(report, pipeline.analyze(json.loads(data), as_of=TODAY))
         expected = dict(
@@ -81,7 +81,7 @@ class PipelineTests(unittest.TestCase):
         )
         self.assertEqual(json.loads(json.dumps(report)), expected)
         self.assertEqual(pipeline.render(report), "\n".join([
-            "Jobbird pipeline | 2030-04-12 | 9 snapshots", GUIDANCE,
+            "JobHawk pipeline | 2030-04-12 | 9 snapshots", GUIDANCE,
             "Attention today | A5, A1, A9, A3, A2", "Missing confirmation | A3, A2",
             "Stages | 2 submitted | 1 sent | 1 uncertain | 2 interview | 1 offer | 1 rejected | 1 withdrawn",
             "Channels | 4 form | 2 email | 3 manual",
@@ -95,7 +95,7 @@ class PipelineTests(unittest.TestCase):
         ]))
 
     def test_local_default_leap_day_and_seven_day_window(self):
-        with patch("jobbird.pipeline.date", wraps=date) as clock:
+        with patch("jobhawk.pipeline.date", wraps=date) as clock:
             clock.today.return_value = date(2032, 2, 29)
             report = pipeline.analyze([
                 dict(ROW, id="Z99999", date="2032-02-29"),
@@ -145,8 +145,8 @@ class PipelineTests(unittest.TestCase):
     def test_autopilot_uses_utc_day_while_snapshots_use_local_day(self):
         previous = recurring([dict(status="submitted")])
         recent = dict(previous, checked_at="2030-04-12T02:29:00Z")
-        with (patch("jobbird.pipeline.date", wraps=date) as local,
-              patch("jobbird.pipeline.datetime", wraps=datetime) as utc):
+        with (patch("jobhawk.pipeline.date", wraps=date) as local,
+              patch("jobhawk.pipeline.datetime", wraps=datetime) as utc):
             local.today.return_value = date(2030, 4, 11)
             utc.now.return_value = datetime(2030, 4, 12, 2, 30, tzinfo=timezone.utc)
             report = pipeline.analyze(recent)
@@ -163,7 +163,7 @@ class PipelineTests(unittest.TestCase):
         with redirect_stdout(StringIO()) as stream:
             self.assertEqual(cli.main(["autopilot", "demo", "--json"]), 0)
         preview = json.loads(stream.getvalue())
-        with patch("jobbird.pipeline.datetime", wraps=datetime) as clock:
+        with patch("jobhawk.pipeline.datetime", wraps=datetime) as clock:
             clock.now.return_value = datetime(2026, 12, 31, tzinfo=timezone.utc)
             report = pipeline.analyze(preview)
         empty = pipeline.analyze([], as_of="2026-12-31")
@@ -270,7 +270,7 @@ class PipelineTests(unittest.TestCase):
 
     def test_render_never_prints_injected_fields(self):
         report = pipeline.analyze([ROW], as_of=TODAY)
-        self.assertEqual(pipeline.render(report).splitlines()[0], "Jobbird pipeline | 2030-04-12 | 1 snapshot")
+        self.assertEqual(pipeline.render(report).splitlines()[0], "JobHawk pipeline | 2030-04-12 | 1 snapshot")
         for key in ("mode", "as_of", "total", "attention_today", "missing_confirmations", "due"):
             self.refuse(dict(report, **{key: PRIVATE}), render=True)
         for key in report["due"][0]:
@@ -279,7 +279,7 @@ class PipelineTests(unittest.TestCase):
         self.refuse(None, render=True)
 
     def test_missing_or_corrupt_example_has_no_path_or_decoder_details(self):
-        with patch("jobbird.pipeline.resources.files") as files:
+        with patch("jobhawk.pipeline.resources.files") as files:
             stream = files.return_value.joinpath.return_value.open
             for failure in (OSError(PRIVATE), BytesIO(PRIVATE.encode()), BytesIO(b"[" * 10000)):
                 stream.side_effect = [failure]

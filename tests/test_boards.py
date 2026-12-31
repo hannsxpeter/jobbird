@@ -4,9 +4,9 @@ from pathlib import Path
 import unittest
 from unittest.mock import Mock, patch
 
-from jobbird import boards, config, search
-from jobbird.boards import BoardError, Posting
-from jobbird.config import Board
+from jobhawk import boards, config, search
+from jobhawk.boards import BoardError, Posting
+from jobhawk.config import Board
 
 
 def read(provider, payload):
@@ -135,7 +135,7 @@ class RequestTests(unittest.TestCase):
         self.board = Board("lever", "abc", "ABC")
 
     def test_example_config_gets_only_fixed_endpoints(self):
-        path = Path(__file__).resolve().parents[1] / "jobbird.example.toml"
+        path = Path(__file__).resolve().parents[1] / "jobhawk.example.toml"
         settings = config.load(path)
         expected = [
             ("boards-api.greenhouse.io", "/v1/boards/stripe/jobs?content=true"),

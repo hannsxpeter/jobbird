@@ -190,7 +190,7 @@ def _available(report):
 def _render(report):
     if "coverage" not in report:
         return "\n".join(report["errors"])
-    lines = ["Jobbird feeds | Manual review only", *report["attribution"]]
+    lines = ["JobHawk feeds | Manual review only", *report["attribution"]]
     for source, counts in report["coverage"].items():
         lines.append(f"{_FEEDS[source].name} | {counts['status']} | {counts['received']} received, "
                      f"{counts['invalid']} invalid, {counts['unmatched']} unrelated, "

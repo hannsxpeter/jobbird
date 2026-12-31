@@ -4,7 +4,7 @@ from copy import deepcopy
 import unittest
 from unittest.mock import patch
 
-from jobbird import experiments, tiebreak
+from jobhawk import experiments, tiebreak
 
 
 TEAM, EXAMPLE, QUESTION = "team_first", "example_first", "question_first"

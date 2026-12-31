@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from jobbird import ledger, linkedin_lab as lab
+from jobhawk import ledger, linkedin_lab as lab
 
 
 BASE = "https://www.linkedin.com"

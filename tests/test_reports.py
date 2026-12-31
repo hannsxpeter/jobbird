@@ -12,7 +12,7 @@ from unittest.mock import patch
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
-from jobbird import reports
+from jobhawk import reports
 
 
 HEADERS = ["Status", "Company", "Title", "Location", "Fit", "Effort", "Approach", "Reason",

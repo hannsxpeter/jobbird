@@ -5,7 +5,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from jobbird import cli, forms, preparation, review
+from jobhawk import cli, forms, preparation, review
 
 
 JOB = "https://job-boards.greenhouse.io/example/jobs/123"
@@ -30,7 +30,7 @@ def items(guide):
 class FormGuideTests(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch("socket.create_connection", side_effect=AssertionError("network")))
-        self.enterContext(patch("jobbird.review._public_job", side_effect=AssertionError("board")))
+        self.enterContext(patch("jobhawk.review._public_job", side_effect=AssertionError("board")))
 
     def test_multi_page_receipt_and_preparation_handoff(self):
         fields = [

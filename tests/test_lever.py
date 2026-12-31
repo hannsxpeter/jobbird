@@ -6,7 +6,7 @@ import sys
 import unittest
 from unittest.mock import Mock, patch
 
-from jobbird import lever
+from jobhawk import lever
 
 
 URL = "https://jobs.lever.co/example/aa000000-11bb-22cc-33dd-000000000000"
@@ -48,7 +48,7 @@ class GuardTests(unittest.TestCase):
     def test_delayed_request_cannot_use_the_click_permission(self):
         page = Mock()
         body = (b'--abc\r\n\r\nfictional\r\n--abc\r\nContent-Disposition: form-data; '
-                b'name="jobbird_ticket"\r\n\r\nonce\r\n--abc--\r\n')
+                b'name="jobhawk_ticket"\r\n\r\nonce\r\n--abc--\r\n')
         for method, url, navigation, frame, data in [
             ("POST", TARGET, True, page.main_frame, body.replace(b"once", b"old")),
             ("POST", TARGET, True, page.main_frame, body.replace(b"fictional", b"")),
@@ -120,7 +120,7 @@ class ChromiumTests(unittest.TestCase):
         self.requests.append((request.method, request.url))
         if request.method == "POST":
             data = request.post_data_buffer
-            self.uploaded = FILE["buffer"] in data and b"jobbird_ticket" not in data
+            self.uploaded = FILE["buffer"] in data and b"jobhawk_ticket" not in data
         body = self.body if request.method == "GET" else self.response
         route.fulfill(content_type="text/html", body=body)
 
