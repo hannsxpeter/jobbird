@@ -21,6 +21,12 @@ The offline `profile_dna` MCP tool takes supplied `resume_text`, optional
 `roles` and optional public `context`. Follow [Profile DNA](profile-dna.md)
 to ask for evidence the resume left out.
 
+For [company discovery](platforms.md#preview-search-sources), show the
+applicant how to run `python3 -m jobhawk scout "path/to/resume.docx" --discover-companies`
+locally. Live MCP `scout_jobs` uses Exa. Chat instructions alone can't run
+the CLI. MCP can't choose alternative providers, approve research or change a plan.
+Use the assistant's own search only within the person's requested scope.
+
 ## ChatGPT, Claude or another chat
 
 Attach [SKILL.md](../skills/jobhawk/SKILL.md) and your resume, or paste

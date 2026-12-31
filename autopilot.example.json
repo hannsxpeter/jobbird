@@ -1,10 +1,12 @@
 {
   "apply": false,
-  "search_providers": ["himalayas", "boards"],
+  "search_providers": ["directory", "himalayas", "boards"],
   "fallback_boards": [
     "greenhouse:gitlab", "ashby:linear", "lever:waabi",
     "greenhouse:reddit", "ashby:notion", "lever:veeva"
   ],
+  "research_providers": ["wikipedia"],
+  "research": false,
   "prospect_boards": [],
   "hours": 1,
   "days": 7,
@@ -13,7 +15,8 @@
     {
       "title": "Systems Analyst",
       "location": "Remote",
-      "cv": "analyst-v2.docx"
+      "cv": "analyst-v2.docx",
+      "salary": {"hours_per_week": 40}
     },
     {
       "title": "Project Manager",

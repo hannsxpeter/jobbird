@@ -75,17 +75,29 @@ python3 -m jobhawk demo
 python3 -m jobhawk scout "$HOME/Documents/resume.docx" --limit 5
 ```
 
-The demo uses fictional jobs and works offline. Replace the resume path
-in the second command with your own. Quote paths with spaces.
+The demo uses fictional jobs and works offline. The second command uses
+Exa. Replace the quoted resume path with your own.
 Use a text, Markdown or DOCX resume, or install PDF support below.
 Use files up to 5 MiB. The reader selects from a list of English titles.
-If it misses your role, a web-enabled assistant can search in your own words.
+For example, it groups Tech Lead under Technology Lead and ServiceNow
+Business Analyst under ServiceNow Analyst. A tool name alone doesn't
+establish a specialist role. If it misses your role, a web-enabled
+assistant can search in your own words.
+
+To [find employers without Exa](platforms.md#preview-search-sources),
+use this one-time search. It starts with a public directory and needs
+no account or company list. Check each lead with the employer.
+
+```sh
+python3 -m jobhawk scout "path/to/resume.docx" --discover-companies
+```
 
 ## Choose a search
 
 | When you want to | Command after `python3 -m jobhawk` |
 | --- | --- |
 | Look across public job sites and employer pages | [`scout resume.docx`](platforms.md) |
+| Find employer boards by role and skills | [`scout "resume.docx" --discover-companies`](platforms.md#how-jobhawk-finds-companies) |
 | See new web, remote and LinkedIn leads in one pass | [`watch resume.docx --once`](assistants.md#repeat-a-search) |
 | Check recent listings from one or two more sources | [`feeds resume.docx --source arbeitnow --max-age 7`](platforms.md#check-recent-listings) |
 | Focus on remote work and optional public alert links | [`discover resume.docx`](boards.md) |
@@ -98,6 +110,11 @@ before treating an empty result as meaningful. A web match still needs
 an employer check. For form review, [inspect a link](review.md#inspect-a-link).
 
 ## Work offline
+
+JobHawk can automatically suggest a [private pay range and an amount to ask for](salary.md)
+from reliable posted pay or government wage quartiles. Your stated
+amounts take priority. The suggestion stays out of forms, email, Google
+Sheets, CSV files, workbooks and remote queries.
 
 Use [interview practice and pipeline review](next-steps.md) without a
 search connection. Try either with fictional data first.
@@ -134,11 +151,15 @@ and [assisted applications](assisted-apply.md). Install only what you plan to us
 ## What leaves your computer
 
 - By default, `scout`, `linkedin` and `watch` send a generic job title
-  with standard search terms to Exa. For [one local scout preview](platforms.md#preview-search-sources),
-  use `--no-exa` for Himalayas and the starter boards or choose each
-  `--provider` yourself. The Himalayas feed receives role names.
-  Public board requests use board identifiers and, when needed, a posting ID.
-  Ordinary search never sends your resume file or follows a result link.
+  with standard search terms to Exa. Himalayas receives role names.
+  For [one scout preview](platforms.md#preview-search-sources), `--no-exa`
+  alone checks Himalayas and the six starter boards. You can also choose
+  each `--provider` yourself.
+- `--discover-companies` adds a directory check before Himalayas and the
+  starter boards. JobHawk downloads [Open Jobs Data](https://github.com/ConorsCode/open-jobs-data)
+  from `raw.githubusercontent.com` without search terms and matches your
+  skills locally. Board requests use public identifiers and, when needed,
+  a posting ID. Ordinary search never sends the resume or follows a result link.
 - To keep [a private timeline](next-steps.md#keep-a-private-timeline), import a saved report or record a stage yourself. This is separate from the application log.
 - `scout`, `feeds` and `linkedin` write no history. `discover`, `search` and `watch`
   store identifiers and public links for results you see. See the
@@ -146,11 +167,13 @@ and [assisted applications](assisted-apply.md). Install only what you plan to us
 - An application can share your information as soon as a form is filled.
   Read the [approval steps](assisted-apply.md#two-separate-approvals-by-default)
   first. Application history is separate from search history.
-- [Autopilot search sources](autopilot.md#choose-search-sources) can
-  include Exa, local SearXNG, Himalayas and specific employer boards.
-  SearXNG forwards queries to its configured engines. Public research on
-  past and prospective employers requires Exa and separate approval.
-  An approved email application shares the selected CV with the connector, mail service
+- [Autopilot setup](autopilot.md#choose-search-sources) keeps discovery
+  separate from [company research](profile-dna.md#two-kinds-of-company-research).
+  Review the exact queries for past roles and prospective employers
+  separately. Optional Wikipedia and SearXNG research works without Exa.
+  Your local SearXNG forwards queries to its configured engines. Check
+  these before opting in. Previous plans gain no new permissions.
+- An approved email application shares the selected CV with the connector, mail service
   and recipient. A text-only introduction has no attachment.
 - [Hunter lookups](outreach.md#hunter-from-a-terminal) can spend credits
   and change contact records. Each requires separate permission.

@@ -48,10 +48,17 @@ the software license. Free access describes the cost of a request.
 
 | Option | Coverage and tradeoff |
 | --- | --- |
+| [Open Jobs Data](https://github.com/ConorsCode/open-jobs-data) | A daily, tech-leaning public directory with employer links. JobHawk [selects board IDs locally](platforms.md#how-jobhawk-finds-companies) and requests current listings separately. Directory entries can outlast a vacancy. |
 | [SearXNG](https://github.com/searxng/searxng) | Open-source metasearch under the AGPL. The local [search API](https://docs.searxng.org/dev/search_api.html) takes `q` at `/search`. Enable JSON in `settings.yml` for `format=json`. The operator chooses which upstream engines receive queries. |
 | [Himalayas API](https://himalayas.app/api) | Free, keyless access to remote leads. Preserve original links, credit [Himalayas](https://himalayas.app) and check each opening manually. |
 | [Greenhouse](https://docs.greenhouse.io/job-board.html), [Ashby](https://developers.ashbyhq.com/docs/public-job-posting-api) and [Lever](https://github.com/lever/postings-api) | Fixed public APIs provide employer listings directly. A starter list can miss entire industries or regions. |
 | [DDGS](https://github.com/deedy5/ddgs) and [JobSpy](https://github.com/speedyapply/JobSpy) | Alternatives considered. DDGS defaults to automatic backend selection, making destinations harder to predict. JobSpy scrapes job boards and can encounter rate limits. Neither runs in Autopilot. |
+
+For [separately approved company research](autopilot.md#choose-research-sources),
+JobHawk can query English Wikipedia through [MediaWiki REST](https://www.mediawiki.org/wiki/API:REST_API/Reference/Sample_code:Search_pages/en)
+or your local SearXNG. Wikipedia can supply basic context. A search by
+board identifier can return an unrelated article. Neither service can
+confirm an opening or establish what the applicant did.
 
 ## ATS, forms and LinkedIn research
 

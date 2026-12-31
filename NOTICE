@@ -13,6 +13,19 @@ The offline preference experiments use an independent adaptation of
 Andrej Karpathy's autoresearch method. No upstream code is included.
 https://github.com/karpathy/autoresearch/tree/228791fb499afffb54b46200aca536f79142f117
 
+The wage snapshot includes selected hourly quartiles and medians from
+Employment and Social Development Canada, Job Bank, 2026 Wages.
+Contains information licensed under the Open Government Licence - Canada.
+https://open.canada.ca/en/open-government-licence-canada
+https://open.canada.ca/data/en/dataset/adad580f-76b0-4502-bd05-20c125de9116
+
+US annual wage quartiles and medians are from the US Bureau of Labor
+Statistics, May 2025 Occupational Employment and Wage Statistics, via
+O*NET OnLine. Selection, job title matching and suggested amounts are
+JobHawk's own work.
+https://www.bls.gov/oes/tables.htm
+https://www.onetonline.org/
+
 The following notice belongs to Sellbird.
 
 Sellbird (formerly Harvey)

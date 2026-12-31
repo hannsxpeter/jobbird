@@ -111,11 +111,9 @@ def _arguments(argv):
     scout.add_argument("resume", type=Path)
     preview = scout.add_mutually_exclusive_group()
     preview.add_argument("--index", type=Path, help="use saved public results keyed by web or platform instead of Exa")
-    preview.add_argument("--no-exa", dest="providers", action="store_const", const=["himalayas", "boards"],
-                         help="search Himalayas then the starter boards without Exa")
-    preview.add_argument("--provider", dest="providers", choices=routing.PROVIDERS, action="append",
-                         help="select each source once in search order, boards last. Omit exa to skip it")
+    pilot.search_arguments(scout, preview)
     scout.add_argument("--crawlee", action="store_true", help="also check up to six public ATS board feeds")
+    scout.add_argument("--salary-profile", type=Path, help="private salary preferences in a local JSON file")
     scout.add_argument("--json", action="store_true")
     scout.add_argument("--limit", type=_limit, default=10)
     monitor = commands.add_parser("watch", help="check the web, LinkedIn and remote feed for new matches", allow_abbrev=False)
@@ -176,7 +174,14 @@ def _arguments(argv):
     for command in (live, auto):
         command.add_argument("--new", action="store_true", help="skip jobs previously shown from this directory")
         command.add_argument("--limit", type=_limit, default=20, help="show 1 to 100 jobs (default 20)")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if getattr(args, "discover_companies", False):
+        if args.provider or getattr(args, "plan", None) or getattr(args, "index", None):
+            parser.error("--discover-companies cannot be combined with --provider, --plan or --index")
+        args.provider = ["directory", "himalayas", "boards"]
+    elif getattr(args, "no_exa", False):
+        args.provider = ["himalayas", "boards"]
+    return args
 
 
 def _show_location(job):
@@ -409,10 +414,11 @@ def _preview_available(report):
 
 
 def scout_command(output, *, resume_path=None, resume_text=None, index=None, hits=None, crawl=False, limit=10,
-                  providers=None):
-    from . import coach, hunt
+                  providers=None, local=False, salary_profile=None):
+    from . import coach, hunt, pay
 
     try:
+        salary = pay.load(salary_profile) if local else None
         preview = {}
         if providers is not None:
             if index is not None or hits is not None:
@@ -431,13 +437,19 @@ def scout_command(output, *, resume_path=None, resume_text=None, index=None, hit
                     raise ValueError
             except (ValueError, RecursionError):
                 raise ValueError("Use a UTF-8 JSON object of public search results up to 512 KiB.") from None
-        report = hunt.report(resume_text, hits=hits, limit=limit, crawl=crawl, **preview)
+        evidence = []
+        options = preview.copy()
+        if local and crawl and hits is None:
+            options["evidence"] = evidence
+        report = hunt.report(resume_text, hits=hits, limit=limit, crawl=crawl, **options)
         jobs = report["jobs"]
         if preview and "himalayas" in providers:
             # Compare the same listing paths as discovery, preserving full attribution links in the report.
             jobs = [dict(job, url=job["url"].partition("?")[0]) if job["provider"] == "himalayas" else job
                     for job in jobs]
         report["trends"] = coach.trends(jobs)
+        if local:
+            report = dict(report, jobs=pay.annotate(report["jobs"], resume_text, salary, evidence))
     except (ValueError, OSError) as exc:
         output({"mode": "scout", "errors": [str(exc) if isinstance(exc, ValueError) else "Cannot read input."]})
         return 2
@@ -513,6 +525,9 @@ def _render(report):
             name = "Open web" if provider == "web" else provider
             unit = "lead" if preview and data["accepted"] == 1 else "leads"
             lines.append(f"{name} | {data['status']} | {data['accepted']} {unit}")
+        if "directory" in report:
+            from . import reports
+            lines.append(reports.directory_summary(report["directory"]))
         if credit := report.get("attribution"):
             lines.append(credit)
         if summary := report.get("boards"):
@@ -566,6 +581,9 @@ def _render(report):
             if "skills" in job:
                 lines.extend(_terms(job["skills"]))
             lines.extend(_readiness(job))
+            if report["mode"] == "scout" and "salary" in job:
+                from . import pay
+                lines.append(pay.describe(job["salary"]))
             if step := job.get("application"):
                 lines.append(f"Application | {step['mode']} | {step['instructions']}")
             if job.get("review_url"):
@@ -657,8 +675,11 @@ def main(argv=None, *, on_report=None) -> int:
         return guidance_command("pipeline", on_report or output, demo=args.demo,
                                 records_path=args.records, as_of=args.as_of)
     if args.mode == "scout":
+        if on_report is not None and args.salary_profile is not None:
+            return 2
         return scout_command(on_report or output, resume_path=args.resume, index=args.index,
-                             limit=args.limit, crawl=args.crawlee, providers=args.providers)
+                             limit=args.limit, crawl=args.crawlee, providers=args.provider,
+                             local=on_report is None, salary_profile=args.salary_profile)
     if args.mode in ("apply", "applications"):
         if on_report is not None:
             return 2

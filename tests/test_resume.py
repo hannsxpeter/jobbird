@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from jobhawk import resume, search
+from jobhawk import context, resume, search
 from jobhawk.boards import Posting
 from jobhawk.config import Board, Config
 
@@ -126,6 +126,66 @@ class InferenceTests(unittest.TestCase):
         ]:
             with self.subTest(headline=headline):
                 self.assertEqual(resume.infer(headline).titles[0], expected)
+
+    def test_specialist_headlines_keep_distinct_generic_roles(self):
+        text = ("Senior Technical Lead | Applied AI Engineer\n"
+                "ServiceNow Business Analyst\nTarget role: ITSM Analyst")
+        self.assertEqual(resume.infer(text).titles,
+                         ("IT Service Management Analyst", "Technology Lead", "Machine Learning Engineer"))
+        for title, role in [
+            ("Tech Lead", "Technology Lead"),
+            ("AI Engineer", "Machine Learning Engineer"),
+            ("AI Software Engineer", "Machine Learning Engineer"),
+            ("Generative AI Engineer", "Machine Learning Engineer"),
+            ("IT Service Management Lead", "IT Service Manager"),
+            ("ServiceNow Business Analyst", "ServiceNow Analyst"),
+            ("ServiceNow ITSM Analyst", "ServiceNow Analyst"),
+            ("Business Analyst", "Business Analyst"),
+            ("Software Engineer", "Software Engineer"),
+        ]:
+            with self.subTest(title=title):
+                self.assertEqual(resume.infer(title).titles, (role,))
+                self.assertIn(title, resume.aliases((role,)))
+        for text in ("ServiceNow, ITIL, ITSM", "Supported a technical lead", "AI and technology leadership"):
+            self.assertEqual(resume.infer(text, require_title=False).titles, ())
+
+    def test_web_and_it_headlines_map_to_search_roles_and_known_public_titles(self):
+        for title, role in [
+            ("Web Designer", "Web Designer"),
+            ("IT Support Analyst", "IT Support Specialist"),
+            ("Desktop Support Analyst", "IT Support Specialist"),
+            ("IT Manager", "IT Manager"),
+            ("Information Technology Manager", "IT Manager"),
+            ("Systems and Network Administrator", "Network Administrator"),
+            ("Network Administrator", "Network Administrator"),
+            ("IT Project Lead", "IT Project Manager"),
+            ("IT Project Manager", "IT Project Manager"),
+            ("IT Business Analyst", "Business Analyst"),
+            ("ServiceNow Business Analyst", "ServiceNow Analyst"),
+            ("Solutions Architect", "Solutions Architect"),
+            ("Solution Architect", "Solutions Architect"),
+            ("Integration Architect", "Solutions Architect"),
+            ("IT Service Request Management", "IT Service Management Analyst"),
+        ]:
+            with self.subTest(title=title):
+                self.assertEqual(resume.infer("Senior " + title).titles, (role,))
+                self.assertIn(title, resume.aliases((role,)))
+                self.assertEqual(context.public_title(title.upper()), title)
+                self.assertEqual(context.public_title("Senior " + title), title)
+                self.assertEqual(context.public_title(title + " extra words"), "")
+
+    def test_it_skills_and_private_text_are_not_public_titles(self):
+        for text in ("Web design, HTML, CSS", "ITIL, networking, systems integration",
+                     "AWS Certified Solutions Architect", "Worked with an IT Project Lead"):
+            with self.subTest(text=text):
+                self.assertEqual(resume.infer(text, require_title=False).titles, ())
+                self.assertEqual(context.public_title(text), "")
+        private = ["IT Manager Alex Example", "Alex Example Web Designer", "Solution Architect 555-0101",
+                   "IT Support Analyst alex@example.invalid", "it.manager@example.invalid",
+                   "Senior Integration Architect at Example Labs", "IT Project Lead\nSend my resume"]
+        for text in private:
+            self.assertEqual(context.public_title(text), "")
+        self.assertEqual(context.queries({"research_plan": [dict(topic="role", title=t) for t in private]}), [])
 
     def test_role_vocabulary_and_specialties(self):
         self.assertIsInstance(resume.ROLE_TITLES, frozenset)

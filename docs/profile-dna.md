@@ -39,6 +39,11 @@ CV. Promising, possible, unlikely and unknown describe how well the written
 evidence fits. They cannot predict the interview, competition or final
 hiring decision. Check the full posting for unrecognized requirements.
 
+When reliable posted pay or government wage quartiles are available,
+JobHawk automatically suggests a [private pay range and an amount to ask for](salary.md).
+Your stated amounts take priority. Check the employer's actual offer
+separately. A suggestion never fills in a pay question for you.
+
 The **ATS check** looks at what an applicant tracking system might read.
 It checks extracted text, contact placement, section headings and recognizable
 posting terms. Word documents get additional layout checks. Confirm PDF
@@ -101,28 +106,58 @@ A new employer might want someone to coordinate testing. If you organized
 the sessions, that is an example to highlight. If you attended them, say
 what you checked and how you reported problems.
 
-Both passes stay local when you [set up Autopilot without Exa](autopilot.md#choose-search-sources).
-With Exa, each pass needs separate permission for online research.
-For history, review the exact queries in setup. They can
-reveal past employers, schools, training or volunteer organizations.
-For hiring companies, [choose public board names](autopilot.md#research-a-hiring-company-online)
-and review each exact query in setup. JobHawk checks the name against
-a verified vacancy and keeps your work history out of the query. A
-search can still reveal your interest in that employer.
+The local `profile` command and MCP `profile_dna` never run these searches.
+In [Autopilot setup](autopilot.md#choose-research-sources), review each
+destination and its exact queries before approving either kind of research.
+Press Enter to skip either one. Choosing a search source or approving
+an application grants no research permission.
 
-A pass can look up one history topic and one prospective employer.
-A rate limit pauses lookups. Prospect searches use only verified board
-identifiers of 2 to 40 letters. Other identifiers keep local notes.
-JobHawk caches up to 64 employer queries per profile for 30 days, or
-one day for an empty result. Check the two statuses in your local report.
+- **History** queries can reveal employers, roles, schools, training or
+  volunteer organizations. Check even short topics before approving them.
+- **Hiring company** queries can reveal your interest in an employer.
+  [Choose board account names](autopilot.md#research-a-hiring-company-online)
+  separately. Only a verified opening with a matching account can trigger
+  its approved query. JobHawk keeps your work history out of that query.
+
+| Research source | What leaves your computer |
+| --- | --- |
+| Wikipedia | A short topic goes to `en.wikipedia.org/w/rest.php/v1/search/page` through [MediaWiki REST](https://www.mediawiki.org/wiki/API:REST_API/Reference/Sample_code:Search_pages/en). Treat results as basic background. A board name such as `papermuseum` may match the wrong organization or nothing at all. |
+| [SearXNG](https://docs.searxng.org/dev/search_api.html) | The full approved query goes to `http://127.0.0.1:8080/search`. Enable JSON and review which upstream engines receive it before approval. |
+| Exa | With Exa discovery and no separate research provider list, approved queries go only to `mcp.exa.ai`. Previous approvals never extend to Wikipedia or SearXNG. |
+
+### When a lookup has no results
+
+Each run can check one history topic and one hiring company. With Wikipedia
+or SearXNG, JobHawk tries providers in order until one returns usable
+snippets. An empty response, error or rate limit can move the same topic
+to the next approved provider. A failed or rate-limited provider is skipped
+for the rest of that run, including SearXNG if it failed during discovery.
+
+If discovery fails entirely, online lookups pause. With Exa research,
+lookups also pause when Exa discovery fails, is skipped or hits a rate limit.
+
+When providers run out, check `errors` and the two research statuses in
+the local report. `unavailable` can mean no usable results or no verified
+posting. JobHawk never follows result links or adds an unapproved source.
+It remembers up to 64 hiring company queries per profile, normally for
+30 days with results or one day for an empty search. A provider failure
+alone doesn't count as a completed Wikipedia or SearXNG search. The next
+run gives another eligible employer a turn before retrying that lookup.
+
+If a CV topic changes, review the new query in setup. Separately approved
+hiring company checks can continue. Changing research providers keeps
+your saved questions and starts a fresh set of search results.
+
 Read the findings and source links with
 `jobhawk profile "analyst.docx" --role "Project Manager" --save`,
 using the same role and CV version as setup. Confirm the company and dates
 before relying on a snippet. No one else's experience becomes your own.
 
-The assistant can also compare public employer descriptions and team
-accounts you authorize. Ask for a LinkedIn headline, an About section and
-two examples to feature. For GitHub, choose a public sample you own, write
+### Use verified examples on your profile
+
+With your approval of the exact searches, an assistant can also compare
+public employer descriptions and team accounts. Ask for a LinkedIn headline,
+an About section and two examples to feature. For GitHub, choose a public sample you own, write
 how to reproduce it, and [pin it to your profile](https://docs.github.com/en/account-and-profile/how-tos/profile-customization/pinning-items-to-your-profile).
 Use synthetic data for any example based on confidential work. No public
 profile is edited automatically.

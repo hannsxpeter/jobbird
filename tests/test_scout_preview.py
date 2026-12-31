@@ -72,7 +72,8 @@ class ScoutPreviewTests(unittest.TestCase):
                 flags = [arg for p in providers for arg in ("--provider", p)]
                 self.invoke(*flags, "--crawlee", "--limit", "4")
                 self.discover.assert_called_once_with(CV, hits=None, limit=4, crawl=True, providers=providers,
-                                                      board_ids=list(BOARDS) if "boards" in providers else [])
+                                                      board_ids=list(BOARDS) if "boards" in providers else [],
+                                                      evidence=[])
 
     def test_incomplete_search_with_leads_succeeds_and_displays_errors(self):
         url = "https://museum.example/jobs/analyst"

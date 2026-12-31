@@ -38,38 +38,84 @@ For a mix of web results, remote jobs and LinkedIn hiring posts, use
 
 ## Preview search sources
 
-Try one read-only search before [setting up Autopilot](autopilot.md#choose-search-sources).
-The local CLI uses only the sources you select for this run. It saves
-no history, changes no plan and never applies. MCP and `watch` keep
-their existing sources.
+To find employers without a company list or Exa, try this from the
+[downloaded folder](local.md#try-a-search). This local preview saves no
+history, changes no [Autopilot plan](autopilot.md#choose-search-sources)
+and never applies. MCP and `watch` keep their existing sources.
 
 ```sh
-python3 -m jobhawk scout "$HOME/Documents/resume.docx" --no-exa
+python3 -m jobhawk scout "path/to/resume.docx" --discover-companies
 ```
 
-`--no-exa` searches [Himalayas](https://himalayas.app) for remote leads,
-then checks up to six public employer boards. See `jobhawk scout --help`
-for the starter list. It covers only those employers. Keep the original Himalayas
-links and credit when sharing its leads. Check each one manually.
+| Choose after the resume path | Sources in order |
+| --- | --- |
+| No option | Exa only, for the web and targeted searches above |
+| `--discover-companies` | Directory, Himalayas, starter boards |
+| `--no-exa` alone | Himalayas, starter boards |
+| `--provider directory` | Directory and the public boards it selects |
 
-To try a broader search first, enable JSON in your local SearXNG at
-`http://127.0.0.1:8080/search`. It forwards your generic role query to
-other engines. Review the upstreams and exclude Exa if you want to avoid it.
+`--discover-companies` is short for
+`--provider directory --provider himalayas --provider boards`.
+Adding `--no-exa` to the shortcut gives the same order. For a custom
+order, use `--provider` once per source without either shortcut. Choose
+from `exa`, `searxng`, `directory`, `himalayas` and `boards`. Put `boards`
+last if included. Keep [saved results](#use-another-search-engine)
+(`--index`) separate from all these options.
+
+### How JobHawk finds companies
+
+[Open Jobs Data](https://github.com/ConorsCode/open-jobs-data) publishes
+a daily public directory with links to employer listings. It leans toward
+tech jobs and can miss employers or include jobs that have closed.
+
+1. JobHawk downloads the same [CSV](https://raw.githubusercontent.com/ConorsCode/open-jobs-data/main/data/jobs.csv)
+   for everyone from `raw.githubusercontent.com`. It sends no search terms.
+2. On your computer, it matches job titles to the role and its synonyms.
+   It ranks distinct boards using the title match and skills shared with
+   the title or department. A preview selects up to six top boards.
+3. JobHawk uses public board IDs to request current listings from
+   `boards-api.greenhouse.io`, `api.ashbyhq.com` or `api.lever.co`.
+   It never opens the directory links. Only listings returned by the boards
+   can appear as jobs from this step.
+
+In `--json` output, check `directory.eligible` for the number of matching
+boards and `directory.selected` for the IDs chosen this time. Selection doesn't
+guarantee a successful read. [Autopilot can rotate through the list](autopilot.md#choose-search-sources).
+The separate `boards` source uses the [six starter boards](autopilot.md#choose-search-sources)
+in a preview, even if none match the directory.
+
+### What other services receive
+
+Exa (`mcp.exa.ai`) receives a generic role and standard search terms.
+[Himalayas](https://himalayas.app) receives a generic role. Keep the
+original Himalayas links and credit when sharing its remote leads. Check
+each one manually. Discovery keeps your CV, skill list and contact details
+local. Services can see your network address. Board requests can reveal
+your interest in an employer.
+
+For optional [SearXNG](https://docs.searxng.org/dev/search_api.html),
+use your own instance at `http://127.0.0.1:8080/search`. Enable `json`
+under `search.formats` in `settings.yml`. Review the upstream engines
+that receive your generic role query and exclude Exa if you want to avoid it.
 
 ```sh
-python3 -m jobhawk scout "$HOME/Documents/resume.docx" \
-  --provider searxng --provider himalayas --provider boards --json
+python3 -m jobhawk scout "path/to/resume.docx" \
+  --provider searxng --provider directory --provider boards --json
 ```
 
-Repeat `--provider` in the order you want. Choose each of `exa`, `searxng`,
-`himalayas` and `boards` at most once. Put `boards` last if selected.
-Keep `--provider`, `--no-exa` and `--index` mutually exclusive. Add `--crawlee`
-for separate employer checks. Without it, treat results as unverified.
+### Read the results
 
-Check `coverage` and `errors` for each source. The preview keeps leads
-even if a source fails or hits a rate limit. It exits successfully with
-leads or a completed search with no matches. If no source completes and
-there are no leads, it exits with code 1. Invalid input returns 2.
+Without [`--crawlee`](#verify-the-shortlist-with-crawlee), preview leads
+stay unverified. With it, a complete source with a verified opening stops
+the search. Otherwise JobHawk keeps earlier leads and tries the next
+selected source, even after an empty result, partial response, failure
+or rate limit. When the list runs out, the search ends. It never adds
+another provider to fill a gap.
+
+Check `coverage` and `errors` even if you see jobs. A failed directory
+download can also show zero eligible boards. A preview exits successfully
+with leads or a completed search with no matches. If no source completes
+and there are no leads, it exits with code 1. Invalid input returns 2.
 
 ## Check recent listings
 
@@ -112,6 +158,7 @@ python3 -m venv .venv
 .venv/bin/jobhawk scout "$HOME/Documents/resume.pdf" --crawlee --json
 ```
 
+For default `scout` or supplied results,
 [Python Crawlee](https://crawlee.dev/python/api/class/BasicCrawler) runs a
 local in-memory queue of up to six distinct employer boards, taking turns
 between the supported providers. JobHawk builds the API URLs from
@@ -119,6 +166,11 @@ validated identifiers. The queue uses one worker, the existing bounded
 HTTP reader, no proxy, no login and no automatic retries. It never opens
 search-result links. No search history, browser or paid Apify service is
 needed. Public index availability and provider limits still apply.
+
+With a selected search order, JobHawk checks up to six boards for indexed
+leads separately from the directory and starter boards. It reuses board
+responses across steps in the same pass. A rate limit on a board service
+stops new reads from that service for the pass.
 
 A matching public posting replaces the snippet before ranking. A
 different job code, ambiguous match, missing record or unavailable feed

@@ -4,7 +4,7 @@ from contextlib import closing
 import http.client
 from urllib.parse import urlencode, urlsplit
 
-from . import boards, discovery, fit, hunt, ledger, resume, search, sources, webindex, workable
+from . import boards, directory, discovery, fit, hunt, ledger, resume, search, sources, webindex, workable
 
 
 _ERRORS = (boards.BoardError, OSError, http.client.HTTPException, ValueError, RecursionError)
@@ -121,19 +121,22 @@ class _Checks:
     def __init__(self, active):
         self.active = active
         self.cache = {}
+        self.index_reads = 0
         self.limited = set()
         self.workday = set()
         self.blocked_tenants = set()
         self.summary = dict(checked=0, verified=0, failed=0)
 
-    def read(self, provider, slug, wanted=None):
+    def read(self, provider, slug, stage):
         key = provider, slug
+        if not self.active():
+            return "skipped", {}
         if key in self.cache:
             return self.cache[key]
         if provider in self.limited:
             return "rate_limited", {}
-        if not self.active():
-            return "skipped", {}
+        if stage == "index":
+            self.index_reads += 1
         self.summary["checked"] += 1
         try:
             matches = workable.snapshot(slug) if provider == "workable" else hunt._matches(provider, slug, None)
@@ -143,16 +146,16 @@ class _Checks:
             status, matches = _failure(exc), {}
             if status == "rate_limited":
                 self.limited.add(provider)
-        if wanted is not None:  # Direct discovery runs last and visits each pinned board once.
+        if stage != "boards":  # Only pinned boards always run last.
             self.cache[key] = status, matches
         return status, matches
 
     def verify(self, rows, allowed):
         states = set()
         for provider, slug, wanted in hunt._targets(rows).values():
-            if len(self.cache) >= hunt._BOARD_LIMIT and (provider, slug) not in self.cache:
+            if self.index_reads >= hunt._BOARD_LIMIT and (provider, slug) not in self.cache:
                 continue
-            status, matches = self.read(provider, slug, wanted)
+            status, matches = self.read(provider, slug, "index")
             states.add(status)
             if provider == "workable" and status == "ok":
                 matches = workable.match_snapshot(matches, wanted)
@@ -182,13 +185,17 @@ class _Checks:
                 states.add("failed")
         return states
 
-    def direct(self, board_ids, aliases, crawl, closed):
+    def direct(self, stage, board_ids, aliases, crawl, closed):
+        if not board_ids:
+            return [], "empty"
         verified, other, states = [], [], set()
         limit = sources._RANK_LIMIT
         for board_id in board_ids:
             provider, slug = board_id.split(":")
-            status, matches = self.read(provider, slug)
+            status, matches = self.read(provider, slug, stage)
             states.add(status)
+            if status == "skipped":
+                break
             for url, job in matches.items():
                 if not any(search._matches(aliases, job["title"].casefold())):
                     continue
@@ -221,7 +228,8 @@ def _select(leads, coverage):
     return openings
 
 
-def _find(role, providers, board_ids, *, crawl, active, person, reasons, originals, verify_workday):
+def _find(role, providers, board_ids, *, crawl, active, person, reasons, originals, verify_workday,
+          skills, directory_round):
     if type(role) is not str or role not in resume.ROLE_TITLES:
         raise ValueError("Use a supported role.")
     enabled = True
@@ -245,8 +253,13 @@ def _find(role, providers, board_ids, *, crawl, active, person, reasons, origina
         if not permitted():
             break
         try:
-            if provider == "boards":
-                rows, status = checks.direct(board_ids, aliases, crawl, closed)
+            if provider in ("directory", "boards"):
+                ids = board_ids
+                if provider == "directory":
+                    result["directory"] = {"eligible": 0, "selected": []}
+                    result["directory"] = directory.select(aliases, skills, directory_round)
+                    ids = result["directory"]["selected"]
+                rows, status = checks.direct(provider, ids, aliases, crawl, closed)
             elif provider == "himalayas":
                 result["attribution"] = _ATTRIBUTION
                 rows, status = _himalayas(role, aliases, originals, closed), "ok"
@@ -269,7 +282,7 @@ def _find(role, providers, board_ids, *, crawl, active, person, reasons, origina
         verified = False
         for row in rows:
             key = _key(row["url"])
-            if row["status"] == "open" and provider != "boards":
+            if row["status"] == "open" and provider not in ("directory", "boards"):
                 _veto(row, closed)
             verified |= row["status"] == "open"
             if key not in leads or (row["status"] == "open" and leads[key][1]["status"] == "unverified"):

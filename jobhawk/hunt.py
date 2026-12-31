@@ -130,9 +130,11 @@ def _workday(openings, allowed, summary, *, blocked=None):
 
 
 def report(text, *, hits=None, crawl=False, limit=10, role=None, evidence=None, confirmed=(),
-           verify_workday=None, providers=None, board_ids=None, active=None):
+           verify_workday=None, providers=None, board_ids=None, active=None, directory_round=0):
     if type(limit) is not int or not 1 <= limit <= 100:
         raise ValueError("Use a limit from 1 to 100.")
+    if type(directory_round) is not int or directory_round < 0:
+        raise ValueError("Use a nonnegative directory round.")
     if providers is not None:
         from . import routing
 
@@ -156,9 +158,10 @@ def report(text, *, hits=None, crawl=False, limit=10, role=None, evidence=None, 
         from . import fallback
 
         source = "fallback"
+        skills = frozenset(resume.resume_skills(text)) if "directory" in providers and text else frozenset()
         result = fallback._find(role, providers, board_ids, crawl=crawl, active=active,
                                 person=fit.profile(text), reasons=index_checks, originals=originals,
-                                verify_workday=verify_workday)
+                                verify_workday=verify_workday, skills=skills, directory_round=directory_round)
     else:
         source = "supplied" if hits is not None else "exa"
         result = sources.find(role, hits=hits, person=fit.profile(text), _check_reasons=index_checks)

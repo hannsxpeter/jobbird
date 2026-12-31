@@ -11,7 +11,8 @@ import sqlite3
 import stat
 import time
 
-from . import apply, approval, companies, dna, engine, mailapply, platforms, reports, resume, routing, storage
+from . import (apply, approval, companies, directory, dna, engine, mailapply, pay, platforms, reports, research_sources,
+               resume, routing, storage)
 from .config import ENDPOINTS
 
 
@@ -89,7 +90,8 @@ def version(item):
 
 
 def _track(raw, base, auto, acting, research, guest):
-    _fields(raw, ("cv",), ("title", "location", "letter", "search"))
+    _fields(raw, ("cv",), ("title", "location", "letter", "search", "salary"))
+    salary = pay.validate(raw["salary"]) if "salary" in raw else None
     cv, text = _file(base / _line(raw["cv"], 1024), auto)
     default = resume.infer(text, require_title=False).titles
     title = _line(raw.get("title") or (default[0] if default else ""))
@@ -101,6 +103,8 @@ def _track(raw, base, auto, acting, research, guest):
         _line(location, 240)
     letter = _file(base / _line(raw["letter"], 1024))[0] if "letter" in raw else None
     result = dict(cv=cv, title=title, location=location, search=search, letter=letter)
+    if salary is not None:
+        result["salary"] = salary
     profile = dna.build(text, roles=[title])
     result["queries"] = list(dna.queries(profile)) if research else []
     if auto:
@@ -164,12 +168,15 @@ def _search(raw):
 def configure(raw, base, *, offer_research=False):
     _fields(raw, ("tracks",), ("apply", "platforms", "research", "hours", "days", "files", "mail",
                                "sheet", "outreach", "email_applications", "prospect_boards",
-                               "search_providers", "fallback_boards"))
+                               "search_providers", "fallback_boards", "research_providers"))
     search = _search(raw)
-    exa = "exa" in search.get("search_providers", ["exa"])
-    auto, research = raw.get("apply", False), raw.get("research", offer_research and exa)
-    if not exa and (research or raw.get("prospect_boards")):
-        raise ValueError("Online research requires Exa.")
+    if "research_providers" in raw:
+        research_sources.validate(raw["research_providers"])
+        search["research_providers"] = raw["research_providers"].copy()
+    online = "research_providers" in search or "exa" in search.get("search_providers", ["exa"])
+    auto, research = raw.get("apply", False), raw.get("research", offer_research and online)
+    if not online and (research or raw.get("prospect_boards")):
+        raise ValueError("Select research providers to review online research without Exa.")
     proposed = companies.queries(raw.get("prospect_boards", []))
     if type(auto) is not bool or type(research) is not bool or (auto and not apply.available()):
         raise ValueError
@@ -208,7 +215,62 @@ def _offer(action):
     return approval._ask(f"Type {token} to approve. Press Enter to keep this pass local.", token)
 
 
+def _past_grant(providers, queries):
+    return dict(scope=research_sources.SCOPE, providers=providers,
+                requests=[research_sources.requests(q, providers) for q in queries])
+
+
+def _prospect_grant(providers, proposed):
+    return dict(scope=research_sources.SCOPE, providers=providers, queries=proposed,
+                requests={k: research_sources.requests(q, providers) for k, q in proposed.items()})
+
+
+def _show_requests(providers, requests):
+    shown = False
+    for provider in providers:
+        terms = dict.fromkeys(row[provider] for row in requests if row.get(provider))
+        if not terms:
+            continue
+        if provider == "wikipedia":
+            print("Wikipedia | https://en.wikipedia.org/w/rest.php/v1/search/page")
+        elif provider == "searxng":
+            print("SearXNG | http://127.0.0.1:8080/search | The operator chooses the upstream engines "
+                  "that receive these queries. Check those settings before approval.")
+        else:
+            raise ValueError
+        print(*terms, sep="\n")
+        shown = True
+    return shown
+
+
+def _custom_research(plan):
+    providers = plan["research_providers"]
+    print("Research stays local unless approved below. Each approved pass may send one topic per run "
+          "to the listed providers in order until stopped. Results stay private and never count as experience.")
+    past = []
+    for track in plan["tracks"]:
+        grant = track["research_grant"] = _past_grant(providers, track["queries"])
+        past.extend(grant["requests"])
+    print("Past employers and roles | These exact queries may reveal your work or education history.")
+    plan["research"] = _show_requests(providers, past) and _offer("RESEARCH") is True
+    if not plan["research"]:
+        for track in plan["tracks"]:
+            track["queries"] = []
+            track["research_grant"]["requests"] = []
+
+    print("Prospective employers | Analyze verified postings locally. Send only the exact queries below "
+          "when a verified open posting matches the approved board account. This may reveal employer interest.")
+    grant = _prospect_grant(providers, plan.pop("prospect_queries"))
+    plan["prospects"] = None
+    if _show_requests(providers, grant["requests"].values()) and _offer("PROSPECTS") is True:
+        plan["prospects"] = grant
+    print("Research | Past", "approved" if plan["research"] else "local-only",
+          "| Prospective", "approved" if plan["prospects"] else "local-only")
+
+
 def _research(plan):
+    if "research_providers" in plan:
+        return _custom_research(plan)
     if "exa" not in plan.get("search_providers", ["exa"]):
         plan.pop("prospect_queries")
         plan["prospects"] = None
@@ -217,7 +279,7 @@ def _research(plan):
     print("Both research passes run locally. Optional Exa searches recur until stopped. "
           "Results stay in your private profile and never count as your experience.")
     if plan["research"] and any(t["queries"] for t in plan["tracks"]):
-        print("Past employers and roles | Send only these exact queries to Exa, "
+        print("Past employers and roles | Send only these exact queries to Exa at https://mcp.exa.ai, "
               "at most one per run. They may reveal your work and education history.")
         for query in dict.fromkeys(q for t in plan["tracks"] for q in t["queries"]):
             print(query)
@@ -230,7 +292,8 @@ def _research(plan):
     proposed = plan.pop("prospect_queries")
     plan["prospects"] = None
     if proposed:
-        print("Prospective employers | Send only these exact queries to Exa, at most one per run, "
+        print("Prospective employers | Send only these exact queries to Exa at https://mcp.exa.ai, "
+              "at most one per run, "
               "when a verified open posting matches the board identifier. This may reveal employer interest.")
         for query in proposed.values():
             print(query)
@@ -254,6 +317,13 @@ def _disclose_search(plan):
                   "Enable JSON locally. The operator chooses which upstream engines receive the search.")
         elif provider == "himalayas":
             print("Himalayas | Send the generic role to https://himalayas.app for manual leads.")
+        elif provider == "directory":
+            print("Directory | Download the same public CSV for everyone without search terms from", directory.URL)
+            print("Match board IDs locally using the role and CV skills. Employers can change on every pass. "
+                  "We rotate through up to 6 matching boards per pass, separately from pinned boards. "
+                  "Request listings by board ID only. SEARCH grants discovery only.")
+            for name in ("greenhouse", "ashby", "lever"):
+                print(name, "| https://" + ENDPOINTS[name][0])
         elif provider == "boards":
             print("Public boards | Request listings by board ID only. Match the role locally.")
             for item in plan["fallback_boards"]:
@@ -288,22 +358,29 @@ def setup(args):
         raise ValueError("Use your own interactive terminal.")
     storage.directory(Path.home().resolve())
     cv = args.cv or args.cv_path
-    defaults = not (args.plan or args.no_exa or args.provider)
+    defaults = not (args.plan or args.provider)
     if args.plan:
-        if cv or args.apply or args.platform or args.research or args.title or args.location:
+        if (cv or args.apply or args.platform or args.research or args.title or args.location
+                or args.research_provider or args.prospect_board):
             raise ValueError
         raw = read_json(args.plan)
         plan = configure(raw, args.plan.resolve().parent, offer_research=True)
     else:
-        providers = args.provider or (["himalayas", "boards"] if args.no_exa else ["exa", "himalayas", "boards"])
-        if not cv or (args.platform and not args.apply) or (args.research and "exa" not in providers):
+        providers = args.provider or ["exa", "himalayas", "boards"]
+        if not cv or (args.platform and not args.apply):
             raise ValueError
         location = args.location or ""
         if args.apply and not location:
             location = input("Exact job location to allow, such as Remote: ").strip()
-        plan = configure({"tracks": [{"cv": str(cv), "title": args.title, "location": location}],
-                          "apply": args.apply, "search_providers": providers,
-                          **({"platforms": args.platform} if args.platform else {})}, Path.cwd(), offer_research=True)
+        raw = dict(tracks=[dict(cv=str(cv), title=args.title, location=location)],
+                   apply=args.apply, search_providers=providers, prospect_boards=args.prospect_board)
+        if args.platform:
+            raw["platforms"] = args.platform
+        if args.research:
+            raw["research"] = True
+        if args.research_provider:
+            raw["research_providers"] = args.research_provider
+        plan = configure(raw, Path.cwd(), offer_research=True)
     print("Proposed recurring plan. The runner can act until stopped. Local files include private information.")
     print(json.dumps(plan, indent=2, ensure_ascii=True))
     print("This replaces any active local plan.")
@@ -340,9 +417,10 @@ def setup(args):
         print("ENABLE approves these recurring searches and the plan above.")
     confirm("ENABLE")
     from . import profiles
+    research = dict(research_providers=plan["research_providers"]) if "research_providers" in plan else {}
     for track in plan["tracks"]:
         text, _ = read_cv(track)
-        profiles.refresh(text, track, jobs=[], prospects=plan["prospects"])
+        profiles.refresh(text, pay.without_salary(track), jobs=[], prospects=plan["prospects"], **research)
     folder = root()
     if plan["apply"] or plan["outreach"] or plan.get("email_applications"):
         engine.initialize(private(folder / "pacing"))
@@ -387,6 +465,25 @@ def dispatch(token, plan, due):
         yield bool(token and row == (token, json.dumps(plan), due) and time.time() < due)
 
 
+def _check_research(plan):
+    if "research_providers" not in plan:
+        if any("research_grant" in track for track in plan["tracks"]):
+            raise ValueError
+        return
+    providers = plan["research_providers"]
+    research_sources.validate(providers)
+    for track in plan["tracks"]:
+        queries = track["queries"]
+        if (type(queries) is not list or len(queries) > 12 or (queries and plan["research"] is not True)
+                or track.get("research_grant") != _past_grant(providers, queries)):
+            raise ValueError
+    prospects = plan["prospects"]
+    if prospects is not None:
+        proposed = companies.queries(list(prospects["queries"]))
+        if prospects != _prospect_grant(providers, proposed):
+            raise ValueError
+
+
 def claim(expected=None):
     """Reserve a whole pass before searching so two schedulers cannot duplicate delivery."""
     with _state() as db:
@@ -398,12 +495,16 @@ def claim(expected=None):
         plan = json.loads(data)
         if "search_providers" in plan or "fallback_boards" in plan:
             routing.validate(plan.get("search_providers"), plan.get("fallback_boards"))
+        _check_research(plan)
+        rotate = "directory" in plan.get("search_providers", [])
+        if rotate and (type(slot) is not int or slot < 0):
+            raise ValueError
         now = int(time.time())
         if now < due:
             return token, plan, None, due
         due = now + 1 + plan["hours"] * 3600
         db.execute("UPDATE plan SET slot=slot+1, next_run=? WHERE id=1", (due,))
-        return token, plan, slot % len(plan["tracks"]), due
+        return token, plan, slot if rotate else slot % len(plan["tracks"]), due
 
 
 def remember(token, run_id):

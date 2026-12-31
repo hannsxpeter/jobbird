@@ -18,6 +18,7 @@ account setup in JobHawk.
   optional mail alerts, [recurring searches](assistants.md#repeat-a-search)
   and connecting JobHawk tools to a compatible assistant.
 - [Local setup](local.md) covers installation and [upgrading to JobHawk](local.md#upgrading-to-jobhawk).
+- [Find employer boards without a company list](platforms.md#how-jobhawk-finds-companies) or [choose sources for optional company research](autopilot.md#choose-research-sources).
 - [Check recent listings](platforms.md#check-recent-listings) on Arbeitnow and Remotive.
 - [Search coverage](platforms.md) explains how general web searches and
   targeted board checks work together.

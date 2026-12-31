@@ -10,8 +10,9 @@ import unicodedata
 from xml.sax.saxutils import escape
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from . import pay
 from .delivery import _append, email, validate_email, validate_sheet
-from .routing import PROVIDERS
+from . import routing
 
 
 __all__ = ["rows", "export", "render", "email", "sheet", "validate_email", "validate_sheet"]
@@ -50,7 +51,7 @@ def _items(values):
     return values.copy()
 
 
-def _snapshot(report):
+def _snapshot(report, *, local=False):
     if type(report) is not dict:
         raise ValueError("Expected a JobHawk report.")
     info = {key: _text(report.get(key, "")) for key, _, _ in _COLUMNS[-3:]}
@@ -66,6 +67,10 @@ def _snapshot(report):
         size += sum(map(len, job.values()))
         if size > 2_000_000:
             raise ValueError("Report exceeds two million characters.")
+        # Only the local digest can see this field. All spreadsheet formats
+        # and the email digest share the fixed column projection above.
+        if local is True and "salary" in raw:
+            job["salary"] = raw["salary"]
         jobs.append(job)
     return info, jobs
 
@@ -123,6 +128,18 @@ def used_himalayas(parts):
     return type(part) is dict and part.get("status") not in (None, "skipped")
 
 
+def directory_summary(selection):
+    """Show selected board IDs only in local previews and reports."""
+    if type(selection) is not dict or selection.keys() != {"eligible", "selected"}:
+        raise ValueError
+    eligible, selected = selection["eligible"], selection["selected"]
+    if type(selected) is not list or type(eligible) is not int or not len(selected) <= eligible <= 10**9:
+        raise ValueError
+    if selected:
+        routing.validate(["boards"], selected)
+    return f"Directory | {eligible} eligible | Selected " + (", ".join(selected) or "none")
+
+
 def _coverage(parts):
     if type(parts) is not dict or len(parts) > 100:
         raise ValueError("Use up to 100 coverage entries.")
@@ -138,17 +155,18 @@ def _coverage(parts):
             value = str(part)
         else:
             continue
-        if name in PROVIDERS and type(accepted) is int and 0 <= accepted <= 10**9:
+        if name in routing.PROVIDERS and type(accepted) is int and 0 <= accepted <= 10**9:
             value += f" ({accepted} accepted)"
         labels.append(f"{_short(_text(name), 30)} {value}")
-    if len(labels) > 4:
-        labels = labels[:4] + [f"{len(labels) - 4} more sources"]
+    limit = len(routing.PROVIDERS) if "directory" in parts else 4
+    if len(labels) > limit:
+        labels = labels[:limit] + [f"{len(labels) - limit} more sources"]
     return " | ".join(labels)
 
 
 def render(report: dict, *, local=True) -> str:
     """Show recorded outcomes separately and prioritize unresolved actions."""
-    info, jobs = _snapshot(report)
+    info, jobs = _snapshot(report, local=local)
     counts = Counter(job["status"] for job in jobs)
     lines = [" | ".join(["JobHawk"] + [_short(v, 48) for v in info.values() if v]),
              " | ".join([f"{len(jobs)} job" + ("" if len(jobs) == 1 else "s")] +
@@ -157,6 +175,8 @@ def render(report: dict, *, local=True) -> str:
         lines.append("Coverage | " + coverage)
         if used_himalayas(report["coverage"]):
             lines.append(HIMALAYAS)
+    if local and "directory" in report:
+        lines.append(directory_summary(report["directory"]))
     if local and (research := report.get("research")):
         states = ("local-only", "pending", "done", "unavailable")
         if type(research) is not dict or any(research.get(k) not in states for k in ("past", "prospective")):
@@ -178,13 +198,23 @@ def render(report: dict, *, local=True) -> str:
     ordered = [group[0] for group in groups if group]
     ordered.extend(job for group in groups for job in group[1:])
     digest = "\n".join(lines)
-    remaining = len(jobs)
+    entries = []
+    budget = 3950 - len(digest)  # Leave room for an omission count.
     for job in ordered[:8]:
         entry = "\n\n" + _details(job)
-        if len(digest) + len(entry) > 3950:  # Leave room for an omission count.
+        if len(entry) > budget:
             break
+        entries.append(entry)
+        budget -= len(entry)
+    # Never displace action details to make space for an estimate.
+    for index, entry in enumerate(entries):
         digest += entry
-        remaining -= 1
+        if "salary" in ordered[index]:
+            line = "\n" + pay.describe(ordered[index]["salary"])
+            if len(line) <= budget:
+                digest += line
+                budget -= len(line)
+    remaining = len(jobs) - len(entries)
     if remaining:
         noun = "job" if remaining == 1 else "jobs"
         digest += f"\n\n{remaining} more {noun} in the full report."

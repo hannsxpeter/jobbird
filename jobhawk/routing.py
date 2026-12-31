@@ -3,7 +3,7 @@
 from .config import Board
 
 
-PROVIDERS = ("exa", "searxng", "himalayas", "boards")
+PROVIDERS = ("exa", "searxng", "himalayas", "directory", "boards")
 DEFAULT_BOARDS = ("greenhouse:gitlab", "ashby:linear", "lever:waabi",
                   "greenhouse:reddit", "ashby:notion", "lever:veeva")
 

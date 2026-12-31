@@ -118,7 +118,14 @@ class GuidanceTests(unittest.IsolatedAsyncioTestCase):
         ):
             self.data.write_text(json.dumps(payload), encoding="utf-8")
             result = json.loads(self.run_cli(*args, "--json"))
-            self.assertEqual(result["jobs"], jobs)
+            expected = jobs
+            if args[0] == "scout":
+                # Local pay metadata must leave the selected jobs, ranking and trends intact.
+                unknown = dict(expected=None, currency=None, minimum=None, range=None, range_currency=None,
+                               basis="none", market=None, source="No matching annual reference",
+                               method="No estimate", warnings=[])
+                expected = [dict(job, salary=unknown) for job in jobs]
+            self.assertEqual(result["jobs"], expected)
             self.assertIn("trends", result)
             from jobhawk import coach
             self.assertEqual(result["trends"], coach.trends(jobs))

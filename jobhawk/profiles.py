@@ -8,7 +8,8 @@ import sqlite3
 import time
 from urllib.parse import urlsplit
 
-from . import apply, ats, boards, companies, context, dna, draft, plans, resume, suitability, webindex
+from . import (apply, ats, boards, companies, context, dna, draft, pay, plans, research_sources,
+               resume, suitability, webindex)
 
 
 # An anchor in the person's own record is required. The second pattern
@@ -130,10 +131,17 @@ def confirmed(track):
 
 
 def refresh(text, track, *, active=None, postings=(), gaps=(), review=False, errors=None,
-            jobs=None, prospects=None, guard=None, limited=False):
-    """Save private notes. A run may spend one approved query on each separate stream."""
+            jobs=None, prospects=None, guard=None, limited=False, research_providers=None, unavailable=()):
+    """Save private notes. A run may spend one approved topic on each separate stream."""
     if review and not apply._terminal():
         raise ValueError
+    if research_providers is not None:
+        research_sources.validate(research_providers)
+        research_providers = research_providers.copy()
+    if type(unavailable) not in (list, tuple) or len(unavailable) > len(research_sources.PROVIDERS):
+        raise ValueError
+    if unavailable:
+        research_sources.validate(list(unavailable))
     folder = _folder(track["cv"]["sha256"])
     lock = folder / "snapshot.sqlite3"
     if not lock.exists() and not lock.is_symlink():
@@ -143,7 +151,7 @@ def refresh(text, track, *, active=None, postings=(), gaps=(), review=False, err
     with closing(sqlite3.connect(str(lock), timeout=45)) as db, db:
         db.execute("BEGIN IMMEDIATE")
         profile = _update(folder, text, track, active, postings, gaps, errors if errors is not None else [],
-                          jobs, prospects, guard, limited)
+                          jobs, prospects, guard, limited, research_providers, set(unavailable))
     # Never hold the snapshot lock while waiting for a person. Answers have
     # their own transaction and cannot overwrite a later research update.
     prompts = profile["questions"].copy()
@@ -162,24 +170,63 @@ def refresh(text, track, *, active=None, postings=(), gaps=(), review=False, err
     return profile
 
 
-def _update(folder, text, track, active, postings, gaps, errors, jobs, prospects, guard, limited):
-    directory, prior = _snapshot(folder, track["title"])
-    profile = dna.build(text, roles=[track["title"]], context=prior.get("context", []))
-    done = profile["searched"] = prior.get("searched", [])
+def _history(track, providers):
+    """Validate the saved grant separately from changes to the current topic list."""
     approved = track.get("queries", [])
-    offline = jobs is None and active is None and "queries" not in track
+    if (type(approved) is not list or len(approved) > 12
+            or any(type(q) is not str or not 1 <= len(q) <= 256 for q in approved)
+            or len(set(approved)) != len(approved)):
+        return None
+    if providers is None:
+        return None if "research_grant" in track else dict.fromkeys(approved)
+    requests = [research_sources.requests(q, providers) for q in approved]
+    expected = dict(scope=research_sources.SCOPE, providers=providers, requests=requests)
+    if "queries" in track and all(requests) and track.get("research_grant") == expected:
+        return dict(zip(approved, requests))
+    return None
 
-    def lookup(query, *, cache_failure=False):
+
+def _update(folder, text, track, active, postings, gaps, errors, jobs, prospects, guard, limited,
+            providers, unavailable):
+    directory, prior = _snapshot(folder, track["title"])
+    offline = jobs is None and active is None and "queries" not in track
+    route = dict(scope=research_sources.SCOPE, providers=providers) if providers is not None else None
+    if offline:
+        route = prior.get("research_route")
+    elif route != prior.get("research_route"):
+        prior = {"questions": prior.get("questions", [])}
+    profile = dna.build(text, roles=[track["title"]], context=prior.get("context", []))
+    if route is not None:
+        profile["research_route"] = route
+    done = profile["searched"] = prior.get("searched", [])
+    approved = _history(track, providers)
+    dispatched = False
+
+    def dispatch(exchange, *args):
+        nonlocal limited, dispatched
+        if not limited and active() is True:
+            time.sleep(7)
+            if active() is True:
+                # The plan lock covers the last authorization check through each bounded request.
+                permit = guard() if guard is not None else nullcontext(jobs is None and providers is None)
+                with permit as allowed:
+                    if allowed is True:
+                        dispatched = True
+                        return exchange(*args)
+        limited = True
+        return None
+
+    def lookup(query, *, cache_failure=False, attempts=None):
         nonlocal limited
-        if not active or limited or active() is not True:
-            return None
-        time.sleep(7)
-        if active() is not True:
-            return None
+        if providers is not None:
+            try:
+                return research_sources.search(query, attempts, dispatch, unavailable, errors)
+            except (OSError, ValueError, sqlite3.Error):
+                limited = True
+                errors.append("Could not confirm public research authorization.")
+                return None
         try:
-            # The plan lock covers the last authorization check through the bounded request.
-            with guard() if guard is not None else nullcontext(jobs is None) as allowed:
-                return _lookup(query) if allowed is True else None
+            return dispatch(_lookup, query)
         except webindex.RateLimited:
             limited = True
             errors.append("Exa rate limited. Stopped public research for this pass.")
@@ -187,27 +234,35 @@ def _update(folder, text, track, active, postings, gaps, errors, jobs, prospects
             errors.append("Public research unavailable this pass.")
             return [] if cache_failure else None
 
+    def custom_prospect(query, *, attempts):
+        nonlocal dispatched
+        dispatched = False
+        hits = lookup(query, attempts=attempts)
+        return hits, dispatched
+
     past = profile["past"] = dict(status="local-only")
     if offline:
         past.update(prior.get("past", {}))
+    elif approved is None or (approved and list(approved) != dna.queries(profile)):
+        errors.append("Research topics or providers changed. Review them in setup.")
+        past["status"] = "unavailable"
+        if approved is None:
+            limited = True
+            prospects = None
     elif approved:
-        if dna.queries(profile) != approved:
-            errors.append("Research topics changed. Review them in setup.")
-            past["status"] = "unavailable"
+        pending = [q for q in approved if q not in done]
+        failed = limited
+        if pending and active and not limited:
+            hits = lookup(pending[0], attempts=approved[pending[0]])
+            failed = hits is None
+            if hits is not None:
+                profile["context"].extend(hits)
+                done.append(pending.pop(0))
+        past.update(completed=len(approved) - len(pending), total=len(approved))
+        if pending:
+            past["status"] = "unavailable" if failed else "pending"
         else:
-            pending = [q for q in approved if q not in done]
-            failed = limited
-            if pending and active and not limited:
-                hits = lookup(pending[0])
-                failed = hits is None
-                if hits is not None:
-                    profile["context"].extend(hits)
-                    done.append(pending.pop(0))
-            past.update(completed=len(approved) - len(pending), total=len(approved))
-            if pending:
-                past["status"] = "unavailable" if failed else "pending"
-            else:
-                past["status"] = "done" if profile["context"] else "unavailable"
+            past["status"] = "done" if profile["context"] else "unavailable"
     past["roles"] = companies.past(profile)
     cache = profile["employer_cache"] = prior.get("employer_cache", {})
     if jobs is None:
@@ -217,9 +272,11 @@ def _update(folder, text, track, active, postings, gaps, errors, jobs, prospects
         postings = [(body, job["url"]) for job, body, account in rows]
         urls = {url for body, url in postings}
         gaps = [(gap, url) for gap, url in gaps if url in urls]
+        prospect_lookup = lookup if providers is None else custom_prospect
         profile["prospective"] = companies.prospective(
-            rows, cache, prospects, lookup if active and not limited else None,
-            anchors=list(_anchors(profile)), waiting=active is None and not limited)
+            rows, cache, prospects, prospect_lookup if active and not limited else None,
+            anchors=list(_anchors(profile)), waiting=active is None and not limited,
+            research_providers=providers, cursor=prior.get("prospective", {}).get("cursor", 0))
     prompts = {i["question"]: i for i in prior.get("questions", [])}
     prompts.update((i["question"], i) for i in questions(profile, postings))
     for gap, source in gaps:
@@ -242,7 +299,7 @@ def _show_research(profile):
         print(ascii(hit["topic"]), "|", ascii(hit["url"]), "|", ascii(hit["summary"]))
     print("Prospective employers |", profile["prospective"]["status"])
     if any(job["status"] == "local-only" for job in profile["prospective"]["jobs"]):
-        print("For optional Exa research, add selected board identifiers (2 to 40 ASCII letters) "
+        print("For optional public research, add selected board identifiers (2 to 40 ASCII letters) "
               "to prospect_boards in your private plan and review the exact queries in setup.")
     for job in profile["prospective"]["jobs"]:
         print(ascii(job["company"]), "|", ascii(job["title"]), "|", ascii(job["url"]), "|", job["status"])
@@ -257,9 +314,12 @@ def _show_research(profile):
 
 
 def command(args):
+    salary = pay.load(args.salary_profile)
+    location = plans._line(args.location, 240) if args.location is not None else ""
     raw, text = resume.read_document(args.resume)
     profile = dna.build(text, roles=args.role)
     title = args.role[0] if args.role else next((r["title"] for r in profile["roles"]), "")
+    salary_title = title if args.role else pay.profile_title(text, profile)
     if args.draft and (not args.review or args.draft.exists() or args.draft.is_symlink()):
         raise ValueError
     if args.review and args.json:
@@ -284,11 +344,14 @@ def command(args):
         profile["suitability"] = suitability.assess(text, title, body, confirmed=facts)
     if args.draft:
         draft.write(args.draft, text, profile["confirmed"])
+    # The local display is assembled only after saving DNA and writing any draft.
+    profile = dict(profile, salary=pay.estimate(salary_title, location, text=text, profile=salary, supplied=body))
     if args.json:
         print(json.dumps(profile))
     else:
         from .cli import _readiness
         print(*_readiness(profile), sep="\n")
+        print(pay.describe(profile["salary"]))
         if args.save and not args.review:
             _show_research(profile)
         for key in ("checks", "fixes", "matched", "missing"):

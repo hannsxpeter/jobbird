@@ -42,10 +42,18 @@ def fetch(board: Board):
 
 
 def _fetch_json(host: str, path: str):
+    try:
+        return json.loads(_fetch_bytes(host, path, "application/json").decode("utf-8"))
+    except (ValueError, RecursionError) as exc:
+        raise BoardError("Invalid JSON response") from exc
+
+
+def _fetch_bytes(host: str, path: str, accept: str):
+    """Share the fixed-host GET and response limits with the public CSV directory."""
     deadline = monotonic() + 15
     connection = http.client.HTTPSConnection(host, timeout=8)
     try:
-        connection.request("GET", path, headers={"Accept": "application/json"})
+        connection.request("GET", path, headers={"Accept": accept})
         with connection.getresponse() as response:
             if response.status != 200:  # Includes redirects. Never follow a supplied URL.
                 raise BoardError(f"HTTP {response.status}")
@@ -64,13 +72,11 @@ def _fetch_json(host: str, path: str):
                     raise BoardError("Response exceeds 16 MiB")
             if length is not None and len(body) != length:
                 raise BoardError("Incomplete response")
-        return json.loads(body.decode("utf-8"))
+        return body
     except TimeoutError as exc:
         raise BoardError("Request timed out") from exc
     except (OSError, http.client.HTTPException) as exc:
         raise BoardError("Could not read board") from exc
-    except (ValueError, RecursionError) as exc:
-        raise BoardError("Invalid JSON response") from exc
     finally:
         connection.close()
 

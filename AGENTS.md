@@ -16,11 +16,22 @@ and public LinkedIn job listings and hiring posts.
 Send only a generic role to Exa, SearXNG or Himalayas for discovery.
 Keep [scout previews](docs/platforms.md#preview-search-sources) local to
 the CLI, read-only and limited to the explicitly selected sources.
+`--discover-companies` selects `directory`, `himalayas`, then `boards`.
+`--no-exa` alone still selects only `himalayas` and `boards`.
+Use the [public directory](docs/platforms.md#how-jobhawk-finds-companies)
+only to select up to six board IDs locally. Send no terms to the directory.
+Read listings from fixed public board APIs. Never follow directory links
+or treat directory rows as verified jobs or approved research targets.
 Only the applicant can approve new [Autopilot search sources](docs/autopilot.md#choose-search-sources)
-in interactive setup. Keep plans without `search_providers` on Exa alone.
-Online profile research requires Exa and separate approval of the exact
-public queries in local setup. Never visit LinkedIn or follow index
+in interactive setup. Keep discovery on Exa alone for plans without
+`search_providers`. Keep [Autopilot research](docs/autopilot.md#choose-research-sources)
+local unless the applicant separately approves exact history or prospect
+queries for the listed providers in setup. Without `research_providers`,
+only Exa discovery can offer Exa research. Never extend an old approval
+to Wikipedia, SearXNG or a new query. Never visit LinkedIn or follow
 result URLs automatically. Verify openings independently with employers.
+Keep pay preferences and suggestions out of remote queries, forms,
+emails, Sheets, CSV files and workbooks.
 Use Agent Reach for public search only on explicit opt-in. Keep the public
 backend fixed. Never pass a private document or profile text to it. Prepare
 materials on request, leave submission to the applicant and keep drafts in chat.
@@ -50,8 +61,8 @@ searches or schedules. Test Hunter with fictional, mocked calls only.
   and hiring company research separate from each other and from applicant
   evidence. Never request credentials in chat.
   Test only fictional employers with intercepted browser and API requests.
-- Keep discovery open to any public site. Limit direct network reads to
-  the supported search services and public board APIs during discovery.
+- Keep discovery open to any public site. Limit direct discovery reads to
+  the supported search services, opted-in directory and public board APIs.
   Only a local `feeds` request may read the selected Arbeitnow and Remotive
   listings. Send no search terms. Never follow results or enroll these
   sources in an existing search or plan.

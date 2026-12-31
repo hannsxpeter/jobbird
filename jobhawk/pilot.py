@@ -2,7 +2,6 @@
 
 from contextlib import contextmanager
 from datetime import datetime, timezone
-from functools import partial
 import json
 import os
 from pathlib import Path
@@ -13,8 +12,8 @@ import sys
 from tempfile import NamedTemporaryFile
 import time
 
-from . import (apply, ats, boards, engine, fit, hunt, ledger, mailapply, plans, platforms, priority,
-               profiles, reports, routing, storage, suitability)
+from . import (apply, ats, boards, engine, fit, hunt, ledger, mailapply, pay, plans, platforms, priority,
+               profiles, reports, research_sources, routing, storage, suitability)
 
 _NO_CONTACT = re.compile(
     r"\b(?:no|do not|don['’]t|refrain from|without|avoid|not accept|discourage|prohibit)"
@@ -218,7 +217,10 @@ def _deliver(report, token, plan, active, *, local_only=False):
     if local_only:
         _save(folder, report)
         return
-    guard = partial(plans.dispatch, token, plan, report["next_check"])
+
+    def guard():
+        return plans.dispatch(token, plan, report["next_check"])
+
     mail = plan["mail"]
     if mail and mail.get("report_to"):
         if not active() or not reports.email(mail["account"], mail["service"], mail["report_to"],
@@ -232,7 +234,7 @@ def _deliver(report, token, plan, active, *, local_only=False):
 
 
 def _coverage(result, providers):
-    """Check the discovery source and pause online research only for Exa outages or limits."""
+    """Check the discovery source and return coverage and the legacy Exa pause flag."""
     if result.get("source") != ("fallback" if providers is not None else "exa"):
         raise ValueError
     coverage = result.get("coverage")
@@ -255,8 +257,13 @@ def once(expected=None):
         report = _blank("waiting")
         report["next_check"] = due
         return report
-    track = plan["tracks"][slot]
-    rules = mailapply.for_track(plan, track)
+    # Authorization compares the exact enrolled plan. Keep private pay settings
+    # out of the working copies used by research and applications.
+    working = dict(plan, tracks=[pay.without_salary(item) for item in plan["tracks"]])
+    tracks = plan["tracks"]
+    index = slot % len(tracks)
+    track = working["tracks"][index]
+    rules = mailapply.for_track(working, track)
     display = mailapply.report_track(track) if rules else track
     report = _blank("automatic" if plan["apply"] or plan["outreach"] or plan.get("email_applications") else "review")
     report["next_check"] = due
@@ -268,6 +275,9 @@ def once(expected=None):
     def active():
         return time.time() < due and plans.allowed(token, plan)
 
+    def guard():
+        return plans.dispatch(token, plan, due)
+
     try:
         text, attachment = plans.read_cv(track)
     except (ValueError, OSError):
@@ -275,6 +285,9 @@ def once(expected=None):
         _deliver(report, token, plan, active)
         raise ValueError("Check the saved report.") from None
     evidence, gaps, verified, emails = [], [], [], {}
+    research = {}
+    if "research_providers" in plan:
+        research = dict(research_providers=plan["research_providers"], unavailable=[])
     try:
         if not active():
             raise ValueError
@@ -288,11 +301,20 @@ def once(expected=None):
         search = {}
         if "search_providers" in plan:
             search = dict(providers=plan["search_providers"], board_ids=plan["fallback_boards"], active=active)
+            if "directory" in plan["search_providers"]:
+                search["directory_round"] = slot // len(tracks)
         workday = verify_workday if "workday" in enrolled or workday_tenants else None
         result = hunt.report(text, role=track["search"], crawl=crawl,
                              limit=50, evidence=evidence, confirmed=profiles.confirmed(track),
                              verify_workday=workday, **search)
         report["coverage"], limited = _coverage(result, plan.get("search_providers"))
+        if "directory" in report["coverage"] and "directory" in result:
+            report["directory"] = result["directory"]
+        if research:
+            statuses = {p: part["status"] for p, part in report["coverage"].items()}
+            research["unavailable"] = [p for p in research["research_providers"]
+                                       if statuses.get(p) in ("failed", "rate_limited")]
+            limited = not active() or not any(s in ("ok", "empty", "partial") for s in statuses.values())
         if reports.used_himalayas(report["coverage"]):
             report["attribution"] = reports.HIMALAYAS
         report["errors"].extend(result["errors"])
@@ -316,8 +338,8 @@ def once(expected=None):
         limited = True
         report["errors"].append("Could not complete discovery. Check your network and installation.")
     profile = profiles.refresh(text, track, active=active, limited=limited, jobs=verified,
-                               prospects=plan.get("prospects"), guard=partial(plans.dispatch, token, plan, due),
-                               postings=evidence, gaps=gaps, errors=report["errors"])
+                               prospects=plan.get("prospects"), guard=guard,
+                               postings=evidence, gaps=gaps, errors=report["errors"], **research)
     report["research"] = {kind: profile[kind]["status"] for kind in ("past", "prospective")}
     report["recommendations"].extend(profile["focus"][:1])
     if profile["questions"]:
@@ -325,12 +347,12 @@ def once(expected=None):
     if profile["confirmed"]:
         report["recommendations"].append("Review your confirmed details for the next CV revision.")
     try:
-        _actions(report, plan, track, text, attachment, active, partial(plans.dispatch, token, plan, due),
-                 emails=emails)
+        _actions(report, working, track, text, attachment, active, guard, emails=emails)
     except KeyboardInterrupt:
         report["errors"].append("Interrupted. Check the local record before taking another action.")
         _deliver(report, token, plan, active, local_only=True)
         raise
+    report = dict(report, jobs=pay.annotate(report["jobs"], text, tracks[index].get("salary", {}), evidence))
     _deliver(report, token, plan, active)
     return report
 
@@ -362,10 +384,21 @@ def _demo():
     return report
 
 
+def search_arguments(parser, group):
+    group.add_argument("--no-exa", action="store_true", help="search Himalayas then the starter boards without Exa")
+    group.add_argument("--provider", choices=routing.PROVIDERS, action="append",
+                       help="repeat in search order, boards last. SearXNG requires local JSON on port 8080")
+    parser.add_argument("--discover-companies", action="store_true",
+                        help="search the open jobs directory, Himalayas and starter boards without Exa. "
+                             "Select up to 6 matching directory boards locally")
+
+
 def arguments(commands):
     profile = commands.add_parser("profile", help="build Profile DNA offline", allow_abbrev=False)
     profile.add_argument("resume", type=Path)
     profile.add_argument("--role", action="append", default=[])
+    profile.add_argument("--location", help="job location for a local annual salary estimate")
+    profile.add_argument("--salary-profile", type=Path, help="private salary preferences in a local JSON file")
     profile.add_argument("--job", type=Path, help="compare a local job description and check ATS readiness")
     profile.add_argument("--draft", type=Path, help="with --review, make a new Word CV with selected details")
     profile.add_argument("--save", action="store_true", help="save or load one private role profile")
@@ -375,7 +408,7 @@ def arguments(commands):
     sub = parser.add_subparsers(dest="action", required=True)
     setup = sub.add_parser("setup", allow_abbrev=False,
                            description="With a CV, review recurring discovery through Exa, Himalayas, "
-                                       "then public boards by default. Only a generic role goes to indexes.")
+                                       "then public boards by default. Discovery sends only a generic role to indexes.")
     document = setup.add_mutually_exclusive_group()
     document.add_argument("cv", type=Path, nargs="?")
     document.add_argument("--cv", dest="cv_path", type=Path, metavar="FILE", help="local CV for setup")
@@ -384,15 +417,16 @@ def arguments(commands):
     search = setup.add_mutually_exclusive_group()
     search.add_argument("--plan", type=Path, help="JSON plan with optional search_providers and fallback_boards. "
                         "Omitting search_providers keeps Exa only")
-    search.add_argument("--no-exa", action="store_true", help="use Himalayas then boards and keep research local")
-    search.add_argument("--provider", choices=routing.PROVIDERS, action="append",
-                        help="repeat in search order, boards last. SearXNG requires local JSON on port 8080")
+    search_arguments(setup, search)
     setup.add_argument("--apply", action="store_true")
     setup.add_argument("--platform", choices=tuple(platforms.BROWSER), action="append",
                        help="repeat for the exact --apply allowlist (default Lever only)")
     setup.add_argument("--research", action="store_true",
-                       help="review past employer queries (default with Exa). "
-                            "Add prospect_boards to a JSON plan for hiring companies")
+                       help="review past employer queries when research providers or Exa are selected")
+    setup.add_argument("--research-provider", choices=research_sources.PROVIDERS, action="append",
+                       help="repeat in order for separate research without Exa. Review exact queries in setup")
+    setup.add_argument("--prospect-board", action="append", default=[], metavar="ACCOUNT",
+                       help="repeat for public employer accounts to review for separate research")
     for name in ("run", "demo", "report", "status", "stop"):
         item = sub.add_parser(name, allow_abbrev=False)
         if name == "run":

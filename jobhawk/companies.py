@@ -4,7 +4,7 @@ from itertools import islice
 import re
 import time
 
-from . import context, dna, links, platforms, resume
+from . import context, dna, links, platforms, research_sources, resume
 
 
 # Changing the provider, permitted inputs, template or budget requires fresh setup.
@@ -28,15 +28,18 @@ def queries(accounts):
     return result
 
 
-def _approved(approval):
+def _approved(approval, providers=None):
     """Reject old template permissions, malformed grants and changed query text."""
-    if (type(approval) is not dict or approval.keys() != {"scope", "queries"}
-            or approval["scope"] != SCOPE or type(approval["queries"]) is not dict
+    if (type(approval) is not dict or type(approval.get("queries")) is not dict
             or len(approval["queries"]) > _MAX_QUERIES):
         return {}
-    saved = approval["queries"]
     try:
-        return saved if queries(list(saved)) == saved else {}
+        saved = queries(list(approval["queries"]))
+        expected = dict(scope=SCOPE, queries=saved)
+        if providers is not None:
+            expected.update(scope=research_sources.SCOPE, providers=providers,
+                            requests={k: research_sources.requests(q, providers) for k, q in saved.items()})
+        return expected if approval == expected else {}
     except ValueError:
         return {}
 
@@ -111,11 +114,14 @@ def _needs(job, body, account, anchors):
                 source_lines=list(dict.fromkeys(n for n, _ in related)))
 
 
-def prospective(rows, cache, approval, lookup, *, anchors, waiting=False):
-    """One request per pass. Cache successes for 30 days and empty or failed attempts for one day."""
+def prospective(rows, cache, approval, lookup, *, anchors, waiting=False, research_providers=None, cursor=0):
+    """One topic per pass. Cache successes for 30 days and empty searches for one day."""
     now = int(time.time())
     jobs = [_needs(*row, anchors) for row in rows]
-    approved = _approved(approval)
+    grant = _approved(approval, research_providers)
+    approved = grant.get("queries", {})
+    if type(cursor) is not int or not 0 <= cursor < len(approved):
+        cursor = 0
     pending = {}
     for job in jobs:
         account = job["company"]
@@ -131,9 +137,17 @@ def prospective(rows, cache, approval, lookup, *, anchors, waiting=False):
         if not entry or now - entry["checked"] >= (30 if entry["sources"] else 1) * 86400:
             missing.append(query)
     if missing and lookup:
-        # Unseen accounts first. A repeatedly failing employer cannot starve the others.
-        query = min(missing, key=lambda q: cache.get(q, {}).get("checked", -1))
-        sources = lookup(query, cache_failure=True)
+        if research_providers is None:
+            query = min(missing, key=lambda q: cache.get(q, {}).get("checked", -1))
+            sources = lookup(query, cache_failure=True)
+        else:
+            # Rotate over the approved list even when a failed lookup leaves no cache entry.
+            order = list(approved)
+            account = next(a for a in order[cursor:] + order[:cursor] if approved[a] in missing)
+            query = approved[account]
+            sources, dispatched = lookup(query, attempts=grant["requests"][account])
+            if dispatched:
+                cursor = (order.index(account) + 1) % len(order)
         if sources is not None:
             cache[query] = dict(checked=now, sources=sources)
             missing.remove(query)
@@ -157,4 +171,7 @@ def prospective(rows, cache, approval, lookup, *, anchors, waiting=False):
             status = "pending" if waiting else "unavailable"
         else:
             status = next(s for s in ("pending", "unavailable", "done", "local-only") if s in statuses)
-    return dict(status=status, jobs=jobs)
+    result = dict(status=status, jobs=jobs)
+    if research_providers is not None and cursor:
+        result["cursor"] = cursor
+    return result

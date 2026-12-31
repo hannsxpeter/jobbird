@@ -29,6 +29,14 @@ class OpenSearchTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch("socket.getaddrinfo", side_effect=AssertionError("Unexpected DNS request")))
         self.enterContext(patch("http.client.HTTPSConnection", side_effect=AssertionError("Unexpected HTTP request")))
 
+    def test_callback_never_reads_salary_preferences_or_receives_local_estimates(self):
+        results = []
+        with patch("jobhawk.pay.load", side_effect=AssertionError("Private preferences")):
+            self.assertEqual(cli.main([*self.args, "--salary-profile", "salary.json"], on_report=results.append), 2)
+            self.assertEqual(results, [])
+            self.assertEqual(cli.main(self.args, on_report=results.append), 0)
+        self.assertNotIn("salary", results[0]["jobs"][0])
+
     def test_review_and_ranking_keep_the_same_job_number_without_tracking(self):
         from jobhawk import review, shortlist
 

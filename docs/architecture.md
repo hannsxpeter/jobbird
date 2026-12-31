@@ -10,7 +10,7 @@ flowchart TD
   CV --> Q["Search approved sources"]
   U["Applicant setup"] -->|Choose role, files and sources| Q
   P --> X["Past employers and responsibilities"]
-  U -->|Approve exact history queries| X
+  U -->|Approve history sources and exact queries| X
   X --> E["Questions about missing experience"]
   P --> E
   E -->|Applicant confirms| W["New CV draft"]
@@ -19,9 +19,14 @@ flowchart TD
   U -->|One request per source| Z["Arbeitnow or Remotive listings"]
   Z --> B
   B --> Y["Applicant checks the employer and decides"]
-  Q --> V["Check employer posting"]
+  Q -->|Optional directory download| I["Match role and skills locally"]
+  I -->|Up to six public board IDs| V["Check employer posting"]
+  Q -->|Index or fixed boards| V
+  P --> PAY["Private pay range and suggested ask"]
+  V -->|Reliable posted pay| PAY
+  PAY --> PR["Local estimate in CLI and private JSON"]
   V --> T["Hiring company and current needs"]
-  U -->|Approve exact employer queries| T
+  U -->|Approve prospect sources and exact queries| T
   T --> N["Private profile notes"]
   N -->|Questions for the applicant| E
   N -->|Progress only| R
@@ -163,28 +168,47 @@ flowchart LR
 
 The [one-time CLI preview](platforms.md#preview-search-sources) passes
 the selected providers and starter board IDs to `hunt.report` only for
-`scout --no-exa` or `scout --provider`. It validates the selection before
-reading the CV. It cannot combine those flags with `--index`.
+`scout --discover-companies`, `scout --no-exa` or `scout --provider`.
+It validates the selection before reading the CV. It cannot combine those
+flags with `--index`. The directory shortcut selects `directory`, `himalayas`
+and `boards` in order. `--no-exa` alone selects the last two.
 
 Only [local Autopilot setup](autopilot.md#choose-search-sources) can enroll
 an ordered `search_providers` list and pin direct board IDs in
-`fallback_boards`. Older plans without the list keep the Exa search path.
-`scout`, `watch`, chat and MCP do not inherit the plan.
+`fallback_boards`. Setup with a CV defaults to Exa, Himalayas and the
+starter boards. Plans without the list keep the Exa discovery path.
+`scout`, `watch`, chat and MCP do not inherit the plan. The directory
+and custom source options are local CLI choices.
 
 For a plan with that list, [the runner](../jobhawk/pilot.py) passes
 `providers`, `board_ids` and an `active` callback to [hunt.report](../jobhawk/hunt.py).
-It calls `routing.validate` before any I/O. The internal result uses
+It calls [routing.validate](../jobhawk/routing.py) before provider I/O.
+The internal result uses
 `source="fallback"` and records `coverage` by provider. An Exa HTTP 429
 marks Exa as `rate_limited` even if it returned some leads. Supplied hits
 never trigger fallback, online research or applications.
 
-Exa and local SearXNG search by generic role. SearXNG forwards queries
-to the engines its operator selects. [Himalayas](https://himalayas.app) links stay
-manual. Incomplete searches and searches without verified matches retain
-their leads and continue in order. The final optional `boards` step reads
-the approved public feeds directly, even without Crawlee. Verifying
-indexed leads on canonical boards and approved Workday tenants is separate.
-Neither a lead nor a provider choice authorizes an application or research.
+[Ordered discovery](../jobhawk/fallback.py) keeps leads across partial,
+empty, failed or rate-limited sources. It stops on a complete source with
+a verified opening or when the selected sources run out.
+
+- Exa and local SearXNG search by generic role. SearXNG forwards queries
+  to its configured engines. [Himalayas](https://himalayas.app) leads stay manual.
+- `directory.py` reads a fixed [Open Jobs Data](https://github.com/ConorsCode/open-jobs-data)
+  CSV from `raw.githubusercontent.com` without search terms. It validates
+  the platform, posting ID and link locally. The best title and skill
+  match per board determines order. Only the official board APIs supply
+  listings. No directory URL is fetched as a job.
+- The preview starts at the top. The runner derives `directory_round`
+  from the reserved pass number divided by the track count, rounded down.
+  It selects up to six boards, advancing six places per round and wrapping
+  around. Waiting calls reserve no pass. Local reports show
+  `directory.eligible` and `directory.selected` when the step runs.
+- Fixed `boards` come last. Directory, fixed and indexed board checks
+  have separate limits and share results and throttles for a pass.
+  Without the crawl extra, direct reads produce unverified leads.
+  Approved Workday tenant checks are separate. No discovery result
+  grants permission for research or an application.
 
 ## From a profile to an outcome
 
@@ -195,8 +219,8 @@ Neither a lead nor a provider choice authorizes an application or research.
    [Context](../jobhawk/context.py) proposes public topics. [Profile updates](../jobhawk/profiles.py)
    use [separate company research](../jobhawk/companies.py) to ask about
    previous responsibilities and identify the hiring team's needs. Each pass
-   uses local information first. Public research requires Exa and separate
-   approval of the exact queries during setup. Public information never
+   uses local information first. [Online research](autopilot.md#choose-research-sources)
+   needs separate approvals for history and hiring companies. Public information never
    fills an evidence gap by itself. Only confirmed details can enter a
    [new draft](../jobhawk/draft.py).
 3. [Suitability](../jobhawk/suitability.py) and [ATS checks](../jobhawk/ats.py)
@@ -220,6 +244,32 @@ Neither a lead nor a provider choice authorizes an application or research.
    providers through the same workflow and a second pass. [Mail tests](../tests/test_mailapply.py)
    intercept the connector and verify the exact attachment and recipient.
 
+## Salary estimates
+
+[pay.py](../jobhawk/pay.py) matches the role and location against a
+[local wage table](../jobhawk/examples/wages.json) or a user-supplied
+market reference. The local CLI and Autopilot add estimates after job
+ranking. Autopilot checks the complete approved plan while keeping salary
+preferences out of its working copies for actions. The local report
+retains the estimate. Shared digests and exports omit it.
+
+## Research permissions
+
+Without `research_providers`, only Exa discovery can offer Exa research.
+An explicit ordered list selects Wikipedia, SearXNG or both for research,
+independently of discovery. Setup uses `research_sources.py` to show
+the exact topic for English Wikipedia and the full query for local SearXNG
+when selected. The saved approvals bind those requests to their purpose,
+providers and order. The runner rechecks them. An old approval can't
+authorize a new destination.
+
+Each pass can try one topic per approved purpose. Hiring company lookups
+also require a verified opening on a matching `prospect_boards` account.
+Each request rechecks the active plan. [Provider errors and empty responses](profile-dna.md#when-a-lookup-has-no-results)
+can move the topic to the next approved source. JobHawk never follows
+result links. Cached context stays in the local profile, separate from CV
+evidence. Reports show research progress. Snippets stay in the profile.
+
 ## What gets saved or sent
 
 The [manual upgrade](local.md#upgrading-to-jobhawk) preserves the original
@@ -229,6 +279,7 @@ never combines the two directories.
 
 | Boundary | What happens |
 | --- | --- |
+| [Pay guidance](salary.md) | JobHawk automatically estimates a private range and suggested ask from reliable posted pay or government wage quartiles. Explicit amounts take priority. Pay preferences and suggestions stay out of remote queries, forms, email, Sheets, CSV files and workbooks. |
 | Interview practice and pipeline | The new reports are computed on demand. They write no profile, settings or application records. MCP accepts inline inputs for these tools. The chat host can retain what it receives. |
 | Optional listings | [Feeds](../jobhawk/feeds.py) fetches one batch per selected provider. Role matching and age filters run locally. No feed request carries a CV, a role or personal details. |
 | Timeline | The local [history command](next-steps.md#keep-a-private-timeline) stores anonymous stage changes separately. No background import. The application ledger and duplicate checks are independent. |
@@ -240,6 +291,16 @@ never combines the two directories.
 ## Check a change
 
 Run the [project checks](../AGENTS.md#checks) with fictional data.
+`test_directory.py` checks local selection, rotation, board reads and
+closure evidence. `test_discovery_setup.py` checks the preview, setup
+prompts and approved destinations. [Runner tests](../tests/test_pilot_search.py)
+cover older plans, rotation by track and discovery failures.
+`test_research_sources.py` covers exact queries, denied lookups, provider
+failures and separate caches. [Resume tests](../tests/test_resume.py)
+check specialist job titles and aliases.
+[Salary tests](../tests/test_pay.py) check occupation and location matching,
+explicit pay preferences and the exclusion of private estimates from
+applications and shared reports.
 [Preview tests](../tests/test_scout_preview.py) check source selection,
 status handling and feed credit. [Interface tests](../tests/test_open_search.py)
 compare CLI, MCP and review results. [Source tests](../tests/test_sources.py) cover filtering

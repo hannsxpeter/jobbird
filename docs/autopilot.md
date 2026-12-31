@@ -19,7 +19,13 @@ python3 -m jobhawk autopilot demo
 
 ## First setup
 
-On macOS or Linux, install in a private environment from that folder.
+For a one-time search, [preview the sources](platforms.md#preview-search-sources)
+without setting up a runner. To review leads with a text or DOCX resume,
+you can use `python3 -m jobhawk` in place of `jobhawk` from the downloaded
+folder. Without the crawl extra, leads stay unverified.
+
+For PDF support, verification and optional forms, install in a private
+environment from that folder. On macOS or Linux run these commands.
 
 ```sh
 python3 -m venv .venv
@@ -82,53 +88,65 @@ your plan. A chat-only assistant or an MCP connection cannot run this service.
 
 ## Choose search sources
 
-Setup with a CV path or `--cv` proposes **Exa, then Himalayas, then public
-employer boards**. Review the order and exact boards in your terminal. Only your
-confirmation enables new destinations for recurring searches. Applications,
-email and online research need separate approvals. You can [preview the
-order once with `scout`](platforms.md#preview-search-sources) before setup.
-The preview uses the starter list for `boards` and leaves your plan unchanged.
-
-**Without Exa**, use `--no-exa` for [Himalayas](https://himalayas.app)
-then boards. Company research stays local. This example keeps applications
-manual. To request automatic forms, add `--apply` and review site permissions.
+Setup with a CV path or `--cv` proposes **Exa, then Himalayas, then six
+starter boards**. Review these destinations at `ENABLE`. To find other
+employers without Exa or a list of names, try this review-only plan.
 
 ```sh
-jobhawk autopilot setup --cv "$HOME/Documents/analyst.docx" \
-  --title "Systems Analyst" --location "Remote" --no-exa
+jobhawk autopilot setup --cv "path/to/analyst.docx" --discover-companies
 ```
 
-**To search the web first**, run your own SearXNG at
-`http://127.0.0.1:8080/search` and enable `json` under `search.formats`
-in `settings.yml`. SearXNG forwards searches to other engines. Check
-your upstream choices and exclude Exa before approving this order.
+`--discover-companies` chooses
+`--provider directory --provider himalayas --provider boards`.
+`--no-exa` alone keeps the original Himalayas and starter board search.
+Neither shortcut enables online research or applications. You can
+[preview the same order once](platforms.md#preview-search-sources) before setup.
+
+**Directory rotation.** When the search reaches `directory`, JobHawk
+downloads [Open Jobs Data](https://github.com/ConorsCode/open-jobs-data)
+from `raw.githubusercontent.com` without search terms. The daily directory
+leans toward tech. Its links can be stale. JobHawk matches titles and
+skills locally and requests listings by ID from the [public board services](platforms.md#how-jobhawk-finds-companies).
+It never follows directory links or treats a directory entry as an opening.
+
+You approve a changing set of up to six matching boards per pass, separate
+from any fixed boards. With more than six matches, each role advances six
+places per scheduled turn and wraps around. Boards can repeat. Changes to
+the directory or a skipped step can leave some employers unchecked.
+An early check that returns `waiting` doesn't advance the rotation.
+
+**Custom order.** Repeat `--provider` once per source without either shortcut.
+Choose from `exa`, `searxng`, `directory`, `himalayas` and `boards`.
+Put `boards` last if included. For a web search without Exa, you can use
+your own [SearXNG](https://docs.searxng.org/dev/search_api.html) at
+`http://127.0.0.1:8080/search`. Enable `json` under `search.formats` in
+`settings.yml`. Check which upstream engines will receive queries and
+exclude Exa if you want to avoid it.
 
 ```sh
-jobhawk autopilot setup --cv "$HOME/Documents/analyst.docx" \
-  --provider searxng --provider himalayas --provider boards
+jobhawk autopilot setup --cv "path/to/analyst.docx" \
+  --provider searxng --provider directory --provider himalayas --provider boards
 ```
 
-For a custom order, use `--provider` once per source and leave out
-`--no-exa`. Choose at least one of `exa`, `searxng`, `himalayas` and
-`boards`. Put `boards` last if included. Search services receive a generic
-role. Direct board requests use public board IDs. Your CV and contact
-details stay local during discovery.
+Review explicit source selections at `SEARCH`, including any fixed board
+IDs. Exa, SearXNG and Himalayas receive a generic role for discovery.
+Your CV and contact details stay local during search. `SEARCH` grants
+discovery only. Review any separate permissions before the final `ENABLE`.
 
 **Changing a plan.** Older enrollments and JSON plans without
-`search_providers` keep Exa alone, with no extra calls or prompts.
+`search_providers` keep Exa alone for discovery. Upgrading adds no sources.
 Pause the runner and any schedule before changing sources. Repeat setup
 with a CV as above or edit your private [JSON plan](#multiple-roles-and-file-versions)
-and run `jobhawk autopilot setup --plan "$HOME/Documents/plan.json"`.
+and run `jobhawk autopilot setup --plan "path/to/plan.json"`. With `--plan`,
+put all choices in the file. Setup replaces the active plan when approved.
 Review all recurring permissions before restarting. Keep your existing history.
 
-For a remote search followed by three boards, add these fields alongside
-`tracks`. The same provider order rules apply. Without Exa, remove
-`"research": true` and any entries in `prospect_boards` before setup.
-The `--research` flag also requires Exa.
+For directory discovery followed by remote jobs and three fixed boards,
+add these fields alongside `tracks`. The same provider order rules apply.
 
 ```json
 {
-  "search_providers": ["himalayas", "boards"],
+  "search_providers": ["directory", "himalayas", "boards"],
   "fallback_boards": ["greenhouse:gitlab", "ashby:linear", "lever:waabi"]
 }
 ```
@@ -138,18 +156,23 @@ from Greenhouse, Ashby or Lever. URLs are invalid. Omit `fallback_boards`
 to review a starter list of six. It includes the three above plus
 `greenhouse:reddit`, `ashby:notion` and `lever:veeva`. Setup saves the
 exact list you approve. Omit the field when you leave out `boards`.
+Use `"search_providers": ["directory"]` to check only the boards chosen
+from the directory.
 
 ## Which jobs qualify?
 
 - JobHawk keeps earlier leads and tries the next approved source after a
   failure, rate limit, empty or partial response, or no employer-verified
   matches. A complete search with verified matches stops the sequence.
+  If the list runs out, discovery ends with the leads found so far.
+  JobHawk never adds a source or relaxes verification to fill the list.
   [Himalayas](https://himalayas.app) remote listings always need manual
   review. Keep the credit and original links when sharing results.
-- Direct searches cover only the listed boards and work without Crawlee.
-  Automatic applications still require Crawlee. It can separately check
-  up to six public boards for matches to indexed leads. Other employers
-  can still appear through those searches and qualify for approved applications.
+- Directory and fixed board searches work without Crawlee. Autopilot
+  uses the crawl extra when installed for verification, including separate
+  checks of up to six boards for indexed leads. Automatic applications
+  require it. The fixed boards don't restrict which employers can qualify
+  through other approved sources.
 - Only a **verified opening on an approved site** with the approved title
   (case-insensitive), exact location, strong fit and clear constraints can
   proceed. A broad label like Remote still needs a check for geographic
@@ -190,34 +213,69 @@ A plan alone grants no permission. Changes require setup again.
   `"platforms": ["lever", "greenhouse", "ashby", "workable", "workday"]`
   and remove any sites you don't want. Omitting the list keeps Lever only.
   Use `hours` from 1 to 168 and `days` from 7 to 365. Setup preserves prior waiting periods.
-- [Profile DNA](profile-dna.md#two-kinds-of-company-research) keeps both
-  company checks local without Exa. With Exa, review the exact queries
-  about past employers separately from those about hiring companies.
-  Press Enter to skip either search. Set `"research": false` to skip the
-  past employer prompt. No employer search receives your CV.
+- The example selects the directory for discovery and lists Wikipedia
+  for optional research. With `"research": false` and `"prospect_boards": []`
+  it requests neither online lookup. [Choose research separately](#choose-research-sources).
 - The runner checks the document contents before a search. If you edit a
   file, approve the new version in setup. A document error stops that loop.
   Use `report` for the reason. Earlier history remains in effect.
 
+## Choose research sources
+
+[Profile DNA](profile-dna.md#two-kinds-of-company-research) starts with
+local information. Online lookups are optional. They never verify a job,
+prove experience or authorize contact.
+
+- Without `research_providers`, setup can offer Exa research only if Exa
+  is in the discovery order. Otherwise both checks stay local. Requesting
+  `--research` or a prospect in that case requires a research provider.
+- Use `--research-provider wikipedia`, `--research-provider searxng` or
+  both, once each in the order you want. These replace Exa for research
+  only. Selecting SearXNG for discovery alone grants no research access.
+- Review the exact terms for **each destination**. `RESEARCH` covers past
+  roles, employers, education and related topics. `PROSPECTS` covers hiring
+  companies separately. Press Enter at either optional prompt to keep that
+  check local. Only approve queries you're comfortable sharing repeatedly.
+  Changing the providers, order or queries requires fresh setup.
+
+With an online source available, setup offers past research when there are
+queries to review. `--research` requests that review. It grants no permission.
+In JSON, use `"research": false` to skip the past research prompt.
+
 ### Research a hiring company online
 
-You can find and apply for jobs without choosing companies. JobHawk
-already compares each verified posting with your experience locally.
-For more background with Exa, add up to 12 distinct board names to
-`prospect_boards` alongside `tracks`. This list is independent of
-`fallback_boards`. Use 2 to 40 English letters per name. For
-example, a posting on `jobs.lever.co/papermuseum` uses `papermuseum`.
+For the fictional board `jobs.lever.co/papermuseum`, use the account
+name `papermuseum`. This example uses the directory search and offers
+Wikipedia and your own [configured SearXNG](#choose-search-sources)
+for optional research.
+
+```sh
+jobhawk autopilot setup --cv "path/to/analyst.docx" --discover-companies \
+  --research-provider wikipedia --research-provider searxng \
+  --prospect-board papermuseum
+```
+
+Repeat `--prospect-board` for up to 12 distinct accounts of 2 to 40 ASCII
+letters each. Use just the account name, without a host or platform prefix.
+For JSON, add these fields alongside `tracks` and your discovery choices.
 
 ```json
 {
+  "research_providers": ["wikipedia", "searxng"],
+  "research": true,
   "prospect_boards": ["papermuseum"]
 }
 ```
 
-Repeat setup and review the exact search text before confirming
-`PROSPECTS`. JobHawk can run that query when it finds a verified
-opening on the matching board. Other hiring companies stay local.
-[See both research passes](profile-dna.md#two-kinds-of-company-research).
+An approved prospect lookup requires a verified open posting on the
+matching board account. A directory selection or `fallback_boards` entry
+never adds a prospect. Notes about other hiring companies stay local.
+
+Each run can look up one history topic and one hiring company. Wikipedia
+can return unrelated background for a board name. Check the identity
+yourself. If a service fails, hits a rate limit or returns nothing,
+JobHawk can try the next approved provider for that topic. When none
+remain, [check the research status](profile-dna.md#when-a-lookup-has-no-results).
 
 ## Reports
 
@@ -225,6 +283,12 @@ Each completed pass prints a digest and writes a local JSON report. CSV
 is on by default. Use `"files": ["csv", "xlsx"]` for both formats or
 `"files": []` for JSON alone. Export to a **new** file or share only a
 reviewed report with your assistant.
+
+The local digest and JSON report can include an annual pay range and
+suggested ask for each job. [Set a salary profile](salary.md) by adding
+a `salary` object to a track, or leave it out for an automatic estimate.
+JobHawk keeps these figures out of applications, email and spreadsheets.
+Review local JSON for personal details before sharing it in chat.
 
 ```sh
 jobhawk autopilot report --out "$HOME/Documents/jobhawk-report.xlsx"
@@ -241,7 +305,12 @@ jobhawk autopilot report --json
 when there are no results. Plans with `search_providers` show a status and
 an `accepted` lead count for each source. A source can be `ok`, `partial`,
 `empty`, `failed`, `rate_limited` or `skipped`. An accepted lead can still
-need verification.
+need verification. A skipped source tells you nothing about its openings.
+If every provider failed or was rate limited, check the errors before
+assuming there are no matches. The local directory summary shows eligible
+board count and selected IDs. The separate research statuses refer to
+private profile notes. Neither the selection list nor the notes go into
+emailed summaries or spreadsheet rows.
 
 A version label normally shows the filename and the first ten
 characters of its SHA-256 digest. For roles with CV email rules,

@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from jobhawk import cli, pilot, plans, reports, routing
+from jobhawk import cli, pilot, plans, profiles, reports, research_sources, routing
 from jobhawk.hunt import report as real_report
 from test_autopilot import HIT
 
@@ -163,6 +163,47 @@ class PilotSearchTests(unittest.TestCase):
         self.search.assert_not_called()
         self.lookup.assert_not_called()
 
+    def test_directory_round_counts_claims_per_track_and_waiting_does_not_advance(self):
+        tracks = [self.track, dict(self.track, title="Project Manager")]
+        self.path.write_text(json.dumps(dict(tracks=tracks, search_providers=["directory"])), encoding="utf-8")
+        self.assertEqual(self.setup("--plan", self.path), 0)
+        self.search.return_value = dict(result(directory="empty"), directory=dict(eligible=0, selected=[]))
+        for n in range(4):
+            with patch("time.time", return_value=plans.current()[3] + 1):
+                self.assertEqual(pilot.once()["target"], tracks[n % 2]["title"])
+                self.assertEqual(pilot.once()["mode"], "waiting")
+        self.assertEqual([(c.kwargs["role"], c.kwargs["directory_round"], c.kwargs["board_ids"])
+                          for c in self.search.call_args_list],
+                         [(t["title"], n, []) for n in (0, 1) for t in tracks])
+        with plans._state() as db:
+            db.execute("UPDATE plan SET slot=-1")
+        with self.assertRaises(ValueError):
+            pilot.once()
+        self.assertEqual(plans.current()[2], -1)
+        self.lookup.assert_not_called()
+        self.submit.assert_not_called()
+
+    def test_custom_research_respects_discovery_failures_without_requiring_exa(self):
+        providers = ["searxng", "wikipedia"]
+        self.enroll(search_providers=["searxng", "exa", "boards"], fallback_boards=IDS,
+                    research_providers=providers, research=False)
+        with patch.object(profiles, "refresh", wraps=profiles.refresh) as refresh:
+            for status in ("rate_limited", "failed", "skipped", "ok", "unexpected"):
+                self.search.return_value = result(searxng=status, exa="skipped", boards="empty")
+                with patch("time.time", return_value=plans.current()[3] + 1):
+                    pilot.once()
+                kwargs = refresh.call_args.kwargs
+                self.assertIs(kwargs["limited"], status == "unexpected")
+                self.assertEqual(kwargs["research_providers"], providers)
+                blocked = ["searxng"] if status in ("rate_limited", "failed") else []
+                self.assertEqual(list(kwargs["unavailable"]), blocked)
+            self.search.side_effect = [result(searxng="failed", exa="rate_limited", boards="failed"), OSError]
+            for _ in range(2):
+                with patch("time.time", return_value=plans.current()[3] + 1):
+                    pilot.once()
+                self.assertIs(refresh.call_args.kwargs["limited"], True)
+        self.lookup.assert_not_called()
+
     def test_saved_scope_is_rechecked_before_claiming_the_pass(self):
         self.enroll(search_providers=["boards"], fallback_boards=IDS)
         before = plans.current()
@@ -300,7 +341,9 @@ class PilotSearchTests(unittest.TestCase):
         self.enroll(search_providers=list(routing.PROVIDERS), fallback_boards=IDS, research=False)
         url = "https://himalayas.app/companies/museum/jobs/analyst"
         job = dict(HIT, provider="himalayas", url=url, application=dict(mode="manual", instructions="Review."))
-        response = result(jobs=[job], exa="rate_limited", searxng="failed", himalayas="ok", boards="partial")
+        response = result(jobs=[job], exa="rate_limited", searxng="failed", himalayas="ok",
+                          directory="empty", boards="partial")
+        response["directory"] = dict(eligible=18, selected=["lever:unlisted"])
         self.search.return_value = response
         report = pilot.once()
         self.assertEqual(report["coverage"], response["coverage"])
@@ -312,14 +355,22 @@ class PilotSearchTests(unittest.TestCase):
             rendered = reports.render(report, local=local)
             self.assertEqual(rendered.count(report["attribution"]), 1)
             for value in ("exa rate limited", "searxng failed", "himalayas ok", "1 accepted",
-                          "boards partial", "Himalayas | https://himalayas.app", url):
+                          "directory empty", "boards partial", "Himalayas | https://himalayas.app", url):
                 self.assertIn(value, rendered)
+            for value in ("18 eligible", "lever:unlisted"):
+                self.assertEqual(value in rendered, local)
+                self.assertNotIn(value, str(reports.rows(report)))
         self.assertNotIn("Himalayas |", reports.render(result(himalayas="skipped")))
+        legacy = result(web="ok", lever="ok", ashby="ok", greenhouse="ok", linkedin="ok", workable="ok")
+        self.assertIn("2 more sources", reports.render(legacy))
 
     def test_setup_help_and_example(self):
         self.assertEqual(self.setup("--help"), 0)
-        for option in ("--cv", "--no-exa", "--provider", "searxng", "himalayas", "boards"):
+        for option in ("--cv", "--no-exa", "--provider", "searxng", "himalayas", "boards",
+                       "--discover-companies", "directory", "--research-provider", "wikipedia", "--prospect-board"):
             self.assertIn(option, self.out.getvalue())
         example = plans.read_json(Path(__file__).resolve().parents[1] / "autopilot.example.json")
         routing.validate(example["search_providers"], example["fallback_boards"])
+        self.assertEqual(example["search_providers"], ["directory", "himalayas", "boards"])
+        research_sources.validate(example["research_providers"])
         self.assertEqual(example["fallback_boards"], list(routing.DEFAULT_BOARDS))
