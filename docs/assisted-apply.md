@@ -14,8 +14,9 @@ A held role needs review before proceeding.
 | --- | --- |
 | Other public sites | Check the employer instructions and apply yourself. The local application log requires a supported posting ID. |
 | Lever global | Review one supported hosted form or authorize one automatic run. Recurring submission requires Autopilot. |
-| Greenhouse, Ashby, Workable | Apply on the site yourself. Authorized operators can use [employer integrations](#employer-integrations) on compatible forms. |
-| Workday | Follow the employer's instructions personally. Check and record the application locally. |
+| Greenhouse, Ashby, Workable | Try the public form with your own CV. Only [employer integrations](#employer-integrations) require employer credentials. |
+| Workday | Try a verified guest form. Handle Candidate Home, sign-in and multi-step applications personally. |
+| Email | [Set up a CV application or a cold pitch](autopilot.md#apply-by-email) for a specific recipient. |
 | LinkedIn Easy Apply | [Rehearse offline](outreach.md#linkedin-lab). Submit personally and record the application locally. |
 
 ## Install locally
@@ -36,8 +37,8 @@ On Windows PowerShell, use `py -m venv .venv`, then use
 ## Choose a posting
 
 Pick a verified job from a search or ask your assistant for its canonical
-Lever link. Confirm the employer, location, duties and instructions. Use
-the public `jobs.lever.co` posting URL or the same URL ending in `/apply`.
+public posting link. Confirm the employer, location, duties and instructions.
+Use the job page itself. For Lever you can also use the link ending in `/apply`.
 Remove tracking parameters. Jobbird stops if its checks flag a closed role,
 a firm conflict or an application route other than the hosted form.
 Replace the fictional URL and file below.
@@ -45,6 +46,12 @@ Replace the fictional URL and file below.
 ```sh
 .venv/bin/jobbird prepare ~/Documents/resume.pdf "https://jobs.lever.co/fictional/01234567-89ab-cdef-0123-456789abcdef"
 .venv/bin/jobbird apply ~/Documents/resume.pdf "https://jobs.lever.co/fictional/01234567-89ab-cdef-0123-456789abcdef"
+```
+
+For example, an applicant can use the following Greenhouse link format without a key.
+
+```sh
+.venv/bin/jobbird apply "$HOME/Documents/resume.pdf" "https://job-boards.greenhouse.io/example/jobs/123"
 ```
 
 Use a readable DOCX or text PDF up to 5 MiB. The file you choose is the
@@ -61,23 +68,25 @@ A later edit on disk won't replace the reviewed document.
    employer's board name as shown if you trust the site and agree to
    sharing the information. Jobbird opens a fresh Chromium window and
    rechecks the listing before entering your details.
-3. Complete the remaining questions yourself. Check every selection,
-   upload, disclosure and consent on the page. Leave the Submit button
+3. Stop if a required answer is missing or you need to sign in.
+   Check the contact fields, upload and any disclosures. Leave the Submit button
    alone. Return to the terminal and type `REVIEW` or press Enter.
 4. Review the form again. To submit, type the full `SUBMIT` phrase with
    the employer name and the fresh code shown in the terminal. Each code
    is for this review only. Jobbird checks the public listing again and
    compares the form with what you reviewed before allowing a single click.
-   It also checks the outgoing form entries against your reviewed answers.
+   The Lever adapter also checks the outgoing entries against your reviewed answers.
 
 Press Ctrl+C to cancel before approval. Closing the browser or cancelling
 cannot retract data the page has already received. A changed form or
 posting requires another review. After approval, interruption can leave
-the result uncertain.
+the result uncertain. On the four newer guest routes, Jobbird records
+the attempt before entering personal information. If you cancel after
+that point, check the site and your local log before doing anything else.
 
 ## Automatic runs
 
-Start from your resume alone, or supply up to ten canonical Lever URLs.
+Start from your resume alone, or supply up to ten supported public posting URLs.
 Run the commands yourself in a private terminal. The links below are
 fictional. Use the exact URLs from your shortlist.
 
@@ -91,8 +100,9 @@ fictional. Use the exact URLs from your shortlist.
 ```
 
 1. With `--scout`, [search public listings](platforms.md) and take up
-   to three strong, verified Lever matches in ranked order. With your
-   own list, consider moderate or strong matches in the order supplied.
+   to three strong, verified matches in ranked order. Jobbird asks before
+   checking each Workday link. Press Enter to skip it. With your own
+   list, consider moderate or strong matches in the order supplied.
    Each mode checks the public posting again. It holds closed jobs,
    conflicts, unresolved eligibility or location, required or unclear cover
    letters and non-form routes. A batch takes one opening per employer.
@@ -187,10 +197,22 @@ Jobbird does not operate either account. Use their own application workflows.
 
 ## Limits
 
-- This is an experimental browser adapter for recognizable, single-page
-  Lever hosted forms. Tests use fictional forms and intercept requests.
+- Browser support is experimental. It covers a subset of single-page
+  forms on the five listed platforms. Tests use fictional forms and intercept requests.
   Employers can change controls, uploads, validation and confirmation pages.
-- Only an immediate form submission to the same page is supported. For
+- Jobbird checks Greenhouse's published requirements as well as the
+  visible form. A missing or unsupported required field holds the
+  application. For example, Jobbird stops if the posting requires
+  separate first and last names but the form offers one name box.
+- The Greenhouse, Ashby, Workable and Workday routes require one
+  verifiable guest form with ordinary contact fields, a single CV upload
+  and a recognizable confirmation. The form must send its fields and
+  attachment together to the same application URL. Jobbird blocks
+  separate upload services and private submission endpoints. Sites
+  that load additional resources may stop. Even a simple-looking form can
+  be incompatible. A passing fictional test cannot guarantee a specific
+  employer's form will work.
+- Jobbird needs a recognizable submission and receipt. For
   logins, challenges, background uploads, extra attachments, redirects or
   other flows, stop and check whether an attempt was recorded before
   continuing manually. Respect site rules. Jobbird does not sign in or bypass challenges.
@@ -215,7 +237,7 @@ but had no browser to fill a hosted form, capture approval or check a result.
 
 We inspected these implementation paths. The links point to specific
 revisions. They show how each project works and provide no evidence of a
-higher hiring rate. Jobbird implements its own adapter.
+higher hiring rate. Jobbird implements its own adapters.
 
 | Project | Mechanism in the source | Jobbird's choice |
 | --- | --- | --- |

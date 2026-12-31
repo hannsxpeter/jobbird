@@ -1,5 +1,6 @@
 """Explicitly enrolled local runner. No external writes from ordinary search or MCP."""
 
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from functools import partial
 import json
@@ -12,7 +13,8 @@ import sys
 from tempfile import NamedTemporaryFile
 import time
 
-from . import apply, ats, boards, engine, fit, hunt, ledger, links, plans, priority, profiles, reports, suitability
+from . import (apply, ats, boards, engine, fit, hunt, ledger, mailapply, plans, platforms, priority,
+               profiles, reports, suitability)
 
 _NO_CONTACT = re.compile(
     r"\b(?:no|do not|don['’]t|refrain from|without|avoid|not accept|discourage|prohibit)"
@@ -48,11 +50,12 @@ def _row(job, track, file_check=None):
         row["next_step"] = decision["next_step"]
     elif job["location"] != track["location"] and track["location"]:
         row["reason"] = "Location differs from the approved target."
-    elif (job["provider"] == "lever" and step["mode"] == "assisted"
+    elif (job["provider"] in platforms.BROWSER and step["mode"] == "assisted"
           and decision["status"] == "open" and decision["fit"] == "strong"
           and decision["constraints"] == "clear" and decision["route"] == "form"
           and job["title"].casefold() == track["title"].casefold()):
-        row.update(status="recommended", next_step="Check the Lever form for automatic eligibility. CV only.")
+        name = platforms.BROWSER[job["provider"]]
+        row.update(status="recommended", next_step=f"Check the {name} form for automatic eligibility. CV only.")
     if row["status"] == "manual":
         row["next_step"] += " Review the listed CV and include a letter only if requested."
     check, parse = job["suitability"], job["ats"]
@@ -75,6 +78,8 @@ def _row(job, track, file_check=None):
 
 def _outreach(row, info, action, mail, text, active, guard):
     try:
+        if info["provider"] != "lever":
+            raise ValueError
         job = apply._verified(info)
         decision = priority.evaluate(fit.profile(text), job.title, job.description, provider="lever",
                                      status="open", location=job.location)
@@ -97,44 +102,78 @@ def _outreach(row, info, action, mail, text, active, guard):
     return "uncertain", _UNKNOWN
 
 
-def _actions(report, plan, track, text, attachment, active, guard):
+def _actions(report, plan, track, text, attachment, active, guard, *, emails):
     used = False
+    enrolled = platforms.enrollment(plan.get("platforms", ["lever"])) if plan["apply"] else []
     for row in report["jobs"]:
         if row["status"] != "recommended":
             continue
+        email = emails.get(row["url"])
         try:
-            info = links.identify(row["url"])
-            if info["provider"] != "lever" or info["url"] != row["url"] or info["slug"] != row["company"]:
+            info = apply._target(row["url"], False)
+            provider = info["provider"]
+            slug = platforms.board(info)
+            if (info["url"] != row["url"] or (not email and provider != "workable" and slug != row["company"])
+                    or row["title"].casefold() != track["title"].casefold()
+                    or (track["location"] and row["location"] != track["location"])):
                 raise ValueError
             ledger.check(apply._folder(), row["url"])
         except (ValueError, ledger.Blocked):
             row.update(status="held", reason="Check the application history, company cooldown or job link.",
                        next_step="Check local records before proceeding.")
             continue
-        action = next((a for a in plan["outreach"] if a["company"] == info["slug"]
+        action = next((a for a in plan["outreach"] if provider == "lever" and a["company"] == slug
                        and a["title"] == track["title"]), None)
-        if not (action or plan["apply"]):
+        if not email and not action and provider not in enrolled:
             continue
-        kind = "outreach" if action else "application"
-        row["approach"] = "Approved email only" if action else "Automatic Lever application"
+        if email:
+            kind, recipient, scope = "email_application", email["to"], [email["provider"]]
+        elif action:
+            kind, recipient, scope = "outreach", action["to"], None
+            row["approach"] = "Approved email only"
+        else:
+            kind, recipient, scope = "application", "", enrolled
+            row["approach"] = f"Automatic {platforms.BROWSER[provider]} application"
         if used or not active():
             row.update(status="deferred", next_step="Recheck on a later authorized run.")
             continue
         folder = plans.root() / "pacing"
         try:
-            ticket = engine.reserve(folder, kind, row["url"], info["slug"], recipient=action["to"] if action else "",
-                                    hours=plan["hours"], days=plan["days"])
+            ticket = engine.reserve(folder, kind, row["url"], slug, recipient=recipient,
+                                    hours=plan["hours"], days=plan["days"], platforms=scope)
         except engine.Blocked as error:
             row.update(status="held", reason=str(error), next_step="Review the local history and waiting period.")
             continue
         used = True
         interrupted = False
         try:
-            if action:
+            if email:
+                status, reason = mailapply.send(row, info, email, plan, track, text, attachment, active=active,
+                                                guard=guard, folder=folder, ticket=ticket, due=report["next_check"])
+            elif action:
                 status, reason = _outreach(row, info, action, plan["mail"], text, active, guard)
             else:
-                status, reason = engine.submit(row["url"], text, attachment, track["contacts"], allowed=active,
-                                               role=track["title"], location=track["location"], days=plan["days"])
+                contacts = track["contacts"].copy()
+                allowed = active
+                dispatch = None
+                if provider == "lever":
+                    contacts.pop("first_name", None)
+                    contacts.pop("last_name", None)
+                else:
+                    def allowed(folder=folder, ticket=ticket):
+                        return engine.pending(folder, ticket) and active()
+
+                    @contextmanager
+                    def dispatch(check, folder=folder, ticket=ticket, due=report["next_check"]):
+                        # The guard already owns the plan transaction. Calling
+                        # active() here would try to lock it a second time.
+                        with guard() as enabled:
+                            yield (enabled is True and engine.pending(folder, ticket) is True
+                                   and check() is True and time.time() < due)
+
+                status, reason = engine.submit(row["url"], text, attachment, contacts, allowed=allowed,
+                                               role=track["title"], location=track["location"], days=plan["days"],
+                                               platforms=enrolled, dispatch=dispatch)
         except KeyboardInterrupt:
             interrupted = True
             status, reason = "uncertain", _UNKNOWN
@@ -143,7 +182,8 @@ def _actions(report, plan, track, text, attachment, active, guard):
         # Record the observed outcome before the interruptible pacing commit.
         row.update(status=status, reason=reason + " ATS " + row["ats"]["status"] + ".", next_step={
             "submitted": "Keep the receipt. Only the CV and approved contact fields were submitted.",
-            "sent": "Check Sent. The employer may still require a separate application.",
+            "sent": ("Check Sent and wait for employer confirmation. Do not resubmit." if email else
+                     "Check Sent. The employer may still require a separate application."),
             "held": "Review the posting and local records yourself. This attempt will not repeat.",
             "uncertain": _UNKNOWN,
         }[status])
@@ -180,7 +220,8 @@ def _deliver(report, token, plan, active, *, local_only=False):
     mail = plan["mail"]
     if mail and mail.get("report_to"):
         if not active() or not reports.email(mail["account"], mail["service"], mail["report_to"],
-                                             "Jobbird run " + report["run_id"], reports.render(report), guard=guard):
+                                             "Jobbird run " + report["run_id"],
+                                             reports.render(report, local=False), guard=guard):
             report["errors"].append("Report email unconfirmed. Check Sent. No automatic retry.")
     if plan["sheet"]:
         if not active() or not reports.sheet(**plan["sheet"], report=report, guard=guard):
@@ -195,12 +236,14 @@ def once(expected=None):
         report["next_check"] = due
         return report
     track = plan["tracks"][slot]
-    report = _blank("automatic" if plan["apply"] or plan["outreach"] else "review")
+    rules = mailapply.for_track(plan, track)
+    display = mailapply.report_track(track) if rules else track
+    report = _blank("automatic" if plan["apply"] or plan["outreach"] or plan.get("email_applications") else "review")
     report["next_check"] = due
     report["target"] = track["title"]
-    report["recommendations"].append("CV | " + plans.version(track["cv"]))
+    report["recommendations"].append("CV | " + plans.version(display["cv"]))
     if track["letter"]:
-        report["recommendations"].append("Letter for manual review | " + plans.version(track["letter"]))
+        report["recommendations"].append("Letter for manual review | " + plans.version(display["letter"]))
 
     def active():
         return time.time() < due and plans.allowed(token, plan)
@@ -211,16 +254,28 @@ def once(expected=None):
         report["errors"].append("Document changed or unavailable. Review the CV and letter in setup.")
         _deliver(report, token, plan, active)
         raise ValueError("Check the saved report.") from None
-    evidence, gaps = [], []
+    evidence, gaps, verified, emails = [], [], [], {}
     try:
         if not active():
             raise ValueError
-        result = hunt.report(text, role=track["search"], crawl=hunt.find_spec("crawlee") is not None,
-                             limit=50, evidence=evidence, confirmed=profiles.confirmed(track))
+        enrolled = platforms.enrollment(plan.get("platforms", ["lever"])) if plan["apply"] else []
+        crawl = hunt.find_spec("crawlee") is not None
+        workday_tenants = {company for provider, company in rules if provider == "workday"}
+
+        def verify_workday(tenant, url):
+            return ("workday" in enrolled or tenant in workday_tenants) and active()
+
+        result = hunt.report(text, role=track["search"], crawl=crawl,
+                             limit=50, evidence=evidence, confirmed=profiles.confirmed(track),
+                             verify_workday=verify_workday if "workday" in enrolled or workday_tenants else None)
         report["coverage"] = result["coverage"]
         report["errors"].extend(result["errors"])
         file_check = ats.assess(text, attachment=attachment)
-        report["jobs"] = [_row(job, track, file_check) for job in result["jobs"]]
+        rows = [_row(job, display, file_check) for job in result["jobs"]]
+        emails = mailapply.prepare(rules, track, result["jobs"], rows, evidence)
+        report["jobs"] = rows
+        if crawl and result.get("source") == "exa":
+            verified = result["jobs"]
         gaps = [(gap, row["url"]) for row in report["jobs"] if row["status"] == "held"
                 for gap in row["suitability"]["gaps"] if gap["blocking"]][:8]
         if file_check["fixes"]:
@@ -228,15 +283,18 @@ def once(expected=None):
     except (boards.BoardError, ValueError, OSError):
         report["errors"].append("Could not complete discovery. Check your network and installation.")
     limited = any(c["status"] == "rate_limited" for c in report["coverage"].values())
-    profile = profiles.refresh(text, track, active=None if limited else active,
+    profile = profiles.refresh(text, track, active=active, limited=limited, jobs=verified,
+                               prospects=plan.get("prospects"), guard=partial(plans.dispatch, token, plan, due),
                                postings=evidence, gaps=gaps, errors=report["errors"])
+    report["research"] = {kind: profile[kind]["status"] for kind in ("past", "prospective")}
     report["recommendations"].extend(profile["focus"][:1])
     if profile["questions"]:
         report["recommendations"].append("Review possible missing responsibilities locally with profile --review.")
     if profile["confirmed"]:
         report["recommendations"].append("Review your confirmed details for the next CV revision.")
     try:
-        _actions(report, plan, track, text, attachment, active, partial(plans.dispatch, token, plan, due))
+        _actions(report, plan, track, text, attachment, active, partial(plans.dispatch, token, plan, due),
+                 emails=emails)
     except KeyboardInterrupt:
         report["errors"].append("Interrupted. Check the local record before taking another action.")
         _deliver(report, token, plan, active, local_only=True)
@@ -289,7 +347,11 @@ def arguments(commands):
     setup.add_argument("--location")
     setup.add_argument("--plan", type=Path)
     setup.add_argument("--apply", action="store_true")
-    setup.add_argument("--research", action="store_true")
+    setup.add_argument("--platform", choices=tuple(platforms.BROWSER), action="append",
+                       help="repeat for the exact --apply allowlist (default Lever only)")
+    setup.add_argument("--research", action="store_true",
+                       help="legacy option, setup offers past employer queries by default. "
+                            "Add prospect_boards for hiring companies")
     for name in ("run", "demo", "report", "status", "stop"):
         item = sub.add_parser(name, allow_abbrev=False)
         if name == "run":

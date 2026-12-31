@@ -1,15 +1,17 @@
 """Local applicant commands. Search and assistant tools cannot initiate submissions."""
 
+from dataclasses import dataclass
 from functools import partial
 import getpass
 from importlib.util import find_spec
 import json
 from pathlib import Path
 import re
+import secrets
 import sys
 import warnings
 
-from . import approval, boards, fit, ledger, links, preparation, priority, resume, review, workable
+from . import approval, boards, fit, ledger, links, platforms, preparation, priority, resume, review, workable
 
 
 _TYPES = {
@@ -40,6 +42,17 @@ def available():
 def _open_form(url, title):
     from .lever import open_form
     return open_form(url, title)
+
+
+def _guest_form(url, title, *, job, **options):
+    from .hosted import open_form
+
+    if isinstance(job, _GreenhousePosting):
+        # The optional resume_text control is an alternative to the file upload.
+        required = frozenset(fields[0][0] for _, mandatory, fields in job.requirements if mandatory)
+        if required:
+            options["required_fields"] = required
+    return open_form(url, title, description=job.description, **options)
 
 
 def _single(pattern, header):
@@ -74,10 +87,71 @@ def contacts(text):
     return result
 
 
-def _verified(info):
-    job, _ = review._public_job(info)
-    if links.identify(job.url) != info:
+@dataclass(frozen=True)
+class _GreenhousePosting(boards.Posting):
+    """Include published controls in the same equality check as the public job."""
+
+    requirements: tuple = ()
+
+
+_GREENHOUSE_LABELS = {
+    "name": ("name", "full name"), "first_name": ("first name", "given name"),
+    "last_name": ("last name", "family name", "surname"),
+    "email": ("email", "email address", "e-mail", "e-mail address"),
+    "phone": ("phone", "phone number", "mobile phone", "mobile phone number"),
+    "location": ("location", "current location"),
+    "resume": ("resume", "résumé", "cv", "resume/cv", "resume / cv"),
+    "cover_letter": ("cover letter",),
+}
+
+
+def _greenhouse_requirements(row):
+    """Only simple identity fields and a CV can be required by both applicant routes."""
+    if (not isinstance(row, dict) or row.keys() - {
+            "id", "title", "absolute_url", "location", "content", "contentPlain", "company_name",
+            "questions", "location_questions", "compliance", "data_compliance", "demographic_questions",
+            "internal_job_id", "requisition_id", "updated_at", "first_published", "language", "metadata",
+            "departments", "offices", "pay_input_ranges"}
+            or row.get("demographic_questions") is not None
+            or any(row.get(key, []) != [] for key in ("location_questions", "compliance", "data_compliance"))):
         raise ValueError
+    questions = row.get("questions", [])
+    if type(questions) is not list or len(questions) > len(_GREENHOUSE_LABELS):
+        raise ValueError
+    seen, snapshot = set(), []
+    for question in questions:
+        if (type(question) is not dict or question.keys() - {"label", "required", "fields", "description"}
+                or question.get("description") not in (None, "") or type(question.get("required")) is not bool):
+            raise ValueError
+        fields, label, required = question.get("fields"), question.get("label"), question["required"]
+        if (type(fields) is not list or not 1 <= len(fields) <= 2 or type(fields[0]) is not dict
+                or type(label) is not str or len(label) > 100):
+            raise ValueError
+        name = fields[0].get("name")
+        if (type(name) is not str or name in seen or label.lower() not in _GREENHOUSE_LABELS.get(name, ())
+                or (required and name in ("cover_letter", "phone", "location"))):
+            raise ValueError
+        if name in ("resume", "cover_letter"):
+            upload = {"name": name, "type": "input_file"}
+            if fields not in ([upload], [upload, {"name": name + "_text", "type": "textarea"}]):
+                raise ValueError
+        elif fields != [{"name": name, "type": "input_text"}]:
+            raise ValueError
+        seen.add(name)
+        snapshot.append((label, required, tuple((field["name"], field["type"]) for field in fields)))
+    if "name" in seen and seen.intersection(("first_name", "last_name")):
+        raise ValueError
+    return tuple(snapshot)
+
+
+def _verified(info, *, employer_api=False):
+    job, row = review._public_job(info)
+    if (links.identify(job.url) != info or
+            (not employer_api and info["provider"] != "lever" and job.url != info["url"])):
+        raise ValueError
+    if not employer_api and info["provider"] == "greenhouse":
+        return _GreenhousePosting(job.title, job.location, job.url, job.description, job.external_id,
+                                  _greenhouse_requirements(row))
     return job
 
 
@@ -143,6 +217,15 @@ def _contact_field(prompt, *, optional=False):
     return answer
 
 
+def split_name(values):
+    print("Enter the names for guest forms with separate name fields. They must match the reviewed name.")
+    first = _contact_field("First name: ")
+    last = _contact_field("Last name: ")
+    if values["name"] != first + " " + last:
+        raise ValueError
+    values.update(first_name=first, last_name=last)
+
+
 def _operator(info, values, description):
     from . import provider
 
@@ -162,7 +245,8 @@ def _operator(info, values, description):
 def _target(url, employer_api):
     info = links.identify(url)
     if not employer_api:
-        if info["provider"] != "lever" or url not in (info["url"], info["url"] + "/apply"):
+        if (info["kind"] != "job" or info["provider"] not in platforms.BROWSER or not platforms.board(info)
+                or (url != info["url"] and not (info["provider"] == "lever" and url == info["url"] + "/apply"))):
             raise ValueError
     elif (info["kind"] != "job" or url != info["url"] or
           (info["provider"] not in ("greenhouse", "ashby") and not workable.account(url))):
@@ -173,20 +257,39 @@ def _target(url, employer_api):
 def _scout(text):
     from . import hunt
 
-    result = hunt.report(text, crawl=True, limit=48)
+    approved = set()
+
+    def verify_workday(tenant, url):
+        if not _terminal():
+            return False
+        token = f"VERIFY WORKDAY {tenant} {secrets.token_hex(5)}"
+        if approval._ask(f"Check this public Workday job and recheck it during this run? {url!a}\n"
+                         f"Type {token} to allow the reads. Press Enter to skip.", token) is not True:
+            return False
+        approved.add(url)
+        return True
+
+    result = hunt.report(text, crawl=True, limit=48, verify_workday=verify_workday)
     if result["errors"]:
         print("Some sources were unavailable. Considering only verified openings.")
     for row in result["jobs"]:
         d = row["decision"]
-        if (row["provider"] == "lever" and d["status"] == "open" and d["fit"] == "strong"
+        if (row["provider"] in platforms.BROWSER and d["status"] == "open" and d["fit"] == "strong"
                 and d["constraints"] == "clear" and d["route"] == "form"):
-            yield _target(row["url"], False)
+            try:
+                info = _target(row["url"], False)
+            except ValueError:
+                continue
+            if info["provider"] == row["provider"] and (info["provider"] != "workday" or info["url"] in approved):
+                yield info
 
 
-def _eligible(info, text, auto, discovered):
-    job = _verified(info)
+def _eligible(info, text, auto, discovered, *, employer_api=False):
+    job = _verified(info, employer_api=employer_api)
     decision = priority.evaluate(fit.profile(text), job.title, job.description, provider=info["provider"],
                                  status="open", location=job.location)
+    if info["provider"] == "workday":
+        platforms.verified_workday(decision, job.description)
     if decision["status"] != "open" or decision["constraints"] == "conflict":
         print("The listing appears closed or conflicts with a firm requirement. Run prepare to review.")
         return None
@@ -201,15 +304,17 @@ def _eligible(info, text, auto, discovered):
         print("Required check" if gap["blocking"] else "Optional", "|", gap["requirement"], "|", gap["action"])
     print("ATS terms missing |", ", ".join(parsing["missing"]) or "None detected")
     if auto:
-        if not screen["ready"]:
+        if not screen["ready"] or any(gap["blocking"] for gap in screen["gaps"]) or parsing["status"] == "blocked":
             print("Held for review. Check the job requirements and evidence with profile --job.")
             return None
         directions = set(preparation._directions(job.description))
         if _DECLARATION.search(job.description):
             print("Held for manual review. Check the declaration in the posting.")
             return None
+        guest = not employer_api and info["provider"] != "lever"
         if (decision["constraints"] != "clear" or not job.description.strip()
-                or decision["fit"] not in (("strong",) if discovered else ("strong", "moderate"))
+                or (guest and (not job.location or len(job.description) > 100000))
+                or decision["fit"] not in (("strong",) if discovered or guest else ("strong", "moderate"))
                 or directions - {"optional", "omit"} or len(directions) > 1):
             print("Held for manual review. Check fit, required documents and eligibility.")
             return None
@@ -218,7 +323,7 @@ def _eligible(info, text, auto, discovered):
     return job
 
 
-def _prepare(targets, text, auto, scout, company):
+def _prepare(targets, text, auto, scout, company, employer_api=False):
     jobs, employers = [], set()
     for info in targets:
         print(f"Checking {info['url']!a}")
@@ -228,7 +333,7 @@ def _prepare(targets, text, auto, scout, company):
                 print("Held another opening at the same company.")
                 continue
             ledger.check(_folder(), info["url"], company=company)
-            job = _eligible(info, text, auto, scout)
+            job = _eligible(info, text, auto, scout, employer_api=employer_api)
         except ledger.Blocked as exc:
             print(str(exc))
             continue
@@ -256,8 +361,8 @@ def command(path, urls, *, auto=False, scout=False, employer_api=False, days=7, 
     try:
         targets = [_target(url, employer_api) for url in urls]
     except ValueError:
-        print("Use canonical Lever links. Greenhouse, Ashby and Workable need authorized --employer-api.")
-        print("For Workday or LinkedIn, apply yourself and use applications --record.")
+        print("Use canonical Lever, Greenhouse, Ashby, Workable or public Workday job links.")
+        print("Employer API mode supports Greenhouse, Ashby and Workable only.")
         return 2
     if not employer_api and not available():
         print("Install the apply extra and Chromium first. See docs/assisted-apply.md.")
@@ -280,12 +385,14 @@ def command(path, urls, *, auto=False, scout=False, employer_api=False, days=7, 
         if auto and parsing["status"] == "blocked":
             print("Check the CV extraction with profile before applying.")
             return 2
-        jobs = _prepare(_scout(text) if scout else targets, text, auto, scout, company)
+        jobs = _prepare(_scout(text) if scout else targets, text, auto, scout, company, employer_api)
         if not jobs:
             print("No eligible applications in this run.")
             return 2
         values = contacts(text)
-        opener = _open_form
+        guest = not employer_api and any(info["provider"] != "lever" for info, _ in jobs)
+        if guest:
+            split_name(values)
         if employer_api:
             opener = _operator(jobs[0][0], values, jobs[0][1].description)
         elif auto:
@@ -297,7 +404,7 @@ def command(path, urls, *, auto=False, scout=False, employer_api=False, days=7, 
             print(f"Additional cooldown identifier {company!a}")
         grant = None
         if auto:
-            grant = approval.authorize(jobs, values, attachment, days, company)
+            grant = approval.authorize(jobs, values, attachment, days, company, guest=guest)
             if grant is None:
                 print("Cancelled before filling.")
                 return 2
@@ -306,15 +413,18 @@ def command(path, urls, *, auto=False, scout=False, employer_api=False, days=7, 
         return 2
     confirmed = 0
     for info, job in jobs:
+        if not employer_api:
+            opener = _open_form if info["provider"] == "lever" else partial(_guest_form, job=job)
+
         def recheck(info=info, job=job):
             try:
-                return _verified(info) == job
+                return _verified(info, employer_api=employer_api) == job
             except (ValueError, boards.BoardError, OSError):
                 return False
 
         if auto:
             print(f"Processing {info['url']!a}")
-        result = approval.run(slug=info["slug"] or workable.account(info["url"]), title=job.title,
+        result = approval.run(slug=platforms.board(info), title=job.title,
                               url=info["url"], contacts=values, attachment=attachment,
                               open_form=opener, recheck=recheck, history_dir=_folder(), days=days,
                               company=company, grant=grant, employer_api=employer_api)

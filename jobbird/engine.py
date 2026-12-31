@@ -1,4 +1,4 @@
-"""Single-posting Lever submissions and durable pacing for the opted-in local runner."""
+"""Single-posting browser submissions and durable pacing for the opted-in local runner."""
 
 from contextlib import closing, contextmanager, redirect_stdout
 from hashlib import sha256
@@ -15,6 +15,7 @@ from threading import Lock
 import time
 
 from . import apply, approval, ledger, resume
+from .platforms import BROWSER, board, enrollment
 
 
 class Blocked(Exception):
@@ -26,11 +27,12 @@ _HELD = ("held", "Could not verify the posting, authorization or application det
 _UNCERTAIN = ("uncertain", "Submission or local confirmation is uncertain. Do not retry.")
 
 
-def _target(url):
+def _target(url, platforms=None):
     if type(url) is not str:
         raise ValueError
     info = apply._target(url, False)
-    if info["kind"] != "job" or info["url"] != url:
+    enrolled = ["lever"] if platforms is None else enrollment(platforms)
+    if info["kind"] != "job" or info["url"] != url or info["provider"] not in enrolled:
         raise ValueError
     return info
 
@@ -39,11 +41,15 @@ def _days(days):
     return type(days) is int and 7 <= days <= 365
 
 
-def _inputs(contacts, attachment):
-    if type(contacts) is not dict or type(attachment) is not dict or len(contacts) > 4 or len(attachment) != 3:
+def _inputs(contacts, attachment, guest):
+    if type(contacts) is not dict or type(attachment) is not dict or len(contacts) > 6 or len(attachment) != 3:
         raise ValueError
     values, file = contacts.copy(), attachment.copy()
-    if (not {"name", "email"} <= values.keys() <= {"name", "email", "phone", "location"}
+    required = {"name", "email"}
+    if guest:
+        required.update(("first_name", "last_name"))
+    if (not required <= values.keys() <= required | {"phone", "location"}
+            or (guest and values["name"] != values["first_name"] + " " + values["last_name"])
             or file.keys() != {"name", "mimeType", "buffer"}
             or not all(type(s) is str and 0 < len(s) <= 255 and s.strip() and s.isprintable()
                        for s in (*values.values(), file["name"], file["mimeType"]))
@@ -57,8 +63,8 @@ def _inputs(contacts, attachment):
 
 
 def submit(url: str, text: str, attachment: dict, contacts: dict, *, allowed, role: str,
-           location: str, days=7) -> tuple[str, str]:
-    """Use the caller's one-posting scope. The caller owns the separate pacing ticket."""
+           location: str, days=7, platforms=None, dispatch=None) -> tuple[str, str]:
+    """The caller owns pacing and supplies a locked dispatch(check) context for guest forms."""
     grant = None
     try:
         if (not _days(days) or type(text) is not str or not 0 < len(text) <= resume._MAX_TEXT
@@ -66,8 +72,15 @@ def submit(url: str, text: str, attachment: dict, contacts: dict, *, allowed, ro
                 or any(type(s) is not str or not 0 < len(s) <= limit or not s.strip() or not s.isprintable()
                        for s, limit in ((role, 500), (location, 4096)))):
             return _HELD
-        info = _target(url)
-        contacts, attachment = _inputs(contacts, attachment)
+        info = _target(url, platforms)
+        guest = info["provider"] != "lever"
+        if guest and not callable(dispatch):
+            return _HELD
+        contacts, attachment = _inputs(contacts, attachment, guest)
+        if guest:
+            from . import ats
+            if ats.assess(text, attachment=attachment)["status"] == "blocked":
+                return _HELD
         if allowed() is not True:
             return "held", "The recurring authorization is not active."
         try:
@@ -85,10 +98,10 @@ def submit(url: str, text: str, attachment: dict, contacts: dict, *, allowed, ro
         if (job is None or job.url != url or job.title.casefold() != role.casefold()
                 or job.location != location):
             return "held", "The public posting did not meet all authorized application requirements."
-        grant = approval._Recurring(info, job, contacts, attachment, days, allowed)
+        grant = approval._Recurring(info, job, contacts, attachment, days, allowed, guest=guest, dispatch=dispatch)
         code = grant.submit()
         if grant.attempted and type(code) is int and code == 0:
-            return "submitted", "Lever confirmed the application."
+            return "submitted", BROWSER[info["provider"]] + " confirmed the application."
     except Exception as exc:
         # Never expose board text, browser errors, local paths or callback details.
         approval._propagate_interrupt(exc)
@@ -281,18 +294,23 @@ def _recipient(value):
             and re.fullmatch(r"(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}", domain))
 
 
-def reserve(folder: Path, kind: str, url: str, company: str, *, recipient="", hours=1, days=7) -> str:
+def reserve(folder: Path, kind: str, url: str, company: str, *, recipient="", hours=1, days=7, platforms=None) -> str:
     """Claim one global pending slot and permanent job and recipient keys before any dispatch."""
-    if (type(kind) is not str or kind not in ("application", "outreach")
+    if (type(kind) is not str or kind not in ("application", "outreach", "email_application")
             or type(hours) is not int or not 1 <= hours <= 365 * 24 or not _days(days)
             or type(company) is not str or type(recipient) is not str
-            or (not _recipient(recipient) if kind == "outreach" else recipient != "")):
+            or (recipient != "" if kind == "application" else not _recipient(recipient))):
         raise Blocked(_INVALID)
     try:
-        info = _target(url)
-        if company != info["slug"]:
+        info = _target(url, platforms)
+        if (company != board(info) or (kind == "outreach" and info["provider"] != "lever")
+                or (kind == "email_application" and platforms != [info["provider"]])):
             raise ValueError
-        _, job, company = ledger.identity(url)
+        provider, job, company = ledger.identity(url)
+        if provider == "workday":
+            job = company + ":" + job
+        if provider != "lever":
+            job = provider + ":" + job
     except ValueError:
         raise Blocked(_INVALID) from None
 
@@ -319,6 +337,16 @@ def reserve(folder: Path, kind: str, url: str, company: str, *, recipient="", ho
         db.execute("INSERT INTO actions VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, 'pending')",
                    (ticket, job, company, address, hours, days, now))
     return ticket
+
+
+def pending(folder, ticket, *, recipient=None):
+    """Recheck the pending form slot or the specific recipient's mail slot."""
+    if recipient is not None and not _recipient(recipient):
+        return False
+    with _transaction(folder) as (db, salt, _, _):
+        key = sha256(salt + recipient.lower().encode("ascii")).hexdigest() if recipient else None
+        return db.execute("SELECT 1 FROM actions WHERE ticket=? AND status='pending' AND recipient IS ?",
+                          (ticket, key)).fetchone() == (1,)
 
 
 def finish(folder: Path, ticket: str, status: str) -> None:

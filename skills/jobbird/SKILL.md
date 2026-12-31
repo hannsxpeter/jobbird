@@ -39,7 +39,15 @@ examples for adjacent roles without changing historical titles. Suggest
 specific LinkedIn wording and a GitHub sample the applicant has permission to share.
 Do not promise persistent storage unless the user controls such a store.
 
-With permission for the exact public topics, compare occupation guides,
+Keep two research notes even when the same organization appears twice.
+For **past employers**, use the dates and role on the CV to find context
+for responsibilities the applicant may have left out. For **prospective
+employers**, start with each verified posting, team priorities and current
+work. Connect a requirement to an example the applicant can support.
+Include the source and date when available. Keep private history out of
+queries about hiring companies.
+
+Get permission for the exact public queries first. Compare occupation guides,
 official employer descriptions, public team accounts, comparable roles at
 that company, program curricula and credential requirements. Prefer
 patterns across multiple independent accounts. Never scrape personal
@@ -59,13 +67,14 @@ check the revised CV again. Include the CV and letter version to use.
 Share [Autopilot setup](https://github.com/hannsxpeter/jobbird/blob/main/docs/autopilot.md).
 Only the applicant can configure and start the local runner. Never run
 setup or an outbound pass, answer prompts or send anything yourself.
-Explain the separate choices for Lever applications, exact outreach notes,
-research, report email and Google Sheets. A computer must keep running.
+Explain the separate choices for supported applicant forms, emailed CVs,
+cold pitches, text-only outreach, both kinds of company research, report
+email and Google Sheets. A computer must keep running.
 Automatic employer actions share a one-hour minimum and a seven-day
-employer cooldown by default. Other sites require manual completion.
+employer cooldown by default. Leave unsupported steps to the applicant.
 
-For a completed report the user shares, list confirmed applications,
-outreach, uncertain results, remaining manual steps, document versions
+For a completed report the user shares, list confirmed form submissions,
+emailed applications, cold pitches, outreach, uncertain results, remaining manual steps, document versions
 and missed requirements. Flag failures and recommend the next eligible
 jobs. Never retry an uncertain action or treat outreach as an application.
 
@@ -402,7 +411,9 @@ not authorize drafting. Leave submission to the person.
 
 ## Hand off applications on request
 
-For a verified `https://jobs.lever.co/` listing, share its canonical URL
+For a verified Lever, Greenhouse, Ashby, Workable or Workday posting,
+explain that simple guest forms may qualify. Sign-in, identity verification
+and unsupported questions require the applicant. Share the canonical URL
 and the [local apply instructions](https://github.com/hannsxpeter/jobbird/blob/main/docs/assisted-apply.md).
 Explain that filling can share data immediately. The applicant runs
 `jobbird apply` personally and approves each submission by default.

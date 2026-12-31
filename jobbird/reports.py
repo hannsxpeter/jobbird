@@ -134,7 +134,7 @@ def _coverage(parts):
     return " | ".join(labels)
 
 
-def render(report: dict) -> str:
+def render(report: dict, *, local=True) -> str:
     """Show recorded outcomes separately and prioritize unresolved actions."""
     info, jobs = _snapshot(report)
     counts = Counter(job["status"] for job in jobs)
@@ -143,6 +143,12 @@ def render(report: dict) -> str:
                         [f"{counts[s]} {s}" for s in _NEXT if counts[s] or s in ("submitted", "sent")])]
     if coverage := _coverage(report.get("coverage", {})):
         lines.append("Coverage | " + coverage)
+    if local and (research := report.get("research")):
+        states = ("local-only", "pending", "done", "unavailable")
+        if type(research) is not dict or any(research.get(k) not in states for k in ("past", "prospective")):
+            raise ValueError("Expected research progress.")
+        lines.append(f"Research | Past {research['past']} | Prospective {research['prospective']} | "
+                     "See profile --review locally.")
     for key, label in (("errors", "Issue"), ("recommendations", "Recommendation")):
         items = _items(report.get(key, []))
         for value in items[:3]:

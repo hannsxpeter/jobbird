@@ -146,7 +146,7 @@ publishes candidate application links. Jobbird points back to a recognized
 job page when the review permits it. The applicant uses the employer's
 own form and checks any extra questions before submitting.
 
-On supported Lever pages, [assisted apply](assisted-apply.md) can enter
+On supported hosted pages, [assisted apply](assisted-apply.md) can enter
 contact details and attach the approved file. The applicant approves
 each submission by default or explicitly authorizes one automatic run in
 a local terminal. For a recurring search that can submit, see [Autopilot](autopilot.md).

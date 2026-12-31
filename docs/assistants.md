@@ -5,7 +5,7 @@ supply current listings. If the assistant can only read text, paste the
 instructions and a saved report. The assistant's own plan, tools and data
 handling still apply.
 
-If an applicant asks for help filling a verified Lever application,
+If an applicant asks for help filling a verified application on a supported site,
 share the clean public job URL and [local instructions](assisted-apply.md).
 The applicant runs `jobbird apply` personally. Default approval covers
 one job. With `--auto-submit`, only the applicant can authorize the exact
@@ -15,7 +15,7 @@ can record external submissions using [the local log](assisted-apply.md#applicat
 
 For continuing applications, explain [local Autopilot](autopilot.md).
 Only the applicant enables and starts it. Read a completed report when
-the person shares it. Summarize confirmed submissions, outreach, uncertain
+the person shares it. Separate form receipts from emailed CVs and introductions. Summarize uncertain
 attempts, missed requirements and which version of each file to use.
 The offline `profile_dna` MCP tool takes supplied `resume_text`, optional
 `roles` and optional public `context`. Follow [Profile DNA](profile-dna.md)

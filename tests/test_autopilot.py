@@ -32,6 +32,8 @@ class PilotTests(unittest.TestCase):
         self.enterContext(patch("jobbird.hunt.find_spec", return_value=True))
         self.enterContext(patch("jobbird.apply.available", return_value=True))
         self.consent = self.enterContext(patch("jobbird.approval._ask", return_value=True))
+        # Existing enrollment scenarios keep both new optional passes local.
+        self.research = self.enterContext(patch("jobbird.plans._offer", return_value=False))
         self.enterContext(patch("jobbird.apply.contacts", return_value=CONTACT.copy()))
         self.enterContext(patch("jobbird.apply._contact_field", return_value="Example City"))
         self.enterContext(patch("jobbird.resume.read_document", side_effect=lambda p: (p.read_bytes(), TEXT)))
@@ -278,6 +280,7 @@ class PilotTests(unittest.TestCase):
         self.email.assert_not_called()
 
     def test_preapproved_public_context_only(self):
+        self.research.side_effect = lambda action: action == "RESEARCH"
         self.assertEqual(self.setup_plan(research=True), 0)
         query = json.loads(plans.current()[1])["tracks"][0]["queries"][0]
         rows = [dict(url="https://example.org/careers", snippet="An analyst runs acceptance tests."),

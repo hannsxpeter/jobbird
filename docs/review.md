@@ -3,7 +3,7 @@
 Jobbird can tell you which terms it recognized, where the posting came from
 and which questions an employer publishes. These review commands never
 enter answers, upload files, submit applications or change a LinkedIn
-account. For a separate, interactive Lever workflow, see
+account. For a separate, interactive application workflow, see
 [assisted apply](assisted-apply.md).
 
 ## Start in chat

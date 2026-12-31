@@ -9,12 +9,18 @@ flowchart TD
   CV["CV or profile export"] --> P["Profile DNA by role"]
   CV --> Q["Search across the web"]
   U["Applicant setup"] -->|Choose role and files| Q
-  U -->|Optional research| X["Public context"]
+  P --> X["Past employers and responsibilities"]
+  U -->|Approve exact history queries| X
   X --> E["Questions about missing experience"]
   P --> E
   E -->|Applicant confirms| W["New CV draft"]
   W -->|Review new version| U
   Q --> V["Check employer posting"]
+  V --> T["Hiring company and current needs"]
+  U -->|Approve exact employer queries| T
+  T --> N["Private profile notes"]
+  N -->|Questions for the applicant| E
+  N -->|Progress only| R
   V --> F["Fit, effort and eligibility"]
   P --> F
   F --> A["Screening outlook and ATS checks"]
@@ -22,9 +28,9 @@ flowchart TD
   A --> M["Manual review or hold"]
   A -->|Eligible| G["Check consent and history"]
   U -->|Separate permissions| G
-  G --> H["One shared hourly limit"]
-  H --> L["Verified Lever submission"]
-  H --> O["Approved email instead"]
+  G --> H["Reserve one shared hourly slot"]
+  H -->|Form| L["Check guest form and receipt"]
+  H -->|Mail| O["Email a CV or send a text introduction"]
   M --> R["Local run report"]
   L --> R
   O --> R
@@ -78,7 +84,8 @@ and `hunter_contact`. They guide the assistant. The local commands
    [sources.find](../jobbird/sources.py) for a general web query plus six
    targeted queries. Supplied index results replace those queries. The
    optional Crawlee step checks matching records on four public board APIs.
-   Other sites remain eligible for discovery. See [coverage](platforms.md).
+   The applicant workflow can separately verify up to three [Workday postings](../jobbird/workday.py)
+   from structured job data on public tenant pages. Other sites remain eligible for discovery. See [coverage](platforms.md).
 3. For `watch`, [watch.combine](../jobbird/watch.py) adds public LinkedIn
    jobs, hiring posts and a general web query to [remote listings](../jobbird/discovery.py)
    and optional [alert matches](../jobbird/alerts.py). The module
@@ -103,8 +110,11 @@ and `hunter_contact`. They guide the assistant. The local commands
    report destination. A transaction reserves a due pass before any search.
 2. [Profile DNA](../jobbird/dna.py) extracts evidence and transferable skills.
    [Context](../jobbird/context.py) proposes public topics. [Profile updates](../jobbird/profiles.py)
-   combine verified posting text and optional public context with CV evidence
-   to ask questions. Only applicant answers can enter a [new draft](../jobbird/draft.py).
+   use [separate company research](../jobbird/companies.py) to ask about
+   previous responsibilities and identify the hiring team's needs. Each pass
+   uses local information first. Public research can run only for exact
+   queries reviewed during setup. Public information never fills an evidence gap by itself. Only confirmed
+   details can enter a [new draft](../jobbird/draft.py).
 3. [Suitability](../jobbird/suitability.py) and [ATS checks](../jobbird/ats.py)
    compare the posting to the CV. A blocking gap holds the application.
    New facts can explain a gap. Changing the authorized document requires setup.
@@ -112,12 +122,19 @@ and `hunter_contact`. They guide the assistant. The local commands
    plan, role, location, route and application log. [The engine](../jobbird/engine.py)
    reserves a durable shared slot before any employer action. The
    [approval workflow](../jobbird/approval.py) rechecks a one-use authorization
-   and the listing for the [browser](../jobbird/lever.py). An exact outreach
-   rule selects a separate mail path. Ambiguous receipts never count as success.
+   and the listing for [Lever](../jobbird/lever.py) or the other
+   [hosted forms](../jobbird/hosted.py). An exact mail rule can select
+   [CV delivery](../jobbird/mailapply.py) or text-only outreach instead.
+   For new guest routes and CV emails, final dispatch shares a lock
+   with plan changes and cancellation. A send receipt and a confirmed
+   form submission have distinct outcomes.
 5. [Reports](../jobbird/reports.py) export the local record before optional
    [Composio delivery](../jobbird/delivery.py). A report failure cannot start
    another application. [The offline journey](../tests/test_pilot_browser.py)
    exercises a fictional DOCX through the real scheduler, crawler, browser and ledger.
+   [Guest form tests](../tests/test_guest_journey.py) check the other four
+   providers through the same workflow and a second pass. [Mail tests](../tests/test_mailapply.py)
+   intercept the connector and verify the exact attachment and recipient.
 
 ## What gets saved or sent
 

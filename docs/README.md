@@ -7,6 +7,7 @@ account setup in Jobbird.
 ## Apply while you’re away
 
 - [Autopilot](autopilot.md) covers setup, hourly limits, results, email, Sheets and stopping.
+- [Apply by email](autopilot.md#apply-by-email) explains how to approve a CV and recipient for a posted vacancy or a cold pitch.
 - [Profile DNA](profile-dna.md) explains the screening outlook, ATS checks, missing evidence and new CV drafts.
 
 ## Find openings

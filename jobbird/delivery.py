@@ -161,9 +161,9 @@ def _preserve_interrupt(manager):
             raise interrupted from None
 
 
-def _request(account, tool, fields, *, guard=None):
+def _request(account, tool, fields, *, guard=None, cv=None):
     payload = json.dumps(fields, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    if len(payload) > _MAX_REQUEST:
+    if len(payload) > _MAX_REQUEST or "attachment" in fields:
         return None
     exe = shutil.which("composio")
     if (not exe or not os.path.isabs(exe)
@@ -179,7 +179,24 @@ def _request(account, tool, fields, *, guard=None):
         with _preserve_interrupt(nullcontext(True) if guard is None else guard()) as authorized:
             if authorized is not True:
                 return None
-            output = _exchange(argv, payload, env)
+            if cv is None:
+                output = _exchange(argv, payload, env)
+            else:
+                if guard is None or tool not in _MAIL.values():
+                    return None
+                suffix, data, recheck = cv
+                if suffix not in (".docx", ".pdf"):
+                    return None
+                path = blocked.with_name("CV" + suffix)
+                # Only the guarded copy of the reviewed bytes goes to the CLI.
+                # Close it before the child opens it, including on Windows.
+                with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as out:
+                    if out.write(data) != len(data):
+                        raise OSError
+                request = dict(fields, attachment=str(path))
+                payload = json.dumps(request, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+                if len(payload) <= _MAX_REQUEST and recheck() is True:
+                    output = _exchange(argv, payload, env)
     if not output:
         return None
     result = json.loads(output, object_pairs_hook=_unique, parse_constant=_invalid_number)
@@ -233,6 +250,27 @@ _FAILURES = (OSError, RuntimeError, ValueError, subprocess.SubprocessError)
 
 def email(account: str, service: str, to: str, subject: str, body: str, *, guard=None) -> bool:
     """Send one approved plain-text message. Never add signatures or attachments."""
+    return _mail(account, service, to, subject, body, guard=guard)
+
+
+def email_application(account, service, to, subject, body, attachment, *, guard, recheck=None):
+    """Require a pinned buffer, a dispatch lock and a final check under that lock."""
+    from . import apply, resume
+
+    if (not callable(guard) or not callable(recheck) or type(attachment) is not dict
+            or attachment.keys() != {"name", "mimeType", "buffer"}):
+        return False
+    name, data = attachment["name"], attachment["buffer"]
+    if (type(name) is not str or not name.isprintable() or re.search(r'[/\\"<>:|?*]', name)
+            or type(data) is not bytes or not 0 < len(data) <= resume._MAX_FILE):
+        return False
+    suffix = Path(name).suffix.lower()
+    if suffix not in apply._TYPES or apply._TYPES[suffix] != attachment["mimeType"]:
+        return False
+    return _mail(account, service, to, subject, body, guard=guard, cv=(suffix, data, recheck))
+
+
+def _mail(account, service, to, subject, body, *, guard, cv=None):
     try:
         validate_email(account, service, to)
         if (type(subject) is not str or not 1 <= len(subject) <= 255 or not subject.strip()
@@ -245,6 +283,8 @@ def email(account: str, service: str, to: str, subject: str, body: str, *, guard
         else:
             fields.update(to=to, save_to_sent_items=True)
         options = {} if guard is None else {"guard": guard}
+        if cv is not None:
+            options["cv"] = cv
         return _mail_receipt(service, to, _request(account, _MAIL[service], fields, **options))
     except _FAILURES:
         return False

@@ -93,7 +93,37 @@ async def _verify(queue):
     return {"checked": len(queue), "verified": count, "failed": len(queue) - len(completed)}
 
 
-def report(text, *, hits=None, crawl=False, limit=10, role=None, evidence=None, confirmed=()):
+def _workday(openings, allowed, summary):
+    """Only applicant commands opt in. Never use index text as posting evidence."""
+    from . import workday
+
+    remaining = 3
+    for row in openings:
+        if not remaining:
+            break
+        url = row["url"]
+        if row["status"] != "unverified" or links.identify(url)["provider"] != "workday":
+            continue
+        try:
+            tenant = workday.tenant(url)
+        except ValueError:
+            continue
+        if allowed(tenant, url) is not True:
+            continue
+        remaining -= 1
+        summary["checked"] += 1
+        try:
+            job = workday.read(url)
+        except (boards.BoardError, OSError, ValueError):
+            summary["failed"] += 1
+            continue
+        row.pop("constraints", None)
+        row.update(title=job.title, company=tenant, location=job.location, description=job.description, status="open")
+        summary["verified"] += 1
+
+
+def report(text, *, hits=None, crawl=False, limit=10, role=None, evidence=None, confirmed=(),
+           verify_workday=None):
     if type(limit) is not int or not 1 <= limit <= 100:
         raise ValueError("Use a limit from 1 to 100.")
     if crawl and find_spec("crawlee") is None:
@@ -109,14 +139,19 @@ def report(text, *, hits=None, crawl=False, limit=10, role=None, evidence=None, 
             summary = asyncio.run(_verify(queue)) if queue else {"checked": 0, "verified": 0, "failed": 0}
         except Exception:
             raise ValueError("Could not run the optional board checks. Check your crawl installation.") from None
+        if verify_workday is not None:
+            _workday(openings, verify_workday, summary)
         result["boards"] = summary
         if summary["failed"]:
             result["errors"].append("Some boards were unavailable. Check unverified leads manually.")
     if evidence is not None:
         evidence.extend((row["description"], row["url"]) for row in openings if row["status"] == "open")
     jobs = shortlist.rank(text, openings, confirmed=confirmed) if openings else []
+    verified = {row["url"]: row["description"] for row in openings if row["status"] == "open"}
     for job in jobs:
         decision = job["decision"]
+        if job["provider"] == "workday" and job["url"] in verified:
+            platforms.verified_workday(decision, verified[job["url"]])
         if decision["status"] == "unverified" and decision["constraints"] == "check" and job["url"] in index_checks:
             decision["constraint_reason"] = index_checks[job["url"]]
         job["application"] = step = platforms.handoff(job["provider"], decision)

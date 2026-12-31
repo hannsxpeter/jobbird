@@ -134,8 +134,12 @@ If the employer instead accepts a resume by email as a complete,
 equally preferred application, the role becomes a **quick win**.
 
 Ranking stops at the recommendation. You decide whether to apply.
-For one verified Lever job you can start [assisted apply](assisted-apply.md)
-separately. A ranking or schedule never authorizes it.
+For a verified, supported job you can start [assisted apply](assisted-apply.md)
+separately. [Autopilot](autopilot.md) needs a separate local authorization
+for each route. An approved email application or cold pitch uses the
+same hourly slot as a form. If an email route is selected, the runner
+leaves the form alone. An introduction may still leave a formal
+application to complete.
 
 ## Rank a supplied shortlist
 

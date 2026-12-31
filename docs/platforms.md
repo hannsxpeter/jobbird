@@ -31,8 +31,8 @@ it trims the largest groups first. A domain or board identifier in the
 company field is a clue. Confirm the employer, location, job ID and
 deadline. Different links can describe the same job.
 
-An indexed lead starts unverified. Jobbird never opens a result link
-automatically. Use the employer's own hiring page for confirmation.
+An indexed lead starts unverified. Ordinary search never opens a result
+link automatically. Use the employer's own hiring page for confirmation.
 For a mix of web results, remote jobs and LinkedIn hiring posts, use
 [`watch --once`](assistants.md#repeat-a-search).
 
@@ -60,24 +60,40 @@ posting details agree. `boards.verified` counts matched postings
 before the display limit. `boards.failed` counts unavailable board reads.
 Neither count predicts the outcome of an application.
 
+In the local applicant workflow, Workday has an additional check.
+Jobbird validates the tenant and requisition in the public job URL and
+requires a single, self-contained job description in the page's structured
+data. Pages with multiple or linked records stay unverified.
+Approving an email to one Workday employer lets Jobbird check that
+employer's listings. Approving Workday forms also allows checks on
+other Workday career sites. No check signs in. Missing or ambiguous
+records stay unverified. If a posting lists a required applicant
+location in its structured data, Jobbird leaves it for manual review,
+even when the job is remote.
+
 ## What Jobbird can verify and submit
 
 | Platform | What Jobbird can check | How to apply |
 | --- | --- | --- |
 | Other public sites | Review the link, employer and date. Supply visible form labels for an offline review. | Follow the employer's instructions yourself. |
-| Greenhouse | Match a public posting. Use `prepare` for published questions and required uploads. | Review the hosted form yourself. The [submission API](https://developers.greenhouse.io/job-board.html) needs the employer's Job Board API key. |
-| Ashby | Match a listed job in the [public feed](https://developers.ashbyhq.com/docs/public-job-posting-api). | Check custom questions in the application tab. [API submission](https://developers.ashbyhq.com/reference/applicationformsubmit) requires `candidatesWrite`. |
+| Greenhouse | Match a public posting. Use `prepare` for published questions and required uploads. | Use the hosted applicant form for supported jobs. Some employers request [identity verification](https://support.greenhouse.io/hc/en-us/articles/40497797083419-CLEAR-FAQ-for-candidates). The [submission API](https://developers.greenhouse.io/job-board.html) needs the employer's Job Board API key. |
+| Ashby | Match a listed job in the [public feed](https://developers.ashbyhq.com/docs/public-job-posting-api). | Try the hosted application tab. Answer custom questions personally. [API submission](https://developers.ashbyhq.com/reference/applicationformsubmit) requires `candidatesWrite`. |
 | Lever | Verify the global job ID and board. | [Assisted apply](assisted-apply.md) can submit compatible forms with per-job approval or one automatic run. [Autopilot](autopilot.md) can apply on a schedule after separate setup. |
-| Workable | Check the employer slug and job code against the [published jobs feed](https://help.workable.com/hc/en-us/articles/115012771647-Using-the-Workable-API-to-create-a-careers-page). | Complete screening questions in Workable. The [candidate creation endpoint](https://workable.readme.io/reference/job-candidates-create) requires `w_candidates`. |
-| Workday | Find indexed job pages. Match the requisition and location on the employer site. | Use the employer's process. [Candidate Home](https://doc.workday.com/workday-education/en-us/course-manuals/recruiting-for-administrators/introduction-to-workday-recruiting.html?toc=1) can require a personal account. Verify imported work history. |
+| Workable | Check the employer slug and job code against the [published jobs feed](https://help.workable.com/hc/en-us/articles/115012771647-Using-the-Workable-API-to-create-a-careers-page). | Try the public form. Check [how employers handle automated applications](https://help.workable.com/hc/en-us/articles/35293126257815-Managing-AI-assisted-and-automated-job-applications). The [candidate creation endpoint](https://workable.readme.io/reference/job-candidates-create) requires `w_candidates`. |
+| Workday | Check the exact employer tenant, requisition and location. Ordinary discovery returns leads. | Only verified guest forms can qualify. Some employers [require a candidate account](https://kb.wisconsin.edu/workday/152462). Complete those applications yourself. |
 | LinkedIn | Find public indexed job links. The URL alone cannot verify Easy Apply availability. | Check manually or use a verified employer link. [LinkedIn](https://www.linkedin.com/help/linkedin/answer/a1341387) restricts unauthorized automation. [Apply Connect](https://learn.microsoft.com/en-us/linkedin/talent/apply-connect/apply-connect-overview) serves ATS partners. |
 
 The `application` section gives a next step tailored to the provider.
 `verify` means check the posting first. `manual` means use the employer's
-instructions. `assisted` identifies a possible local Lever workflow and
+instructions. `assisted` identifies a possible local browser workflow and
 does not guarantee compatibility. `stop` flags closure or a firm conflict.
 Searching or ranking never authorizes a submission. The applicant can
 authorize a [single batch](assisted-apply.md#automatic-runs) or [recurring applications](autopilot.md).
+Applicant forms use a fresh browser on the public site. No employer
+credentials are needed. Sign-in, interactive verification, multi-step
+forms and unsupported uploads require your attention. See [email applications](autopilot.md#apply-by-email)
+when the employer accepts a CV by email.
+
 For authorized operators, the [employer API adapters](assisted-apply.md#employer-integrations)
 support a limited set of Greenhouse, Ashby and Workable applications.
 [Local history](assisted-apply.md#application-log) covers all six platforms.

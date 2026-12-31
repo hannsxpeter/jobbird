@@ -22,6 +22,7 @@ class Workflow(unittest.TestCase):
         cv = browser.root / "applicant.docx"
         cv.write_bytes(document())
         self.enterContext(patch("jobbird.sources.sleep"))
+        self.enterContext(patch("jobbird.plans._offer", return_value=False))
         self.enterContext(patch("jobbird.webindex.lookup", return_value=[]))
         hit = {"url": URL, "title": TITLE, "snippet": BODY}
         self.enterContext(patch("jobbird.webindex.lookup_provider",

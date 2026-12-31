@@ -89,7 +89,7 @@ def _arguments(argv):
     apply.add_argument("--auto-submit", action="store_true",
                        help="authorize one exact list in the terminal, then submit eligible jobs without more prompts")
     apply.add_argument("--scout", action="store_true",
-                       help="find up to 3 strong Lever matches for --auto-submit (requires crawl)")
+                       help="find up to 3 strong hosted matches, including public Workday checks (requires crawl)")
     apply.add_argument("--employer-api", action="store_true",
                        help="one Greenhouse, Ashby or Workable job with employer-issued API access")
     log = commands.add_parser("applications", help="view, check or record local applications", allow_abbrev=False)

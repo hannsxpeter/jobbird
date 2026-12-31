@@ -169,9 +169,9 @@ class Commands(unittest.TestCase):
         for bad in (["--auto"], ["--cooldown-days", "0"], ["--cooldown-days", "366"]):
             with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
                 cli.main(args[:3] + bad)
-        for invalid in (LINKEDIN, GH, "https://example.test/job", URL + "?track=1"):
+        for invalid in (LINKEDIN, GH + "?private=1", "https://example.test/job", URL + "?track=1"):
             self.auto(invalid)
-        self.auto(URL, OTHER, GH)
+        self.auto(URL, OTHER, GH + "/apply")
         self.auto(*([URL] * 11))
         self.fetch.assert_not_called()
         self.api.assert_not_called()

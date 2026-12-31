@@ -5,26 +5,27 @@
 <p align="center">
   <a href="https://github.com/hannsxpeter/jobbird/releases/latest"><img src="https://img.shields.io/github/v/release/hannsxpeter/jobbird?label=release&amp;color=0078BF" alt="Latest release"></a>
   <a href="https://github.com/hannsxpeter/jobbird/actions/workflows/tests.yml"><img src="https://github.com/hannsxpeter/jobbird/actions/workflows/tests.yml/badge.svg?branch=main" alt="Linux and Windows tests"></a>
-  <a href="docs/autopilot.md"><img src="https://img.shields.io/badge/auto_apply-opt_in-0078BF" alt="Automatic applications are optional"></a>
-  <a href="docs/profile-dna.md"><img src="https://img.shields.io/badge/Profile_DNA-local-106752" alt="Profile DNA on your computer"></a>
-  <a href="#run-a-local-search"><img src="https://img.shields.io/badge/local-Python_3.11%2B-24242C" alt="Local version needs Python 3.11 or later"></a>
+  <a href="docs/autopilot.md"><img src="https://img.shields.io/badge/Autopilot-forms_%26_email-0078BF" alt="Autopilot by form and email"></a>
+  <a href="docs/profile-dna.md#two-kinds-of-company-research"><img src="https://img.shields.io/badge/research-past_%26_future_employers-106752" alt="Research past and prospective employers"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL_3.0-24242C" alt="AGPL version 3 only"></a>
 </p>
 
-**Give Jobbird your resume. It finds jobs, ranks them and can apply for you while you’re away.**
+**Give Jobbird your resume. It finds jobs, ranks them and can apply while you’re away.**
 
-No company list or job links needed. Jobbird searches across the public web, including career pages, job boards and public LinkedIn results.
+You don’t need a list of companies. Jobbird searches career pages, job boards and public LinkedIn results. It explains why each job fits, what’s missing and how much work it would take to apply.
 
-- **[Run automatically](#run-automatically)** if you want Jobbird to keep looking, apply for eligible roles and send you a report. Set it up once on a computer that stays on.
-- **[Start in chat](#start-in-chat)** if you want a shortlist and prefer to decide what to send. Works with ChatGPT, Claude and other assistants with web search.
+- [Start in chat](#start-in-chat) for a shortlist you control.
+- [Set up Autopilot](docs/autopilot.md) to keep searching, apply and get a report.
+- [Try the demo](#run-a-local-search) with fictional data first.
 
 ## Run automatically
 
-Choose the jobs, locations and CV you’re comfortable sending. Turn on automatic applications in [the setup guide](docs/autopilot.md). You can keep it in review mode as long as you like.
+Choose a role, location and CV. Setup asks what Jobbird can send. Leave it in review mode to make every decision yourself. For hands-off runs, keep your computer on.
 
-Jobbird can submit **simple, verified Lever forms** for strong matches. If a form asks a question it can’t answer, you’ll see what needs your attention. LinkedIn and other sites stay manual.
+- **[By form](docs/platforms.md)** on Lever, Greenhouse, Ashby, Workable or Workday. Jobbird can try simple public forms without an employer account. Sign-in, security checks and extra questions need you. LinkedIn stays manual.
+- **[By email](docs/autopilot.md#apply-by-email)** for a vacancy or a cold pitch. Approve the recipient, message and CV. You can also send an introduction without a CV.
 
-You can also approve specific outreach emails. Automatic applications and outreach share a limit of **one attempt per hour** with at least seven days between attempts at the same employer. An employer email counts as outreach, never as an application.
+Jobbird takes one route per opening. The default limit is **one employer action per hour**, with at least seven days between attempts at the same company.
 
 ### What happened while you were away?
 
@@ -34,7 +35,7 @@ A fictional morning report might look like this.
 | --- | --- | --- |
 | Systems Analyst at Paper Museum | Submitted | Keep the confirmation. Jobbird used Analyst CV v2. |
 | Project Manager at North Studio | Needs you | Answer the budget question. Use Project CV v3 and Project Letter v1. |
-| Data Analyst at Field Press | Recommended | Check the location before applying. |
+| Data Analyst at Field Press | CV emailed | Check Sent. Delivery to the hiring team is still unconfirmed. |
 
 Get the report in your terminal or share it with your chat assistant. You can also choose email, Google Sheets, Excel or CSV. [See report options](docs/autopilot.md#reports).
 
@@ -52,13 +53,15 @@ Chat can use your job alerts and help write a personal email. Only the local app
 
 **[Profile DNA](docs/profile-dna.md)** builds a profile for each kind of work you’re pursuing. A systems analyst exploring project management might have written “supported a rollout.” Jobbird can check similar roles and ask who organized testing, tracked issues or managed the deadline. Your answers help you explain what you actually did.
 
+Jobbird [researches past and prospective employers separately](docs/profile-dna.md#two-kinds-of-company-research). It uses your former roles to suggest questions about your experience. It uses the hiring team’s needs to suggest which examples to highlight. You choose what can go to a search provider.
+
 Before applying, Jobbird compares the job description to your CV. It explains your screening prospects, checks whether hiring software can read key information and suggests ways to close gaps. You can create a new Word draft using details you confirm.
 
 You’ll also get suggestions for your LinkedIn profile and GitHub projects.
 
 ## Run a local search
 
-From a [downloaded copy](https://github.com/hannsxpeter/jobbird/archive/refs/heads/main.zip), try the fictional report with Python 3.11 or later. The second command searches using a role inferred from your resume.
+On a computer with Python 3.11 or later, open the [downloaded copy](https://github.com/hannsxpeter/jobbird/archive/refs/heads/main.zip) in a terminal. The first command uses fictional data. The second searches using a role from your resume.
 
 ```sh
 python3 -m jobbird autopilot demo

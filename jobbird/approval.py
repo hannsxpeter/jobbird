@@ -10,7 +10,7 @@ import sys
 from time import monotonic, time
 from typing import Callable
 
-from . import ledger, links, workable
+from . import ledger, links, platforms
 
 
 _DUPLICATE = "An attempt is already recorded for this job. Check its status before taking any action."
@@ -62,7 +62,8 @@ def _details(contacts, attachment):
 class _Run:
     """One in-memory grant, bound to the displayed jobs, contacts, file and limits."""
 
-    def __init__(self, jobs, contacts, attachment, days, company):
+    def __init__(self, jobs, contacts, attachment, days, company, *, guest=False):
+        self.guest = guest
         self.remaining = set(jobs)
         self.details = (contacts.copy(), attachment.copy(), days, company)
         self.started, self.wall = monotonic(), time()
@@ -79,7 +80,7 @@ class _Run:
         self.remaining.remove(job)
 
 
-def authorize(jobs, contacts, attachment, days, company):
+def authorize(jobs, contacts, attachment, days, company, *, guest=False):
     """Authorize a fixed set once. Never persist or infer permission."""
     if not 1 <= len(jobs) <= 10 or not sys.stdin.isatty() or not sys.stdout.isatty():
         return None
@@ -94,7 +95,7 @@ def authorize(jobs, contacts, attachment, days, company):
     print("Use Ctrl+C to stop future attempts. Sent data cannot be recalled.")
     command = f"AUTO {len(jobs)} {secrets.token_hex(8)}"
     if _ask(f"To authorize just this run, type {command}", command):
-        return _Run(allowed, contacts, attachment, days, company)
+        return _Run(allowed, contacts, attachment, days, company, guest=guest)
     return None
 
 
@@ -112,13 +113,25 @@ def _propagate_interrupt(error):
         pending.extend((current.__cause__, current.__context__))
 
 
+class _RecurringPost:
+    """Ordinary preflight checks and a separate, serialized browser release."""
+
+    def __init__(self, current, dispatch):
+        self.current = current
+        self.dispatch = dispatch
+
+    def __call__(self):
+        return self.current()
+
+
 class _Recurring(_Run):
     """One job from the armed local runner. Revocation is final for this grant."""
 
-    def __init__(self, info, job, contacts, attachment, days, allowed):
-        super().__init__([(info["url"], job.title)], contacts, attachment, days, None)
+    def __init__(self, info, job, contacts, attachment, days, allowed, *, guest=False, dispatch=None):
+        super().__init__([(info["url"], job.title)], contacts, attachment, days, None, guest=guest)
         self.info, self.job = info, job
         self._allowed = allowed
+        self.dispatch = dispatch
         self.attempted = False
 
     def check(self):
@@ -136,7 +149,7 @@ class _Recurring(_Run):
 
     def submit(self):
         contacts, attachment, days, _ = self.details
-        return _execute(slug=self.info["slug"], title=self.job.title, url=self.info["url"],
+        return _execute(slug=platforms.board(self.info), title=self.job.title, url=self.info["url"],
                         contacts=contacts, attachment=attachment, days=days, scope=self)
 
 
@@ -154,17 +167,24 @@ def _execute(*, slug, title, url, contacts, attachment, days, open_form=None, re
     attempted = confirmed = False
 
     def _finish(message="Cancelled.", code=2):
+        if attempted and not confirmed and code == 2:
+            message += " Filling may have shared data. Attempt unconfirmed. Do not retry."
+            code = 1
         return code if scope is not None else _terminal_finish(message, code)
 
     try:
         if scope is not None:
-            from . import apply, lever
+            from . import apply
 
             if (type(scope) is not _Recurring or grant is not None or employer_api or company is not None
                     or any(value is not None for value in (open_form, recheck, history_dir))):
-                return _finish("Expected the local Lever application workflow.")
+                return _finish("Expected the local application workflow.")
             grant, history_dir, recheck = scope, apply._folder(), scope.recheck
-            open_form = partial(lever.open_form, headless=True)
+            if scope.guest:
+                open_form = partial(apply._guest_form, headless=True, job=scope.job)
+            else:
+                from .lever import open_form as browser
+                open_form = partial(browser, headless=True)
         elif sys.stdin.isatty() is not True or sys.stdout.isatty() is not True:
             return _finish("An interactive terminal is required.")
         try:
@@ -174,21 +194,28 @@ def _execute(*, slug, title, url, contacts, attachment, days, open_form=None, re
                 _propagate_interrupt(exc)
             return _finish("Invalid posting URL.")
         provider = job["provider"]
-        board = workable.account(url) if provider == "workable" else job["slug"]
+        board = platforms.board(job)
+        guest = not employer_api and provider != "lever"
         if (not board or board != slug or job["url"] != url or not title.strip()
-                or (provider not in ("greenhouse", "ashby", "workable") if employer_api else provider != "lever")):
+                or job["kind"] != "job"
+                or (grant is not None and provider != "lever" and grant.guest != guest)
+                or (provider not in ("greenhouse", "ashby", "workable") if employer_api
+                    else provider not in platforms.BROWSER)):
             return _finish("Expected an exact verified posting.")
         history_dir = history_dir.absolute()
         marker = history_dir / (sha256(url.lower().encode("ascii")).hexdigest() + ".attempt")
         ledger.check(history_dir, url, company=company)
         contacts, attachment = contacts.copy(), attachment.copy()
         required = {"name", "email"}
-        if provider == "greenhouse":
+        if provider == "greenhouse" or guest:
             required.update(("first_name", "last_name"))
         optional = {"phone"}
-        if grant is not None and provider == "lever":
+        if grant is not None and not employer_api:
+            if provider == "lever" and grant.guest:
+                optional.update(("first_name", "last_name"))
             optional.add("location")
         if (not required <= contacts.keys() <= required | optional
+                or (guest and contacts["name"] != contacts["first_name"] + " " + contacts["last_name"])
                 or attachment.keys() != {"name", "mimeType", "buffer"}
                 or not isinstance(attachment["buffer"], bytes) or not attachment["buffer"]
                 or not all(isinstance(s, str) and s.strip() for s in
@@ -206,6 +233,9 @@ def _execute(*, slug, title, url, contacts, attachment, days, open_form=None, re
                 return _finish()
         else:
             grant.take((url, title), contacts, attachment, days, company)
+            if provider == "lever":
+                contacts.pop("first_name", None)
+                contacts.pop("last_name", None)
 
         with open_form(url, title) as form:
             ledger.check(history_dir, url, company=company)
@@ -214,6 +244,28 @@ def _execute(*, slug, title, url, contacts, attachment, days, open_form=None, re
             ledger.check(history_dir, url, company=company)
             if grant is not None:
                 grant.check()
+            identifier = None
+
+            def reserve():
+                nonlocal identifier, attempted
+                if identifier is not None:
+                    return False
+                if grant is not None:
+                    grant.check()
+                identifier = ledger.reserve(history_dir, url, mode="auto" if grant is not None else "review",
+                                            days=days, company=company)
+                # Older Lever clients use a marker instead of the SQLite log.
+                if provider == "lever" and not _claim(marker):
+                    raise ledger.Blocked(_DUPLICATE)
+                if grant is not None:
+                    grant.check()
+                if scope is not None:
+                    scope.attempted = True
+                attempted = True
+                return True
+
+            if guest:
+                reserve()
             if grant is not None and not employer_api:
                 form.fill_auto(contacts, attachment)
             else:
@@ -237,31 +289,41 @@ def _execute(*, slug, title, url, contacts, attachment, days, open_form=None, re
                     return _finish()
             if recheck() is not True or form.snapshot() != snapshot:
                 return _finish("The job or the form could not be verified as unchanged.")
-            identifier = None
-
-            def reserve():
-                nonlocal identifier, attempted
-                if identifier is not None:
-                    return False
-                if grant is not None:
-                    grant.check()
-                identifier = ledger.reserve(history_dir, url, mode="auto" if grant is not None else "review",
-                                            days=days, company=company)
-                # Older Lever clients use a marker instead of the SQLite log.
-                if not employer_api and not _claim(marker):
-                    raise ledger.Blocked(_DUPLICATE)
-                if grant is not None:
-                    grant.check()
-                if scope is not None:
-                    scope.attempted = True
-                attempted = True
-                return True
-
             if employer_api:
                 # Only claim after the adapter finishes its final metadata read.
                 receipt = form.submit(snapshot, before_send=reserve)
                 if not attempted:
                     return _finish("Stopped before API dispatch. Check the form, authorization and history.")
+            elif guest:
+                def reserved():
+                    posting = ledger._posting(url, company)
+                    with ledger._journal(history_dir, posting=posting) as db:
+                        if db is None or db.execute(
+                            "SELECT company, alias, mode, status FROM applications WHERE provider=? AND job=?",
+                            (posting.provider, posting.key),
+                        ).fetchone() != (posting.company, posting.alias,
+                                         "auto" if grant is not None else "review", "unconfirmed"):
+                            return False
+                    return True
+
+                def current():
+                    if not reserved():
+                        return False
+                    if grant is not None:
+                        return grant.check()
+                    return sys.stdin.isatty() is True and sys.stdout.isatty() is True
+
+                if not current():
+                    return _finish()
+                authorize = current
+                if scope is not None:
+                    def locked_check():
+                        # Plan validity is checked by the dispatch transaction.
+                        # Recheck the separate journal and grant lifetime here.
+                        return reserved() and _Run.check(scope)
+
+                    authorize = _RecurringPost(current, partial(scope.dispatch, locked_check))
+                receipt = form.submit(snapshot, still_authorized=authorize)
             else:
                 if not reserve():
                     return _finish(_DUPLICATE)

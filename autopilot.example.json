@@ -1,6 +1,6 @@
 {
   "apply": false,
-  "research": false,
+  "prospect_boards": [],
   "hours": 1,
   "days": 7,
   "files": ["csv", "xlsx"],

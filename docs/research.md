@@ -91,7 +91,7 @@ posts through its existing CLI. Its public route uses the same web index
 as Jobbird. We keep the original ranking, deduplication and employer checks.
 The applicant controls submission through the employer's own form.
 Our [comparison of application tools](assisted-apply.md#what-we-learned-from-other-projects)
-explains how Jobbird handles approval and uncertain results on Lever.
+explains how Jobbird handles approval and uncertain results across hosted forms.
 
 ## What can we learn from a shortlist?
 

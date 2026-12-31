@@ -1,0 +1,224 @@
+"""Explicitly approved CV emails for verified openings in the local runner only."""
+
+from contextlib import contextmanager
+from pathlib import Path
+import re
+import time
+
+from . import alerts, apply, approval, ats, delivery, engine, fit, ledger, platforms, priority, suitability
+
+
+_FIELDS = ("provider", "company", "title", "to", "subject", "body", "kind")
+_PERSONAL = frozenset("gmail.com googlemail.com yahoo.com hotmail.com outlook.com live.com msn.com "
+                      "icloud.com me.com aol.com proton.me protonmail.com gmx.com mail.com".split())
+_KINDS = {"application": "Email application with CV", "cold": "Cold email with CV"}
+_HELD = "Check the verified posting, contact rules, approved CV and local history."
+_UNKNOWN = "Check Sent and the employer's records. No automatic retry."
+
+
+def _work_address(mail, to):
+    delivery.validate_email(mail["account"], mail["service"], to)
+    local, domain = to.lower().split("@")
+    if (re.fullmatch(r"(?:do[._-]?)?no(?:t)?[._-]?reply", local.split("+")[0])
+            or ".".join(domain.split(".")[-2:]) in _PERSONAL
+            or domain.split(".")[-1] in ("local", "internal", "localhost", "lan", "home", "onion", "arpa", "invalid")):
+        raise ValueError("Specify a verified work mailbox.")
+
+
+def enroll(rules, plan):
+    """Each destination must identify exactly one title, location and pinned document."""
+    from . import plans
+
+    mail = plan["mail"]
+    if type(rules) is not list or len(rules) > 30 or (rules and not mail):
+        raise ValueError
+    recipients = {item["to"].casefold() for item in plan["outreach"]}
+    if mail and mail.get("report_to"):
+        recipients.add(mail["report_to"].casefold())
+    scopes = {("lever", item["company"].casefold(), item["title"].casefold()) for item in plan["outreach"]}
+    for item in rules:
+        plans._fields(item, _FIELDS)
+        provider = platforms.enrollment([item["provider"]])[0]
+        company = plans._line(item["company"], 100)
+        title = plans._line(item["title"])
+        if (item["kind"] not in ("application", "cold") or not re.fullmatch(alerts._SLUG, company)
+                or (provider == "workday" and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", company))):
+            raise ValueError
+        track, = (t for t in plan["tracks"] if t["title"].casefold() == title.casefold())
+        if (track["title"] != title or not track["location"]
+                or Path(track["cv"]["path"]).suffix.lower() not in apply._TYPES):
+            raise ValueError
+        _work_address(mail, item["to"])
+        plans._line(item["subject"], 150)
+        if type(item["body"]) is not str:
+            raise ValueError
+        plans._line(item["body"].replace("\n", " "), 2000)
+        scope = provider, company.casefold(), title.casefold()
+        recipient = item["to"].casefold()
+        if scope in scopes or recipient in recipients:
+            raise ValueError("Use one channel per employer and role and a distinct work mailbox.")
+        scopes.add(scope)
+        recipients.add(recipient)
+    plan["email_applications"] = rules
+
+
+def confirm(plan, ask):
+    for kind, prompt in (("application", "EMAIL APPLICATION"), ("cold", "COLD EMAIL")):
+        rules = [a for a in plan.get("email_applications", ()) if a["kind"] == kind]
+        if not rules:
+            continue
+        print(_KINDS[kind] + ". Verify each work address and permission to contact the employer.")
+        mail = plan["mail"]
+        print(f"Use Composio {mail['service']} account {mail['account']} to send each exact message and "
+              "matching pinned CV once, for any verified opening on the listed board with the approved title and location. "
+              "This replaces the form. No letter or follow-up.")
+        if kind == "cold":
+            print("These are speculative pitches without an employer request for email applications.")
+        else:
+            print("The employer must explicitly request the CV at the approved address.")
+        if any(a["provider"] == "workday" for a in rules):
+            print("This includes checking public job pages on Workday tenant sites for this search.")
+        ask(prompt)
+
+
+def for_track(plan, track):
+    return {(a["provider"], a["company"]): a for a in plan.get("email_applications", ())
+            if a["title"] == track["title"]}
+
+
+def report_track(track):
+    """Keep version fingerprints, omitting names that could identify the applicant."""
+    public = track.copy()
+    for field in ("cv", "letter"):
+        if track[field]:
+            public[field] = dict(track[field], path=field.upper())
+    return public
+
+
+# Accept one simple standalone CV request. Examine everything else for competing
+# directions, including those in another sentence. Never extract a destination.
+_REQUEST = (r"(?:^|(?<=[.!?]) )(?:(?:how )?to apply[:,]? )?(?:please )?"
+            r"(?:e-?mail|send|submit) (?:(?:a|your) )?(?:cv|r[ée]sum[ée]|curriculum vitae) "
+            r"to {address}(?:[.!](?= |$)|$)")
+_OTHER = re.compile(
+    r"[@?]|https?://|www\.|\b(?:apply|applying|applications?|submi\w*|forms?|online|portal|website|"
+    r"careers? (?:site|page)|click|register|sign up|log ?in|upload\w*|attach\w*|send\w*|"
+    r"e[ -]?mails?\w*|mail\w*|contact\w*|reach(?:ing)? out|messages?|inquir\w*|enquir\w*|"
+    r"calls?|solicit\w*|unsolicited|approach\w*|outreach|correspondence|shortlisted|recruiters?|"
+    r"cold|pitch(?:es|ing)?|dms?|canvass\w*|direct (?:approaches|communications?)|"
+    r"cvs?|r[ée]sum[ée]s?|curriculum vitae|letters?|cover[ -]?letter\w*|portfolios?|"
+    r"samples?|documents?|references?|referees?|transcripts?|certificates?|videos?|essays?|links?|"
+    r"pdf|docx?|format|filenames?|subject\w*|body|quote|mention|indicate|state your|"
+    r"include\w*|provide\w*|enclose\w*|specify|describe|explain|tell us|write|"
+    r"answer\w*|questions?|responses?|assessments?|tests?|challenges?|assignments?|"
+    r"salary expectations?|availability|instructions?|consent|terms|agree\w*|"
+    r"please|add|notes?|use (?:the|this|our|code)|start (?:your|with)|respond|reply|"
+    r"put|share|exercises?|writing tasks?|screening|referrals?|motivation|"
+    r"only|exclusively|forbidden|prohibited|discouraged|disqualif\w*|do not|don['’]t|"
+    r"never|avoid|refrain|ignore|disregard|example|if asked)\b", re.I)
+
+
+def _instructions(description, action):
+    if type(description) is not str or not 1 <= len(description) <= 100000:
+        return False
+    text = " ".join(description.split())
+    if not text or apply._DECLARATION.search(text):
+        return False
+    if action["kind"] == "application":
+        request = _REQUEST.format(address=re.escape(action["to"]))
+        text, count = re.subn(request, " ", text, count=1, flags=re.I | re.ASCII)
+        if count != 1:
+            return False
+    return action["kind"] in _KINDS and not _OTHER.search(text)
+
+
+def _ready(action, decision, screen, parsing):
+    return (decision["status"] == "open" and decision["fit"] == "strong"
+            and decision["constraints"] == "clear" and decision.get("priority") != "skip"
+            and decision["route"] == ("email" if action["kind"] == "application" else "form")
+            and screen["ready"] is True and not screen["gaps"]
+            and parsing["status"] in ("ready", "review") and not parsing.get("missing"))
+
+
+def prepare(rules, track, jobs, rows, evidence):
+    """Keep private rules out of report rows. A matching rule owns even a refused route."""
+    if not rules:
+        return {}
+    descriptions = {url: body for body, url in evidence}
+    approved = {}
+    for job, row in zip(jobs, rows, strict=True):
+        try:
+            info = apply._target(job["url"], False)
+            action = rules.get((info["provider"], platforms.board(info)))
+        except ValueError:
+            continue
+        if not action or row["status"] == "skipped":
+            continue
+        row["approach"] = _KINDS[action["kind"]]
+        if (row["status"] not in ("recommended", "manual")
+                or job["provider"] != info["provider"] or info["url"] != job["url"]
+                or job["title"].casefold() != track["title"].casefold() or job["location"] != track["location"]
+                or row["ats"]["status"] not in ("ready", "review")
+                or not _ready(action, job["decision"], job["suitability"], job["ats"])
+                or not _instructions(descriptions.get(job["url"]), action)):
+            row.update(status="held", next_step=_HELD)
+            continue
+        row.update(status="recommended", next_step="Recheck the posting and approved email route before sending.")
+        approved[job["url"]] = action
+    return approved
+
+
+def send(row, info, action, plan, track, text, attachment, *, active, guard, folder, ticket, due):
+    """Recheck the public vacancy. Serialize the final pin check, journal claim and exchange with stop."""
+    from . import plans
+
+    authorized = False
+
+    @contextmanager
+    def authorize():
+        nonlocal authorized
+        if info["provider"] == "greenhouse" and (active() is not True or apply._verified(info) != job):
+            yield False
+            return
+        with guard() as enabled:
+            if (enabled is not True or engine.pending(folder, ticket, recipient=action["to"]) is not True
+                    or plans.read_cv(track) != (text, attachment) or time.time() >= due):
+                yield False
+                return
+            provider, number, company = ledger.identity(row["url"])
+            key = company + ":" + number if provider == "workday" else number
+            claim = ledger.reserve(apply._folder(), row["url"], mode="auto", days=plan["days"])
+            authorized = claim == provider + ":" + key and time.time() < due
+            yield authorized
+
+    def recheck():
+        # plans.dispatch still holds the settings lock. active() would try to acquire it again.
+        nonlocal authorized
+        authorized = (authorized and engine.pending(folder, ticket, recipient=action["to"]) is True
+                      and time.time() < due)
+        return authorized
+
+    try:
+        if active() is not True or engine.pending(folder, ticket, recipient=action["to"]) is not True:
+            return "held", _HELD
+        job = apply._verified(info)
+        if (job.url != row["url"] or job.title != row["title"] or job.location != row["location"]
+                or action["provider"] != info["provider"] or action["company"] != platforms.board(info)
+                or action["title"] != track["title"] or job.title.casefold() != track["title"].casefold()
+                or job.location != track["location"] or not _instructions(job.description, action)):
+            return "held", _HELD
+        decision = priority.evaluate(fit.profile(text), job.title, job.description, provider=info["provider"],
+                                     status="open", location=job.location)
+        if info["provider"] == "workday":
+            platforms.verified_workday(decision, job.description)
+        if (not _ready(action, decision, suitability.assess(text, job.title, job.description),
+                       ats.assess(text, job.description, attachment=attachment)) or active() is not True):
+            return "held", _HELD
+        mail = plan["mail"]
+        sent = delivery.email_application(mail["account"], mail["service"], action["to"], action["subject"],
+                                          action["body"], attachment, guard=authorize, recheck=recheck)
+        if authorized and sent is True:
+            return "sent", "Mail service reported the CV email sent. Employer receipt remains unconfirmed."
+    except Exception as exc:
+        approval._propagate_interrupt(exc)
+    return ("uncertain", _UNKNOWN) if authorized else ("held", _HELD)

@@ -85,15 +85,39 @@ profile. Answers for an unchanged CV can be useful in multiple roles.
 Use `--json` for the source lines, profile and detailed checks. Review
 that output before sharing it.
 
-With `--research`, setup shows the proposed queries. A run can send one
-approved topic to Exa after discovery, up to twelve distinct queries per
-role and CV version. Employer and school names can identify your work or
-education history. Skip research if those searches are sensitive. Topics
-can include general duties, company-specific roles, comparable work,
-education, credentials and volunteer organizations. Ambiguous names may
-be left out. Index snippets are leads. Jobbird stores public source links
-and excerpts locally without visiting people's profiles. Check sources and
-dates yourself before relying on a comparison. A rate limit pauses research.
+## Two kinds of company research
+
+Jobbird keeps two sets of notes even if you apply to a former employer.
+
+| Research | Starting point | What to look for |
+| --- | --- | --- |
+| Past employer | Your original title, dates and CV evidence | Which responsibilities might you have left out? Check what that role involved at the time. |
+| Prospective employer | A verified opening and its requirements | Which current priorities match a project you can describe? Which requirements need stronger evidence? |
+
+For example, a former employer's team description might mention planning
+acceptance tests. Compare that with “supported a rollout” on your CV.
+Did you organize the test sessions, attend them or fix issues afterward?
+A new employer might want someone to coordinate testing. If you organized
+the sessions, that is an example to highlight. If you attended them, say
+what you checked and how you reported problems.
+
+Both passes start locally. Public searches go to Exa only with separate
+permission in setup. For history, review the exact queries. They can
+reveal past employers, schools, training or volunteer organizations.
+For hiring companies, [choose public board names](autopilot.md#research-a-hiring-company-online)
+and review each exact query in setup. Jobbird checks the name against
+a verified vacancy and keeps your work history out of the query. A
+search can still reveal your interest in that employer.
+
+A pass can look up one history topic and one prospective employer.
+A rate limit pauses lookups. Prospect searches use only verified board
+identifiers of 2 to 40 letters. Other identifiers keep local notes.
+Jobbird caches up to 64 employer queries per profile for 30 days, or
+one day for an empty result. Check the two statuses in your local report.
+Read the findings and source links with
+`jobbird profile "analyst.docx" --role "Project Manager" --save`,
+using the same role and CV version as setup. Confirm the company and dates
+before relying on a snippet. No one else's experience becomes your own.
 
 The assistant can also compare public employer descriptions and team
 accounts you authorize. Ask for a LinkedIn headline, an About section and

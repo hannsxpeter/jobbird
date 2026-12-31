@@ -6,8 +6,10 @@ of experience that makes the candidate worth hearing from.
 
 Ask the [portable skill](../skills/jobbird/SKILL.md) for a draft, or
 choose the [`cold_email` prompt](assistants.md#cold-email-drafts) in
-a compatible MCP client. The assistant writes in chat. Jobbird never
-sends email, guesses addresses or saves a draft in a mailbox.
+a compatible MCP client. The assistant drafts in chat. Only the
+applicant can [authorize an email in Autopilot](autopilot.md#apply-by-email).
+Choose a text-only introduction, a cold pitch with a CV or a response
+to explicit instructions for applying by email. Verify the address yourself.
 
 Know the person's name and employer? After checking that outreach is
 welcome, you can [ask Hunter for one work address](outreach.md#hunter-in-chat).

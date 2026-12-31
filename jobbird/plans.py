@@ -11,7 +11,7 @@ import sqlite3
 import stat
 import time
 
-from . import apply, approval, dna, engine, reports, resume
+from . import apply, approval, companies, dna, engine, mailapply, platforms, reports, resume
 
 
 def private(path):
@@ -87,7 +87,7 @@ def version(item):
     return Path(item["path"]).name + " [" + item["sha256"][:10] + "]"
 
 
-def _track(raw, base, auto, acting, research):
+def _track(raw, base, auto, acting, research, guest):
     _fields(raw, ("cv",), ("title", "location", "letter", "search"))
     cv, text = _file(base / _line(raw["cv"], 1024), auto)
     default = resume.infer(text, require_title=False).titles
@@ -104,6 +104,8 @@ def _track(raw, base, auto, acting, research):
     result["queries"] = list(dna.queries(profile)) if research else []
     if auto:
         result["contacts"] = apply.contacts(text)
+        if guest:
+            apply.split_name(result["contacts"])
         current_city = apply._contact_field("Current location if asked (Enter skips forms needing it): ",
                                             optional=True)
         if current_city:
@@ -119,7 +121,7 @@ def _destinations(raw, plan):
         _fields(mail, ("service", "account"), ("report_to",))
         if "report_to" in mail:
             reports.validate_email(mail["account"], mail["service"], mail["report_to"])
-        elif not outreach:
+        elif not outreach and not raw.get("email_applications"):
             raise ValueError
     if sheet is not None:
         _fields(sheet, ("account", "spreadsheet_id", "tab"))
@@ -142,27 +144,36 @@ def _destinations(raw, plan):
         _line(item["subject"], 150)
         _line(item["body"].replace("\n", " "), 2000)
     plan.update(mail=mail, sheet=sheet, outreach=outreach)
+    if "email_applications" in raw:
+        mailapply.enroll(raw["email_applications"], plan)
 
 
 def configure(raw, base):
-    _fields(raw, ("tracks",), ("apply", "research", "hours", "days", "files", "mail", "sheet", "outreach"))
+    _fields(raw, ("tracks",), ("apply", "platforms", "research", "hours", "days", "files", "mail",
+                               "sheet", "outreach", "email_applications", "prospect_boards"))
+    proposed = companies.queries(raw.get("prospect_boards", []))
     auto, research = raw.get("apply", False), raw.get("research", False)
     if type(auto) is not bool or type(research) is not bool or (auto and not apply.available()):
         raise ValueError
+    if "platforms" in raw and not auto:
+        raise ValueError("Platforms require application enrollment.")
+    destinations = platforms.enrollment(raw.get("platforms", ["lever"])) if auto else []
     files = raw.get("files", ["csv"])
     if (type(files) is not list or len(files) > 2 or len(set(files)) != len(files)
             or set(files) - {"csv", "xlsx"}):
         raise ValueError
-    if auto or raw.get("outreach"):
+    if auto or raw.get("outreach") or raw.get("email_applications"):
         from .hunt import find_spec
         if find_spec("crawlee") is None:
             raise ValueError("Install the crawl extra.")
     if type(raw["tracks"]) is not list or not 1 <= len(raw["tracks"]) <= 8:
         raise ValueError
-    tracks = [_track(t, base, auto, auto or raw.get("outreach"), research) for t in raw["tracks"]]
+    tracks = [_track(t, base, auto, auto or raw.get("outreach"), research, bool(set(destinations) - {"lever"}))
+              for t in raw["tracks"]]
     if len({(t["title"].casefold(), t["location"].casefold()) for t in tracks}) != len(tracks):
         raise ValueError
-    plan = dict(apply=auto, research=research, tracks=tracks, files=files,
+    plan = dict(apply=auto, platforms=destinations, research=research, tracks=tracks, files=files,
+                prospect_queries=proposed,
                 hours=_bounded(raw.get("hours", 1), 1, 168), days=_bounded(raw.get("days", 7), 7, 365))
     _destinations(raw, plan)
     return plan
@@ -172,6 +183,41 @@ def confirm(action):
     token = action + " " + secrets.token_hex(5)
     if not approval._ask(f"To approve, type {token}", token):
         raise ValueError("Cancelled.")
+
+
+def _offer(action):
+    token = action + " " + secrets.token_hex(5)
+    return approval._ask(f"Type {token} to approve. Press Enter to keep this pass local.", token)
+
+
+def _research(plan):
+    print("Both research passes run locally. Optional Exa searches recur until stopped. "
+          "Results stay in your private profile and never count as your experience.")
+    if plan["research"] and any(t["queries"] for t in plan["tracks"]):
+        print("Past employers and roles | Send only these exact queries to Exa, "
+              "at most one per run. They may reveal your work and education history.")
+        for query in dict.fromkeys(q for t in plan["tracks"] for q in t["queries"]):
+            print(query)
+        plan["research"] = _offer("RESEARCH")
+    else:
+        plan["research"] = False
+    if not plan["research"]:
+        for track in plan["tracks"]:
+            track["queries"] = []
+    proposed = plan.pop("prospect_queries")
+    plan["prospects"] = None
+    if proposed:
+        print("Prospective employers | Send only these exact queries to Exa, at most one per run, "
+              "when a verified open posting matches the board identifier. This may reveal employer interest.")
+        for query in proposed.values():
+            print(query)
+        if _offer("PROSPECTS") is True:
+            plan["prospects"] = dict(scope=companies.SCOPE, queries=proposed)
+    else:
+        print("Prospective employers | Check verified postings locally. To review exact Exa queries later, "
+              "add public board identifiers to prospect_boards in your plan and run setup again.")
+    print("Exa research | Past", "approved" if plan["research"] else "local-only",
+          "| Prospective", "approved" if plan["prospects"] else "local-only")
 
 
 @contextmanager
@@ -199,31 +245,41 @@ def setup(args):
     if not apply._terminal():
         raise ValueError("Use your own interactive terminal.")
     if args.plan:
-        if args.cv or args.apply or args.research or args.title or args.location:
+        if args.cv or args.apply or args.platform or args.research or args.title or args.location:
             raise ValueError
-        plan = configure(read_json(args.plan), args.plan.resolve().parent)
+        raw = read_json(args.plan)
+        if type(raw) is not dict:
+            raise ValueError
+        plan = configure({"research": True, **raw}, args.plan.resolve().parent)
     else:
-        if not args.cv:
+        if not args.cv or (args.platform and not args.apply):
             raise ValueError
         location = args.location or ""
         if args.apply and not location:
             location = input("Exact job location to allow, such as Remote: ").strip()
         plan = configure({"tracks": [{"cv": str(args.cv), "title": args.title, "location": location}],
-                          "apply": args.apply, "research": args.research}, Path.cwd())
-    print("Recurring plan. The runner can act until stopped. Local files include private information.")
+                          "apply": args.apply, "research": True,
+                          **({"platforms": args.platform} if args.platform else {})}, Path.cwd())
+    print("Proposed recurring plan. The runner can act until stopped. Local files include private information.")
     print(json.dumps(plan, indent=2, ensure_ascii=True))
     print("This replaces any active local plan. Searches send a generic role to the public index.")
     print("Run 'jobbird autopilot stop' to revoke. Data already shared cannot be recalled.")
     if plan["apply"]:
-        print("Any employer matching these titles and locations on verified Lever forms can receive your "
+        names = ", ".join(platforms.BROWSER[p] for p in plan["platforms"])
+        print(f"Any employer matching these titles and locations on verified {names} forms can receive your "
               "approved CV and contact data without further prompts. Filling can share data immediately.")
         confirm("APPLY")
+        for provider in plan["platforms"]:
+            if provider != "lever":
+                print(f"Allow recurring guest applications on {platforms.BROWSER[provider]}.")
+                if provider == "workday":
+                    print("This includes checking public job pages on Workday tenant sites.")
+                confirm("APPLY " + provider.upper())
     if plan["outreach"]:
         print("Send these exact messages once to these recipients on matching Lever postings.")
         confirm("OUTREACH")
-    if plan["research"]:
-        print("Send the listed public research queries to Exa. They may reveal your work and education history.")
-        confirm("RESEARCH")
+    mailapply.confirm(plan, confirm)
+    _research(plan)
     if plan["mail"] and plan["mail"].get("report_to"):
         print("Send every run report including job links and document version names to the address above.")
         confirm("EMAIL")
@@ -234,9 +290,9 @@ def setup(args):
     from . import profiles
     for track in plan["tracks"]:
         text, _ = read_cv(track)
-        profiles.refresh(text, track)
+        profiles.refresh(text, track, jobs=[], prospects=plan["prospects"])
     folder = root()
-    if plan["apply"] or plan["outreach"]:
+    if plan["apply"] or plan["outreach"] or plan.get("email_applications"):
         engine.initialize(private(folder / "pacing"))
     nonce = secrets.token_hex(16)
     token = nonce + "." + sha256((nonce + json.dumps(plan)).encode()).hexdigest()

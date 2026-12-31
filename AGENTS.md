@@ -35,12 +35,17 @@ searches or schedules. Test Hunter with fictional, mocked calls only.
 - Keep chat, MCP, search and `watch` read-only. Default to manual review.
   Only `apply` and the locally configured `autopilot` can submit. Enforce
   explicit separate consent for every recurring capability, pinned files,
-  duplicate checks, shared pacing and revocation. Keep public context
-  distinct from applicant evidence. Never request credentials in chat.
+  duplicate checks, shared pacing and revocation. Keep employer API
+  credentials separate from guest applications. Preserve old plan scopes.
+  An approved text-only email cannot authorize an attachment. Keep past
+  and hiring company research separate from each other and from applicant
+  evidence. Never request credentials in chat.
   Test only fictional employers with intercepted browser and API requests.
 - Keep discovery open to any public site. Limit direct network reads to
-  the supported search services and public board APIs. Mock network access
-  in tests. Keep profiles, history and actual search results out of commits.
+  the supported search services and public board APIs during discovery.
+  Only the applicant workflow can verify a canonical public Workday job
+  on an approved tenant or access a supported hosted form. Mock network
+  access in tests. Keep profiles, history and actual search results out of commits.
 - Update the example, docs and tests when changing a command or config field.
 
 ## Checks

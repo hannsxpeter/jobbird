@@ -75,6 +75,10 @@ and [assisted applications](assisted-apply.md). Install only what you plan to us
 - An application can share your information as soon as a form is filled.
   Read the [approval steps](assisted-apply.md#two-separate-approvals-by-default)
   first. Application history is separate from search history.
+- [Autopilot](autopilot.md) asks separately about public research for
+  your work history and the companies hiring now. An approved email
+  application shares the selected CV with the connector, mail service
+  and recipient. A text-only introduction has no attachment.
 - [Hunter lookups](outreach.md#hunter-from-a-terminal) can spend credits
   and change contact records. Each requires separate permission.
   Your chat provider handles any material you share with it.

@@ -37,6 +37,9 @@ def review_url(board, posting):
 def _public_job(info):
     """Only request fixed public endpoints, using validated board tokens and job IDs."""
     provider, slug, number = info["provider"], info["slug"], info["id"]
+    if provider == "workday":
+        from . import workday
+        return workday.read(info["url"]), None
     if provider == "workable":
         url = info["url"]
         slug = workable.account(url)
@@ -57,9 +60,16 @@ def _public_job(info):
         if not job.url or not 1 <= len(job.title) <= 500 or len(job.location) > 4096:
             raise boards.BoardError("Incomplete Greenhouse posting.")
         return job, row
+    found = None
     for job in boards.read(board):
         if job.external_id.lower() == number.lower():
-            return job, None
+            if provider != "ashby":
+                return job, None
+            if found is not None:
+                raise boards.BoardError("Ambiguous public posting.")
+            found = job
+    if found is not None:
+        return found, None
     raise boards.BoardError("Posting ID absent from this public board. Check the employer page.")
 
 

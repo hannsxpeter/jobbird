@@ -41,7 +41,21 @@ jobbird autopilot setup "$HOME/Documents/analyst.docx" --title "Systems Analyst"
 jobbird autopilot run --loop
 ```
 
-You don't need to pick companies. The consent covers **any employer**
+`--apply` alone keeps the original Lever scope. To choose specific sites,
+list each one in the same setup command. This example requests all five.
+
+```sh
+jobbird autopilot setup "$HOME/Documents/analyst.docx" \
+  --title "Systems Analyst" --location "Remote" --apply \
+  --platform lever --platform greenhouse --platform ashby \
+  --platform workable --platform workday
+```
+
+The list replaces the default. Review your first and last names for
+forms that ask for them separately. Each new site needs its own approval.
+Existing authorizations stay as they were until you repeat setup.
+
+You don't need to pick companies for forms. The consent covers **any employer**
 that matches these rules. Filling can disclose your data before submission.
 Check the [site limits](platforms.md) and employer rules before enabling it.
 Only allow this if you are comfortable with that scope.
@@ -49,8 +63,9 @@ Only allow this if you are comfortable with that scope.
 `jobbird autopilot status` tells you whether a plan is configured.
 It cannot tell whether a runner is alive. `jobbird autopilot report` reads
 the latest result. `jobbird autopilot stop` revokes the plan, including for
-scheduled calls. It waits for any connector send already in progress.
-It cannot recall a request already sent. Ctrl+C alone ends
+scheduled calls. A connector send or guest application already in progress
+can delay a stop. Check the result. Jobbird cannot recall a request
+already sent. Ctrl+C alone ends
 the foreground process. The plan stays authorized.
 
 For background operation, use your computer's scheduler under your own
@@ -64,11 +79,13 @@ your plan. A chat-only assistant or an MCP connection cannot run this service.
 
 - Search covers the public web. Indexing can miss roles. When Crawlee is
   installed, Jobbird checks up to six matching public boards per pass.
-- Only a **verified global Lever opening** with the approved title
+- Only a **verified opening on an approved site** with the approved title
   (case-insensitive), exact location, strong fit and clear constraints can
   proceed. A broad label like Remote still needs a check for geographic
   restrictions. Custom forms, declarations and unresolved requirements
-  may need you. [See the form rules](assisted-apply.md).
+  may need you. Workday often requires an applicant account. Jobbird
+  can try a verified single-page guest form. It leaves sign-in,
+  verification and multi-page flows to you. [See the form rules](assisted-apply.md).
 - [Screening and ATS checks](profile-dna.md) can hold an application. A
   keyword match is insufficient. Jobbird uses only the approved DOCX or
   text PDF and contact fields. Cover letters are for manual follow-up.
@@ -98,14 +115,38 @@ A plan alone grants no permission. Changes require setup again.
 - Use one to eight tracks. Each pass checks one track in rotation. Use
   `search` for a generic [supported role](../jobbird/resume.py) when the
   exact `title` differs. Only the generic title goes to the search index.
-- Set `apply` to `true` to request automatic applications. Use `hours`
-  from 1 to 168 and `days` from 7 to 365. Setup preserves prior waiting periods.
-- Set `research` to `true` or use `--research` during simple setup to review
-  the exact public research queries. [Profile DNA](profile-dna.md) works
-  locally when this is off.
+- Set `apply` to `true` to request automatic form applications. Add
+  `"platforms": ["lever", "greenhouse", "ashby", "workable", "workday"]`
+  and remove any sites you don't want. Omitting the list keeps Lever only.
+  Use `hours` from 1 to 168 and `days` from 7 to 365. Setup preserves prior waiting periods.
+- [Profile DNA](profile-dna.md#two-kinds-of-company-research) runs two
+  local checks. At setup, review the exact public queries about past
+  employers separately from those about hiring companies. You can skip
+  either by pressing Enter. Set `"research": false` to skip the past
+  employer search prompt. The `--research` flag still works. No employer
+  search receives your CV.
 - The runner checks the document contents before a search. If you edit a
   file, approve the new version in setup. A document error stops that loop.
   Use `report` for the reason. Earlier history remains in effect.
+
+### Research a hiring company online
+
+You can find and apply for jobs without choosing companies. Jobbird
+already compares each verified posting with your experience locally.
+For more background, add up to 12 distinct board names to your private
+plan alongside `tracks`. Use 2 to 40 English letters per name. For
+example, a posting on `jobs.lever.co/papermuseum` uses `papermuseum`.
+
+```json
+{
+  "prospect_boards": ["papermuseum"]
+}
+```
+
+Repeat setup and review the exact search text before confirming
+`PROSPECTS`. Jobbird can run that query when it finds a verified
+opening on the matching board. Other hiring companies stay local.
+[See both research passes](profile-dna.md#two-kinds-of-company-research).
 
 ## Reports
 
@@ -126,8 +167,10 @@ jobbird autopilot report --json
 `recommended` identifies a possible automatic match subject to final checks.
 `deferred` waits for a later opportunity if the job appears again.
 `manual` and `held` need attention. Check `errors` and `coverage` even
-when there are no results. A version label is the filename with the first
-ten characters of its SHA-256 digest. The local JSON includes detailed gaps.
+when there are no results. A version label normally shows the filename and the first ten
+characters of its SHA-256 digest. For roles with CV email rules,
+reports use `CV` or `LETTER` and the fingerprint to keep personal
+filenames private. The local JSON includes detailed gaps.
 
 ### Optional email and Google Sheets
 
@@ -152,6 +195,64 @@ The runner attempts each delivery once per completed pass. Check the local
 report for failures. Reports to yourself are separate from employer pacing.
 A connector response can be ambiguous, so check the destination before
 doing anything manually.
+
+## Apply by email
+
+Use this when an employer asks for a CV by email, or when you want
+to send a personal introduction with your CV. These are separate
+choices from browser submissions and from [text-only outreach](#optional-employer-outreach).
+They work with Gmail or Outlook through the same named Composio
+connection used for reports. Review the exact work address and wording
+yourself. A job posting or a guessed email pattern cannot grant permission.
+
+Here’s a complete fictional plan for a job that says “Please email
+your CV to careers@example.test.” Replace the sample values and save
+the file privately as `plan.json`, next to your CV. Use the exact
+board identifier, such as `papermuseum` from
+`job-boards.greenhouse.io/papermuseum/jobs/123`. Each title must
+identify one CV and location. You can use email on its own. The
+`apply` switch controls forms.
+
+```json
+{
+  "apply": false,
+  "tracks": [{"title": "Systems Analyst", "location": "Remote", "cv": "analyst-v2.docx"}],
+  "mail": {"service": "gmail", "account": "my_mail"},
+  "email_applications": [{
+    "kind": "application",
+    "provider": "greenhouse",
+    "company": "papermuseum",
+    "title": "Systems Analyst",
+    "to": "careers@example.test",
+    "subject": "Systems Analyst application",
+    "body": "I built a duplicate check for catalogue imports at a small archive. I saw your team is merging two collections. I’ve attached my CV for the Systems Analyst opening."
+  }]
+}
+```
+
+Run `jobbird autopilot setup --plan "$HOME/Documents/plan.json"`
+with your private file’s location. Confirm only the routes you want,
+then start `jobbird autopilot run --loop`.
+
+- **Application** (`application`) sends the approved CV when the verified
+  vacancy directs applicants to that exact address. Check any extra
+  requirements yourself.
+- **Cold pitch** (`cold`) sends a personal note and CV to a work contact
+  you have verified and approved for a matching vacancy. Write something
+  specific to that team. Respect the employer's contact rules.
+- **Text-only outreach** (`outreach`) sends a note without an attachment.
+  Existing outreach rules keep that behavior.
+
+Use one address per rule and one rule per board and job title. The
+email check is deliberately strict. Extra instructions, competing
+routes, missing CV evidence or uncertain contact rules can hold a job.
+The runner takes one route. It does not follow an email with a form
+submission. A mail receipt means the connector reported a send. Check
+Sent and any employer reply before deciding what remains to do.
+Jobbird gives Composio a private temporary copy named `CV.docx` or
+`CV.pdf`. The approved document contents and embedded metadata pass
+through Composio and your mail provider. The application history stays
+unconfirmed because the employer has not issued a form receipt.
 
 ### Optional employer outreach
 

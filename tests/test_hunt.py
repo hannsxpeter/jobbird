@@ -132,7 +132,7 @@ class ScoutTests(unittest.TestCase):
         self.assertEqual(report["skills"]["matched"], ["SQL"])
         self.assertEqual(report["preparation"]["letter"]["requirement"], "required")
         self.assertEqual(report["preparation"]["application_page"], url)
-        self.assertEqual(report["application"]["mode"], "manual")
+        self.assertEqual(report["application"]["mode"], "assisted")
         self.assertNotIn("private", json.dumps(report))
         self.feed.return_value = {"jobs": []}
         self.assertEqual(review.inspect_job(url)["source"], "link_only")
@@ -301,7 +301,7 @@ class ScoutTests(unittest.TestCase):
                 self.assertEqual(jobs["workable"]["decision"]["status"], "open")
                 self.assertEqual(jobs["workable"]["title"], "Reporting Analyst")
                 self.assertEqual(jobs["workable"]["company"], "Fictional")
-                self.assertEqual(jobs["workable"]["application"]["mode"], "manual")
+                self.assertEqual(jobs["workable"]["application"]["mode"], "assisted")
                 self.assertTrue(all(jobs[key]["decision"]["status"] == "unverified"
                                     for key in ATS if key not in ("lever", "workable")))
                 self.assertEqual(self.report["boards"], {"checked": 4, "failed": 1, "verified": 2})
