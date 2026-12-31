@@ -27,7 +27,7 @@ class ScoutPreviewTests(unittest.TestCase):
         self.enterContext(patch.object(routing, "DEFAULT_BOARDS", BOARDS))
         self.discover = self.enterContext(patch.object(hunt, "report"))
         self.cv = self.home / "sample.txt"
-        self.cv.write_text(CV, encoding="utf-8")
+        self.cv.write_bytes(CV.encode("utf-8"))
 
     def invoke(self, *flags, code=0):
         with redirect_stdout(StringIO()) as out, redirect_stderr(StringIO()) as err:
