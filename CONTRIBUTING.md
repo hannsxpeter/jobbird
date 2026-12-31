@@ -10,5 +10,8 @@ failed before your fix. Keep provider tests offline with synthetic listings.
 For a new job source, link to its official listing documentation, show how to
 identify a posting, and cover empty, malformed and unavailable responses.
 
-The project focuses on finding openings. Application submission, resume
-writing and outreach are outside its scope.
+Changes to [assisted applications](docs/assisted-apply.md) must preserve
+separate permission to fill and per-application approval to submit. Use
+fictional browser fixtures with intercepted traffic. Show that cancellation,
+changed answers and uncertain outcomes cannot cause an extra submission.
+Keep search, schedules and MCP independent of browser actions.

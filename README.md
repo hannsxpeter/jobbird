@@ -16,7 +16,7 @@ ranks openings by fit and application effort. Each result recommends a
 next step. You can start without a company list, a
 target title or a configuration file. You decide where to apply.
 
-[Start in chat](#start-in-chat) · [Run locally](#run-a-local-search) · [Run automatically](#run-automatically) · [Check an application](docs/review.md) · [LinkedIn](docs/review.md#linkedin-without-email) · [Alerts](docs/assistants.md#job-alerts-and-recruiter-emails) · [Applications](docs/applications.md) · [Cold emails](docs/cold-email.md) · [Autoresearch](#test-your-preferences) · [Use MCP](docs/assistants.md#local-mcp-clients)
+[Start in chat](#start-in-chat) · [Run locally](#run-a-local-search) · [Run automatically](#run-automatically) · [Check an application](docs/review.md) · [LinkedIn](docs/review.md#linkedin-without-email) · [Alerts](docs/assistants.md#job-alerts-and-recruiter-emails) · [Applications](docs/applications.md) · [Assisted apply](docs/assisted-apply.md) · [Cold emails](docs/cold-email.md) · [Autoresearch](#test-your-preferences) · [Use MCP](docs/assistants.md#local-mcp-clients)
 
 ## Start in chat
 
@@ -88,6 +88,26 @@ in a letter that need confirmation. Your assistant writes the drafts in
 chat. You review and submit on the employer's site.
 
 [What gets a resume and letter noticed?](docs/applications.md) · [See an example](docs/applications.md#one-vacancy-two-documents)
+
+### Fill a Lever application and review it before sending
+
+Run this optional command yourself from a [local checkout](#run-a-local-search).
+Use the verified Lever link from your shortlist. The example below uses a fictional opening.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install '.[apply]'
+.venv/bin/python -m playwright install chromium
+.venv/bin/jobbird apply ~/Documents/resume.pdf "https://jobs.lever.co/fictional/01234567-89ab-cdef-0123-456789abcdef"
+```
+
+Jobbird suggests contact details from your resume. Check them, then give
+permission to enter them and attach the file. **The site can receive data
+during filling.** Complete other questions and review the whole form in
+the browser. Only your separate approval for this job lets Jobbird click
+Submit once. Chat, MCP and scheduled searches cannot do this for you.
+
+[Supported forms, privacy and what happens if the result is unclear](docs/assisted-apply.md)
 
 ### Write a cold email for one opening
 
@@ -229,7 +249,9 @@ in two public searches. The resume and skill comparison stay local. These
 searches write no history in `linkedin`. Use `--offline` to generate
 search links only. Watch uses both discovery and Exa, and remembers the
 links it returns in the same local history as discovery.
-Jobbird never submits applications, sends mail or contacts employers.
+Searches never apply or send mail. The optional [apply command](docs/assisted-apply.md)
+shares your approved details and attachment with a hosted Lever page.
+It keeps a local attempt marker to prevent duplicate submissions.
 
 ## About the project
 

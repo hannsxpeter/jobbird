@@ -124,7 +124,7 @@ exported document into plain text and check names, roles, dates and order.
 
 Read each question in the employer's own form. The applicant controls work
 authorization, availability, compensation, consent, attestations and
-voluntary disclosures. Jobbird never fills fields or sends material.
+voluntary disclosures. The `prepare` command keeps this review local to your session.
 Private files belong outside the repository.
 
 ## Where submission happens
@@ -141,3 +141,7 @@ require employer credentials for their submission APIs.
 publishes candidate application links. Jobbird points back to a recognized
 job page when the review permits it. The applicant uses the employer's
 own form and checks any extra questions before submitting.
+
+On supported Lever pages, [assisted apply](assisted-apply.md) can enter
+contact details and attach the approved file. Only the applicant can
+authorize each final click in a local terminal.

@@ -41,7 +41,7 @@ Python stack. It bundles none of these projects or their browser extensions.
 | Project and source | What we used | Where the behavior stops |
 | --- | --- | --- |
 | [Resume Matcher, keyword matching](https://github.com/srbhr/Resume-Matcher/blob/0732f44c19febc00709c35403a86156bef369433/apps/frontend/lib/utils/keyword-matcher.ts) | Compare terms in the job description against the resume. Print the matched and unseen terms so a reader can check them. | A missing term can be a synonym, a preference or an irrelevant mention. Jobbird leaves the resume unchanged. |
-| [ApplyAI, Greenhouse adapter](https://github.com/muhammad-saadd/applyai/blob/d4a97b5643aa219592883a43b068fc18dff94678/content_scripts/greenhouse.js) and [Work Pls, provider rules](https://github.com/jeffistyping/workpls/blob/be9fada0f18551b7a9cfdd7d8a7a9f279d708420/providers/greenhouse.js) | Separate provider-specific extraction from identifying shared field labels. Jobbird groups resume upload and paste alternatives under one question. | No autofill, saved answers or browser extension. Only labels and question metadata are needed. |
+| [ApplyAI, Greenhouse adapter](https://github.com/muhammad-saadd/applyai/blob/d4a97b5643aa219592883a43b068fc18dff94678/content_scripts/greenhouse.js) and [Work Pls, provider rules](https://github.com/jeffistyping/workpls/blob/be9fada0f18551b7a9cfdd7d8a7a9f279d708420/providers/greenhouse.js) | Separate provider-specific extraction from identifying shared field labels. Jobbird groups resume upload and paste alternatives under one question. | For Greenhouse, use only labels and question metadata. No autofill or saved answers. |
 | [JobOps, Greenhouse URL parsing](https://github.com/DaKheera47/job-ops/blob/c28135328ddcac31cafffbc614f8b8725610abd5/career-boards/greenhouse/src/greenhouse-url.ts) | Resolve board identity and posting ID independently of a tracking URL. | Live checks use fixed official API hosts. Unrecognized URLs remain unverified. |
 | [JobSpy, posting fields](https://github.com/speedyapply/JobSpy#jobpost-schema) | Keep the discovery link separate from the direct employer link. Deduplicate shared LinkedIn links by job or activity ID. | Use indexed results or optional saved leads. Do not operate a LinkedIn crawler. |
 
@@ -88,7 +88,9 @@ does not assign an interview probability or a universal ATS score.
 [Agent Reach](review.md#agent-reach) can provide public job listings and
 posts through its existing CLI. Its public route uses the same web index
 as Jobbird. We keep the original ranking, deduplication and employer checks.
-The applicant makes the final submission through the employer's own form.
+The applicant controls submission through the employer's own form.
+Our [comparison of application tools](assisted-apply.md#what-we-learned-from-other-projects)
+explains how Jobbird handles approval and uncertain results on Lever.
 
 ## What can we learn from a shortlist?
 

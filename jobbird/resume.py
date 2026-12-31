@@ -122,6 +122,11 @@ def _pdf(data):
 
 def read_resume(path: Path) -> str:
     """Read one regular file locally. Never expose the path or parser errors."""
+    return read_document(path)[1]
+
+
+def read_document(path: Path) -> tuple[bytes, str]:
+    """Keep the exact reviewed bytes for an explicitly approved attachment."""
     suffix = path.suffix.lower()
     if suffix not in (".txt", ".md", ".docx", ".pdf"):
         raise ValueError("Use a UTF-8 .txt or .md file, a .docx file or a text PDF.")
@@ -151,7 +156,7 @@ def read_resume(path: Path) -> str:
         raise ValueError(_TOO_LARGE)
     if re.search(r"[\x00-\x08\x0e-\x1f\x7f]", text) or not any(c.isalnum() for c in text):
         raise ValueError("No readable text. Export selectable text or use OCR for a scan.")
-    return text.strip()
+    return data, text.strip()
 
 
 # Canonical title -> (alternate listing titles, skills for a missing headline).

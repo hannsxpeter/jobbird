@@ -53,6 +53,10 @@ def _arguments(argv):
     prepare = commands.add_parser("prepare", help="review materials for one job without submitting", allow_abbrev=False)
     prepare.add_argument("resume", type=Path)
     prepare.add_argument("--letter", type=Path, help="optional local cover letter, same formats as resume")
+    apply = commands.add_parser("apply", help="fill one Lever form locally and ask before submitting",
+                                allow_abbrev=False)
+    apply.add_argument("resume", type=Path, help="local DOCX or text PDF to attach")
+    apply.add_argument("url", help="canonical jobs.lever.co job link")
     inspect.add_argument("--resume", type=Path, help="optional resume to compare")
     for command in (inspect, prepare):
         command.add_argument("url", help="public posting URL")
@@ -324,6 +328,11 @@ def main(argv=None, *, on_report=None) -> int:
     def output(report):
         print(json.dumps(report) if args.json else _render(report), flush=True)
 
+    if args.mode == "apply":
+        if on_report is not None:
+            return 2
+        from .apply import command
+        return command(args.resume, args.url)
     if args.mode == "autoresearch":
         return research.command(on_report or output, path=args.dataset, demo=args.demo)
     if args.mode == "watch":

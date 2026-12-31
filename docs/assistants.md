@@ -5,6 +5,11 @@ supply current listings. If the assistant can only read text, paste the
 instructions and a saved report. The assistant's own plan, tools and data
 handling still apply.
 
+If an applicant asks for help filling a verified Lever application,
+share the clean public job URL and [local instructions](assisted-apply.md).
+The applicant runs `jobbird apply` and handles each approval. Keep
+agents, MCP tools and scheduled runs away from the interactive prompts.
+
 ## ChatGPT, Claude or another chat
 
 Attach [SKILL.md](../skills/jobbird/SKILL.md) and your resume, or paste

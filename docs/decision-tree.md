@@ -127,7 +127,9 @@ still leave the form to complete, so the role is **worth investing**.
 If the employer instead accepts a resume by email as a complete,
 equally preferred application, the role becomes a **quick win**.
 
-Jobbird stops at the recommendation. You decide whether to apply.
+Ranking stops at the recommendation. You decide whether to apply.
+For one verified Lever job you can start [assisted apply](assisted-apply.md)
+separately. A ranking or schedule never authorizes it.
 
 ## Rank a supplied shortlist
 
