@@ -3,7 +3,7 @@
 import re
 from urllib.parse import parse_qsl, urlsplit
 
-from . import fit, forms, links, priority, resume, review
+from . import fit, forms, links, priority, resume, review, tiebreak
 
 
 _REQUIRED = {"company", "title", "url"}
@@ -53,7 +53,32 @@ def _options(rows):
     return list(found.values())
 
 
-def rank(resume_text, openings):
+def _group_weights(jobs, weight):
+    """Keep the original order when distinct priorities share a sort prefix."""
+    if not weight:
+        return {}
+    labels = {}
+    for job in jobs:
+        decision = job["decision"]
+        group = priority.key(decision)[:3]
+        labels.setdefault(group, set()).add(decision["priority"])
+    return {group: weight for group, priorities in labels.items()
+            if len(priorities) == 1 and priorities.isdisjoint(("skip", "skip_for_now"))}
+
+
+def _rank_key(job, weights):
+    """Keep priority, fit and known time ahead of any effort tradeoff."""
+    decision = job["decision"]
+    group = priority.key(decision)[:3]
+    weight = weights.get(group, 0)
+    # Unverified openings can still have a known conflict.
+    conflict = bool(weight) and decision["constraints"] == "conflict"
+    return (group, conflict,
+            tiebreak.key(decision["minutes"], job["score"], 0 if conflict else weight),
+            job["company"].casefold(), job["title"].casefold())
+
+
+def rank(resume_text, openings, *, weight=0):
     if not isinstance(openings, list) or not 1 <= len(openings) <= 50:
         raise ValueError("Supply between 1 and 50 public openings.")
     person = fit.profile(resume_text)
@@ -91,6 +116,6 @@ def rank(resume_text, openings):
         jobs.append({"title": title, "company": company, "location": location, "url": info["url"],
                      "skills": skills, "decision": decision, "provider": info["provider"],
                      "score": len(skills["matched"]), "reasons": [decision["fit_reason"]]})
-    jobs.sort(key=lambda j: (priority.key(j["decision"]), -len(j["skills"]["matched"]),
-                             j["company"].casefold(), j["title"].casefold(), j["url"]))
+    weights = _group_weights(jobs, weight)
+    jobs.sort(key=lambda j: (_rank_key(j, weights), j["url"]))
     return priority.numbered(jobs)

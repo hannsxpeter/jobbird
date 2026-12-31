@@ -78,6 +78,15 @@ send hits to Jobbird for [offline ranking](review.md#use-local-mcp).
 No sign-in, LinkedIn session, automated feed reading or browser extension
 is involved.
 
+## What can we learn from a shortlist?
+
+[Karpathy's experiment loop](https://github.com/karpathy/autoresearch)
+gave us a way to compare a small change against a fixed baseline.
+[Jobbird's version](../program.md) scores anonymous pairs of choices and
+checks the training winner against a separate set. The objective is narrow.
+Someone may prefer a particular opening line even if it has no effect on
+replies. A better ranking on a handful of decisions can also reflect chance.
+
 ## Improvements worth testing next
 
 1. **Make the first board easier to add.** Turn a recognized link into a

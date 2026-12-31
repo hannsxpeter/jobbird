@@ -141,6 +141,12 @@ JSON. Choose a writable directory for local history.
 - `rank_jobs` compares [supplied openings and routes](decision-tree.md#rank-a-supplied-shortlist)
   offline. Use it to combine confirmed leads across sources. `demo_jobs`
   shows the four priorities using fictional roles.
+- On request, call [`autoresearch`](../program.md) with anonymous preference
+  pairs in `feedback`. It returns aggregate scores and a recommendation.
+  To opt in for one search, pass the original ranking pairs as `feedback`
+  to `rank_jobs`, `search_jobs`, `discover_jobs` or `watch_jobs`. Supply
+  them again on each scheduled call. Keep email preferences in the chat
+  for the `cold_email` prompt. The server saves no preferences.
 
 The server has no listening port. Tool calls cannot select a local file.
 Clients requiring hosted HTTPS connectors can use the web workflow instead.

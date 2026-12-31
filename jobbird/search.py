@@ -59,19 +59,22 @@ def match(config: Config, board: Board, job: Posting, *, person=None, resume_ter
     return keys, result
 
 
-def _order(candidate):
-    keys, job, _ = candidate
-    return (priority.key(job["decision"]), -job["score"], job["company"].casefold(),
-            job["title"].casefold(),
-            job["location"].casefold(), job["url"], job["provider"], job["slug"],
-            job["title"], job["location"], job["reasons"], keys)
+def _sort(candidates, weight):
+    weights = shortlist._group_weights((job for _, job, _ in candidates), weight)
+
+    def order(candidate):
+        keys, job, _ = candidate
+        return (shortlist._rank_key(job, weights), job["location"].casefold(), job["url"],
+                job["provider"], job["slug"], job["title"], job["location"], job["reasons"], keys)
+
+    candidates.sort(key=order)
 
 
 def _seen(db, keys):
     return any(db.execute("SELECT 1 FROM seen WHERE key=?", (key,)).fetchone() for key in keys)
 
 
-def _refine(candidates, db, new, checks, person, terms, settings):
+def _refine(candidates, db, new, checks, person, terms, settings, weight=0):
     """Read a bounded set of public forms before opening the write transaction."""
     if not any(job.get("review_url") and job["provider"] == "greenhouse" for _, job, _ in candidates):
         return
@@ -118,17 +121,17 @@ def _refine(candidates, db, new, checks, person, terms, settings):
             updated["reasons"].append(ALERT_REASON)
         updated["url"] = job["url"]
         job.update(updated)
-    candidates.sort(key=_order)
+    _sort(candidates, weight)
 
 
 @contextmanager
-def select(path, candidates, new, limit, checks, *, settings, person=None, terms=None):
+def select(path, candidates, new, limit, checks, *, settings, person=None, terms=None, weight=0):
     """Lock across the seen check, delivery and insert. Failed output rolls back."""
     directory = path.parent / ".jobbird"
     directory.mkdir(exist_ok=True)
-    candidates.sort(key=_order)
+    _sort(candidates, weight)
     with closing(sqlite3.connect(directory / "history.sqlite3", timeout=5)) as db, db:
-        _refine(candidates, db, new, checks, person, terms, settings)
+        _refine(candidates, db, new, checks, person, terms, settings, weight)
         db.execute("BEGIN IMMEDIATE")
         if db.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone() is None:
             db.execute("CREATE TABLE seen (key TEXT PRIMARY KEY NOT NULL)")

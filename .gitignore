@@ -7,6 +7,8 @@ jobbird.toml
 [Cc][Vv].txt
 [Cc][Vv].md
 alerts*.json
+feedback*.json
+results*.json
 fields*.json
 saved*.json
 posting*.txt

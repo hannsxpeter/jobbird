@@ -1,0 +1,12 @@
+{
+  "track": "email",
+  "train": [
+    {"id": "a", "preferred": "example_first", "other": "team_first"},
+    {"id": "b", "preferred": "example_first", "other": "question_first"},
+    {"id": "c", "preferred": "team_first", "other": "question_first"}
+  ],
+  "holdout": [
+    {"id": "d", "preferred": "team_first", "other": "example_first"},
+    {"id": "e", "preferred": "question_first", "other": "example_first"}
+  ]
+}

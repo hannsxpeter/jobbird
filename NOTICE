@@ -9,7 +9,11 @@ Jobbird uses the same AGPL-3.0-only license. See LICENSE.
 Reference
 https://github.com/ethanplusai/sellbird/tree/b9787e43dd06f75fb000b42aab8cd611fd93abb4
 
-The following notice belongs to the reference project.
+The offline preference experiments use an independent adaptation of
+Andrej Karpathy's autoresearch method. No upstream code is included.
+https://github.com/karpathy/autoresearch/tree/228791fb499afffb54b46200aca536f79142f117
+
+The following notice belongs to Sellbird.
 
 Sellbird (formerly Harvey)
 Copyright (C) 2026 Voyage Studios LLC, doing business as Sellbird, and the Sellbird contributors

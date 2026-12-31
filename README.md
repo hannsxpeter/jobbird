@@ -16,7 +16,7 @@ ranks openings by fit and application effort. Each result recommends a
 next step. You can start without a company list, a
 target title or a configuration file. You decide where to apply.
 
-[Start in chat](#start-in-chat) · [Run locally](#run-a-local-search) · [Run automatically](#run-automatically) · [Check an application](docs/review.md) · [LinkedIn](docs/review.md#linkedin-without-email) · [Alerts](docs/assistants.md#job-alerts-and-recruiter-emails) · [Cold emails](docs/cold-email.md) · [Use MCP](docs/assistants.md#local-mcp-clients)
+[Start in chat](#start-in-chat) · [Run locally](#run-a-local-search) · [Run automatically](#run-automatically) · [Check an application](docs/review.md) · [LinkedIn](docs/review.md#linkedin-without-email) · [Alerts](docs/assistants.md#job-alerts-and-recruiter-emails) · [Cold emails](docs/cold-email.md) · [Autoresearch](#test-your-preferences) · [Use MCP](docs/assistants.md#local-mcp-clients)
 
 ## Start in chat
 
@@ -150,6 +150,21 @@ Use [`watch --once` or `watch_jobs`](docs/assistants.md#repeat-a-search)
 for a fixed time of day, delivery through a host or runs after a restart.
 The host sets the schedule. Watch returns up to five unseen results by
 default and reports unavailable sources even when there are no matches.
+
+## Test your preferences
+
+Would you spend four more minutes applying for a job that matches two more
+skills? Jobbird can test that tradeoff against your past choices. It can
+also compare three ways to open a cold email. Try both with fictional data.
+
+```sh
+python3 -m jobbird autoresearch --demo
+```
+
+Inspired by [Karpathy's autoresearch](https://github.com/karpathy/autoresearch),
+Jobbird tests one change at a time and checks the winner against choices
+it held back. The experiment runs offline. It measures your preferences
+and leaves the default search alone. [Collect five choices and try it](program.md).
 
 ## Choose your coverage
 

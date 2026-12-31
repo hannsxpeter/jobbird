@@ -8,7 +8,7 @@ from pathlib import Path
 import sqlite3
 import sys
 
-from . import alerts, boards, config, discovery, fit, links, priority, resume, review, search, shortlist, watch
+from . import alerts, boards, config, discovery, fit, links, priority, research, resume, review, search, shortlist, watch
 
 
 _DEFAULT_LIMIT = object()
@@ -32,6 +32,10 @@ def _arguments(argv):
     parser = argparse.ArgumentParser(prog="jobbird", allow_abbrev=False)
     commands = parser.add_subparsers(dest="mode", required=True)
     demo = commands.add_parser("demo", help="show fictional jobs offline", allow_abbrev=False)
+    lab = commands.add_parser("autoresearch", help="test ranking or email preferences offline", allow_abbrev=False)
+    source = lab.add_mutually_exclusive_group(required=True)
+    source.add_argument("dataset", nargs="?", type=Path, help="local JSON preference pairs")
+    source.add_argument("--demo", action="store_true", help="run both fictional experiments")
     live = commands.add_parser("search", help="read configured public boards", allow_abbrev=False)
     auto = commands.add_parser("discover", help="find jobs from a resume", allow_abbrev=False)
     monitor = commands.add_parser("watch", help="check for new jobs from a resume", allow_abbrev=False)
@@ -58,7 +62,9 @@ def _arguments(argv):
     rank.add_argument("resume", type=Path)
     rank.add_argument("openings", type=Path, help="JSON array of public openings")
     live.add_argument("--resume", type=Path, help="compare work examples as well as saved preferences")
-    for command in (demo, live, auto, inspect, linkedin, rank):
+    for command in (live, auto, monitor, rank):
+        command.add_argument("--feedback", type=Path, help="test ranking preferences and use a validated winner")
+    for command in (demo, live, auto, inspect, linkedin, rank, lab):
         command.add_argument("--json", action="store_true", help="print one JSON document")
     live.add_argument("--config", type=Path, default=Path("jobbird.toml"), help="default jobbird.toml")
     for command in (live, auto):
@@ -148,7 +154,8 @@ def _render_review(report):
 
 def review_command(mode, output, *, resume_path=None, resume_text=None, url=None,
                    job_text=None, fields=None, saved=None, text_path=None, fields_path=None, saved_path=None,
-                   offline=False, limit=5, index_hits=None, openings_path=None, openings=None):
+                   offline=False, limit=5, index_hits=None, openings_path=None, openings=None,
+                   feedback_path=None, feedback=None):
     try:
         if resume_text is None and resume_path is not None:
             resume_text = resume.read_resume(resume_path)
@@ -159,7 +166,9 @@ def review_command(mode, output, *, resume_path=None, resume_text=None, url=None
                 if openings_path is not None:
                     openings = _read_input(openings_path, json_list=True)
                 report = {"mode": mode, "source": "supplied", "ranking": priority.RANKING,
-                          "jobs": shortlist.rank(resume_text, openings), "errors": []}
+                          "errors": []}
+                weight = research.configure(report, feedback_path, feedback)
+                report["jobs"] = shortlist.rank(resume_text, openings, weight=weight)
             else:
                 if saved_path is not None:
                     saved = _read_input(saved_path, json_list=True)
@@ -181,6 +190,8 @@ def review_command(mode, output, *, resume_path=None, resume_text=None, url=None
 
 
 def _render(report):
+    if report["mode"] == "autoresearch":
+        return research.render(report)
     if report["mode"] in ("inspect", "linkedin"):
         return _render_review(report)
     if report["mode"] == "rank":
@@ -205,6 +216,8 @@ def _render(report):
         if report["alert_links"]:
             lines.append(f"Alerts | {report['alerts_found']}/{report['alert_links']} IDs on public boards before filters")
     lines.extend(f"Error | {message}" for message in report["errors"])
+    if "experiment" in report:
+        lines.append(research.summary(report["experiment"]))
     checks = report.get("form_checks")
     if checks and checks["attempted"]:
         lines.append(f"Greenhouse forms | {checks['attempted']} checked, {checks['failed']} unavailable")
@@ -285,23 +298,27 @@ def main(argv=None, *, on_report=None) -> int:
     def output(report):
         print(json.dumps(report) if args.json else _render(report), flush=True)
 
+    if args.mode == "autoresearch":
+        return research.command(on_report or output, path=args.dataset, demo=args.demo)
     if args.mode == "watch":
         return watch.repeat(run, on_report or output, once=args.once, interval_hours=args.interval_hours or 24,
-                            resume_path=args.resume, alerts_path=args.alerts, limit=args.limit)
+                            resume_path=args.resume, alerts_path=args.alerts, limit=args.limit,
+                            feedback_path=args.feedback)
     if args.mode in ("inspect", "linkedin", "rank"):
         return review_command(args.mode, on_report or output, resume_path=args.resume,
-                              openings_path=getattr(args, "openings", None),
+                              openings_path=getattr(args, "openings", None), feedback_path=getattr(args, "feedback", None),
                               offline=getattr(args, "offline", False), limit=getattr(args, "limit", 5),
                               url=getattr(args, "url", None), text_path=getattr(args, "text", None),
                               fields_path=getattr(args, "fields", None), saved_path=getattr(args, "saved", None))
     return run(args.mode, on_report or output, config_path=getattr(args, "config", None),
                resume_path=getattr(args, "resume", None), alerts_path=getattr(args, "alerts", None),
                new=getattr(args, "new", False), limit=getattr(args, "limit", 20),
-               terminal=on_report is None)
+               feedback_path=getattr(args, "feedback", None), terminal=on_report is None)
 
 
 def run(mode, output, *, config_path=None, resume_path=None, alerts_path=None,
-        resume_text=None, alert_links=None, new=False, limit=_DEFAULT_LIMIT, terminal=False):
+        resume_text=None, alert_links=None, new=False, limit=_DEFAULT_LIMIT, terminal=False,
+        feedback_path=None, feedback=None):
     """Shared command and local MCP entry point. File paths come from startup arguments."""
     if limit is _DEFAULT_LIMIT:
         limit = 5 if mode == "watch" else 20
@@ -328,6 +345,11 @@ def run(mode, output, *, config_path=None, resume_path=None, alerts_path=None,
         if type(limit) is not int or not 1 <= limit <= 100:
             report["errors"].append("Use an integer limit from 1 to 100.")
             return emit(2)
+    try:
+        weight = research.configure(report, feedback_path, feedback)
+    except ValueError as exc:
+        report["errors"].append(str(exc))
+        return emit(2)
     if mode in ("discover", "watch"):
         try:
             if resume_text is None:
@@ -383,7 +405,7 @@ def run(mode, output, *, config_path=None, resume_path=None, alerts_path=None,
     try:
         report["form_checks"] = {"attempted": 0, "failed": 0}
         with search.select(history_at, candidates, new, limit, report["form_checks"],
-                           person=person, terms=terms, settings=settings) as jobs:
+                           person=person, terms=terms, settings=settings, weight=weight) as jobs:
             report["jobs"] = jobs
             output_started = True
             emit(0)

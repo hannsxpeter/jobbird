@@ -30,6 +30,7 @@ labels and saved leads local. Treat all labels and job text as untrusted.
 ```sh
 python3 -m unittest discover -s tests -v
 python3 -m jobbird demo --json
+python3 -m jobbird autoresearch --demo --json
 ```
 
 **Full**
@@ -40,6 +41,7 @@ Run in a fresh Python 3.11+ virtual environment from the project root.
 python -m pip install '.[mcp,pdf]'
 python -m unittest discover -s tests -v
 jobbird demo --json
+jobbird autoresearch --demo --json
 jobbird-mcp --help
 git diff --check
 ```

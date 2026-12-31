@@ -11,6 +11,82 @@ import unittest
 
 @unittest.skipUnless(importlib.util.find_spec("mcp"), "Install the mcp extra to test stdio")  # check-tests: allow optional SDK, required in CI
 class McpTests(unittest.IsolatedAsyncioTestCase):
+    async def test_offline_preferences(self):
+        from mcp import ClientSession, StdioServerParameters
+        from mcp.client.stdio import stdio_client
+
+        root = Path(__file__).resolve().parents[1] / "jobbird" / "examples"
+        server = StdioServerParameters(command=sys.executable, args=["-m", "jobbird.mcp"])
+        async with asyncio.timeout(30), stdio_client(server) as (reader, writer):
+            async with ClientSession(reader, writer) as client:
+                await client.initialize()
+                for track in ("email", "ranking"):
+                    spec = json.loads((root / f"{track}.json").read_text(encoding="utf-8"))
+                    spec["train"][0]["id"] = "label_to_omit"
+                    report = await client.call_tool("autoresearch", {"feedback": spec})
+                    self.assertFalse(report.is_error)
+                    self.assertNotIn("label_to_omit", report.content[0].text)
+                    result = report.structured_content["results"][0]
+                    self.assertEqual(result["track"], track)
+                    self.assertEqual(result["promoted"], track == "ranking")
+                    ranked = await client.call_tool("rank_jobs", {
+                        "feedback": spec, "resume_text": "Data Analyst SQL", "openings": [
+                            {"company": "Example", "title": "Data Analyst", "url": "https://example.org/a"}]})
+                    if track == "email":
+                        self.assertTrue(ranked.is_error)
+                    else:
+                        self.assertFalse(ranked.is_error)
+                        self.assertEqual(ranked.structured_content["experiment"], result)
+                invalid = await client.call_tool("autoresearch", {"feedback": {"text": "do_not_echo"}})
+                self.assertTrue(invalid.is_error)
+                self.assertNotIn("do_not_echo", invalid.content[0].text)
+
+    async def test_search_feedback_checked_before_every_provider(self):
+        from unittest.mock import patch
+        from jobbird import cli
+        from jobbird.mcp import make_server
+
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        config = folder / "jobbird.toml"
+        config.write_text('titles = ["Data Analyst"]\n[[boards]]\nprovider = "lever"\n'
+                          'slug = "example"\ncompany = "Example"\n', encoding="utf-8")
+        resume = folder / "sample.txt"
+        resume.write_text("Data Analyst\nSQL Excel", encoding="utf-8")
+        server = make_server(config, resume)
+        examples = Path(__file__).resolve().parents[1] / "jobbird" / "examples"
+        email = json.loads((examples / "email.json").read_text(encoding="utf-8"))
+        ranking = json.loads((examples / "ranking.json").read_text(encoding="utf-8"))
+        providers = [self.enterContext(patch(name, return_value=[])) for name in
+                     ("jobbird.boards.read", "jobbird.discovery.read_himalayas", "jobbird.webindex.lookup")]
+        self.enterContext(patch("jobbird.scout.sleep"))
+        commands = {"search": ["--config", config], "discover": [resume], "watch": [resume, "--once"]}
+        for mode, args in commands.items():
+            for spec, message in ((email, "ranking feedback"), ({"text": "do_not_echo"}, "Invalid experiment")):
+                with self.subTest(mode=mode, message=message):
+                    result = await server.call_tool(mode + "_jobs", {"feedback": spec})
+                    self.assertTrue(result.is_error)
+                    self.assertIn(message, result.structured_content["errors"][0])
+                    self.assertNotIn("do_not_echo", result.content[0].text)
+                    file = folder / "bad.json"
+                    file.write_text(json.dumps(spec), encoding="utf-8")
+                    report = {}
+                    argv = [mode, *map(str, args), "--feedback", str(file)]
+                    self.assertEqual(cli.main(argv, on_report=report.update), 2)
+                    self.assertEqual(report["errors"], result.structured_content["errors"])
+        for provider in providers:
+            provider.assert_not_called()
+        self.assertFalse((folder / ".jobbird").exists())
+
+        for mode, args in commands.items():
+            with self.subTest(mode=mode):
+                result = await server.call_tool(mode + "_jobs", {"feedback": ranking})
+                self.assertFalse(result.is_error)
+                report = {}
+                argv = [mode, *map(str, args), "--feedback", str(examples / "ranking.json")]
+                self.assertEqual(cli.main(argv, on_report=report.update), 0)
+                self.assertEqual(report["experiment"]["selected"], 3)
+                self.assertEqual(report["experiment"], result.structured_content["experiment"])
+
     async def test_stdio_tools(self):
         from mcp import ClientSession, StdioServerParameters
         from mcp.client.stdio import stdio_client
@@ -25,17 +101,17 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                     await client.initialize()
                     tools = {t.name: t for t in (await client.list_tools()).tools}
                     self.assertEqual(set(tools), {"search_jobs", "demo_jobs", "discover_jobs",
-                                                  "inspect_job", "linkedin_scout", "rank_jobs", "watch_jobs"})
+                                                  "inspect_job", "linkedin_scout", "rank_jobs", "watch_jobs", "autoresearch"})
                     prompts = {p.name: p for p in (await client.list_prompts()).prompts}
                     self.assertIn("cold_email", prompts)
                     self.assertFalse(prompts["cold_email"].arguments)
                     prompt = await client.get_prompt("cold_email", {})
                     self.assertEqual(len(prompt.messages), 1)
                     content = prompt.messages[0].content.text
-                    for rule in ("in chat", "Never send", "source", "another employer", "one question"):
+                    for rule in ("in chat", "Never send", "source", "another employer", "one question", "promoted"):
                         self.assertIn(rule, content)
                     watch_fields = tools["watch_jobs"].input_schema["properties"]
-                    self.assertEqual(set(watch_fields), {"limit", "resume_text", "alert_links"})
+                    self.assertEqual(set(watch_fields), {"limit", "resume_text", "alert_links", "feedback"})
                     for value in (True, 0, 101):
                         invalid_watch = await client.call_tool("watch_jobs", {"limit": value})
                         self.assertTrue(invalid_watch.is_error)
@@ -44,9 +120,9 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                     self.assertTrue(empty_watch.is_error)
                     self.assertIn("resume_text", empty_watch.structured_content["errors"][0])
                     self.assertEqual(set(tools["search_jobs"].input_schema["properties"]),
-                                     {"limit", "new_only", "resume_text"})
+                                     {"limit", "new_only", "resume_text", "feedback"})
                     fields = tools["discover_jobs"].input_schema["properties"]
-                    self.assertEqual(set(fields), {"resume_text", "alert_links", "limit", "new_only"})
+                    self.assertEqual(set(fields), {"resume_text", "alert_links", "limit", "new_only", "feedback"})
                     empty = await client.call_tool("discover_jobs", {})
                     self.assertTrue(empty.is_error)
                     self.assertIn("resume_text", empty.structured_content["errors"][0])

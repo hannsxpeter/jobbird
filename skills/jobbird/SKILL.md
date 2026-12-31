@@ -1,6 +1,6 @@
 ---
 name: jobbird
-description: Find jobs from a resume, rank by fit and effort and recommend how to apply. Compare ATS terms, inspect application forms, find public LinkedIn jobs and hiring posts automatically and optionally search job alerts through connected mail tools. Use for job hunting, autonomous searches and daily shortlists. On request, write original cold emails in chat. Never send or apply.
+description: Find jobs from a resume, rank by fit and effort and recommend how to apply. Compare ATS terms, inspect application forms, find public LinkedIn jobs and hiring posts automatically and optionally search job alerts through connected mail tools. Use for job hunting, autonomous searches and daily shortlists. On request, write original cold emails in chat or test ranking and email preferences offline with autoresearch. Never send or apply.
 license: AGPL-3.0-only
 ---
 
@@ -221,6 +221,38 @@ Apply these rules directly when tools are unavailable.
    skip for now, then skips. Break ties by stronger fit, shorter known
    time and then matched terms.
 
+## Test preferences only on request
+
+A resume alone starts the ordinary search. If asked for autoresearch, choose
+one track and decide the split in advance. Present pairs in alternating
+order, hide the current rank and ask which the person prefers. Skip ties.
+Never invent votes or infer them from history or silence.
+
+- For `ranking` compare jobs in the same priority and fit group with known
+  effort, no conflicts and no skips. Record just `minutes` from the decision
+  and the job's numeric `score` for each choice. Keep the scoring method
+  consistent. Do not invent missing scores.
+- For `email` compare two original openings for one verified role in chat.
+  Keep the evidence and purpose fixed. Ask which sounds more like the
+  person. Record only `team_first`, `example_first` or `question_first`.
+  Include all three styles in each set. All drafting rules below apply.
+
+Collect 3 to 200 training pairs and 2 to 200 independent holdout pairs
+from other roles. Give each pair a unique anonymous ID. Use the object
+`{"track":"ranking","train":[...],"holdout":[...]}` with `id`, `preferred`
+and `other` per pair. Keep names, URLs, documents and mail out. Call MCP
+`autoresearch` with the object as `feedback` or run
+`jobbird autoresearch feedback.json --json` on a private file.
+If neither is available, help assemble the pairs or interpret a supplied
+report. Never claim a run. See the [experiment guide](https://github.com/hannsxpeter/jobbird/blob/main/program.md).
+
+Report training and holdout counts for the baseline and candidate. Stop
+after the final check. These counts measure preference agreement only.
+When the person opts in, pass the ranking pairs via `feedback` to MCP
+`rank_jobs`, `search_jobs`, `watch_jobs` or `discover_jobs`, or via
+`--feedback` to the corresponding CLI command. Honor the returned order.
+Omit feedback for ordinary runs. Never relax eligibility or verification.
+
 ## Return a shortlist
 
 - State the inferred target and any location assumptions in one line.
@@ -266,7 +298,12 @@ mail for a writing sample.
    subject. Keep the note short enough for a single screen. Write one
    clear request that can be answered briefly. Avoid empty praise,
    fake reply subjects, resume summaries and copied posting language.
-   Do not force a question into a formal submission.
+   Do not force a question into a formal submission. For an inquiry, if the
+   person opted in and their email result has `promoted: true`, try the
+   first supported style in `selected`. Lead with a verified team detail
+   (`team_first`), relevant work (`example_first`) or the one question
+   (`question_first`).
+   Treat this as a preference. Never reuse a template or force a weak angle.
 5. Swap in another employer and recipient. If the note still works,
    research a better connection and rewrite. Compare the subject, opener,
    example and ask with other available drafts. Change the underlying
