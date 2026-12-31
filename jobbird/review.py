@@ -1,6 +1,6 @@
 """Read-only posting checks and LinkedIn research. Result links are never fetched."""
 
-from . import boards, fit, forms, links, preparation, priority, resume, scout
+from . import boards, fit, forms, links, platforms, preparation, priority, resume, scout, workable
 from .config import Board
 
 
@@ -37,6 +37,14 @@ def review_url(board, posting):
 def _public_job(info):
     """Only request fixed public endpoints, using validated board tokens and job IDs."""
     provider, slug, number = info["provider"], info["slug"], info["id"]
+    if provider == "workable":
+        url = info["url"]
+        slug = workable.account(url)
+        row = workable.matches(slug, {url: {}}).get(url) if slug else None
+        if row is None:
+            raise boards.BoardError("Could not confirm this Workable posting.")
+        return boards.Posting(row["title"], row["location"], url, row["description"],
+                              url.rstrip("/").rsplit("/", 1)[1]), None
     board = Board(provider, slug, slug)
     if provider == "greenhouse":
         if not number.isascii() or not number.isdecimal():
@@ -106,12 +114,14 @@ def inspect_job(url, *, resume_text=None, job_text=None, fields=None, prepare=Fa
             skills=report["skills"], questions=report["form"]["questions"] or None)
         if prepare:
             report["mode"] = "prepare"
+            report["application"] = platforms.handoff(info["provider"], report["decision"])
             # Only the canonical employer board page may be offered for handoff.
             report.pop("posting_url", None)
             report["preparation"] = preparation.prepare(report, resume_text, letter_text=letter_text, job_text=text)
         return report
 
-    if supplied or info["kind"] != "job" or info["provider"] not in ("greenhouse", "lever", "ashby"):
+    supported = info["provider"] in ("greenhouse", "lever", "ashby") or workable.account(info["url"])
+    if supplied or info["kind"] != "job" or not supported:
         return finish(job_text or "")
 
     try:

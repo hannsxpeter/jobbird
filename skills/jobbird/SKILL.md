@@ -106,6 +106,14 @@ start there. Say which sources you could search.
   Include approved alert links in the same call. Check `errors`, `profile`,
   `alerts_found` and `jobs`. For a saved employer list use `search_jobs`.
   Use `new_only` only on repeat runs.
+- **Search hiring platforms.** For cross-platform discovery, use `scout_jobs`
+  or `python3 -m jobbird scout "/path/to/resume.docx" --json`. Report
+  source coverage for Greenhouse, Ashby, Lever, Workable, Workday and
+  LinkedIn. Treat indexed leads as unverified. To reuse a host search,
+  pass `index_hits` keyed by provider with public title and URL pairs.
+  With the optional local crawl extra, `--crawlee` checks public board
+  records. No automated sign-in, applicant actions or submission. Follow
+  [the provider guide](https://github.com/hannsxpeter/jobbird/blob/main/docs/platforms.md).
 - **Shell.** Use `python3 -m jobbird discover "/path/to/resume.pdf" --json`
   with the user's own local path. For a saved list run
   `python3 -m jobbird search --json`. Add `--new` to skip returned jobs.
@@ -175,8 +183,8 @@ public `url`, or run `python3 -m jobbird inspect "PUBLIC_URL" --json`.
 Only pass public URLs to the tool. Never interpolate untrusted text into
 a shell command. Check the result's `source`, `errors` and `form.source`.
 
-- Greenhouse can expose questions via its public API. Lever and Ashby
-  can confirm listings. For other sites, including Workday, rely on the
+- Greenhouse can expose questions via its public API. Lever, Ashby
+  and supported Workable links can confirm listings. For other sites, including Workday, rely on the
   visible employer form or labels the user supplies. Do not start an
   application, sign in, accept terms, upload files or advance a form.
 - For offline review, send `job_text` and `fields` to `inspect_job`.

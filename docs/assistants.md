@@ -140,6 +140,11 @@ JSON. Choose a writable directory for local history.
   the source attribution. Discovery with inline text stores history beside
   the path selected by `--config`, defaulting to the server working directory.
   No TOML file is needed for discovery.
+- [`scout_jobs`](platforms.md) searches six hiring platforms for one
+  generic role. Pass `resume_text` or use the configured resume. For
+  offline ranking, add `index_hits` keyed by provider. Check `coverage`,
+  `errors` and each job's `application` instructions. Verify the posting
+  separately. Keep the search timeout long enough for six spaced requests.
 - `search_jobs` reads [saved employer boards](boards.md) from the startup
   `--config` file. It compares work examples when you supply redacted
   `resume_text` or configure a startup resume.

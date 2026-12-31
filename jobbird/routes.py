@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 import re
 
 
-_FORMS = ("greenhouse", "lever", "ashby")
+_FORMS = ("greenhouse", "lever", "ashby", "workable")
 _PRIORITY = {"required": 0, "preferred": 1, "accepted": 2}
 _NAMES = {"form": "Employer form", "easy_apply": "Easy Apply", "email": "Email application"}
 _GUIDANCE = {

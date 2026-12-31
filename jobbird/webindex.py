@@ -12,6 +12,14 @@ from . import boards, resume
 
 MAX_BYTES = 1024 * 1024
 MAX_RESULTS = 10
+PROVIDER_SITES = {
+    "greenhouse": "job-boards.greenhouse.io",
+    "ashby": "jobs.ashbyhq.com",
+    "lever": "jobs.lever.co",
+    "workable": "apply.workable.com",
+    "workday": "myworkdayjobs.com",
+    "linkedin": "linkedin.com/jobs/view",
+}
 _INVALID = "Invalid web index response"
 _THROTTLED = "Web index rate limited"
 _SEPARATOR = re.compile(r"\n(?:---\n+)?(?=Title:[^\n]*\nURL:)")
@@ -30,17 +38,19 @@ class RateLimited(boards.BoardError):
     """The public search quota was reached."""
 
 
-def _request(title, kind):
+def _request(title, kind, provider="linkedin"):
     today = datetime.now(timezone.utc).date()
     start = today - timedelta(days=30)
+    site = PROVIDER_SITES[provider]
+    source = "LinkedIn" if provider == "linkedin" else site
     if kind == "post":
         query = f'site:linkedin.com/posts "{title}" "hiring"'
         focus = "hiring posts from employers or recruiters for specific openings"
     else:
-        query = f'site:linkedin.com/jobs/view "{title}" job opening'
+        query = f'site:{site} "{title}" job opening'
         focus = "individual job listings with employer, location and required skills"
     objective = (
-        f"Find public LinkedIn {focus} for {title} in the last 30 days ({start} to {today}). "
+        f"Find public {source} {focus} for {title} in the last 30 days ({start} to {today}). "
         "Exclude stale or closed openings, job seekers and advice."
     )
     return json.dumps({
@@ -166,7 +176,18 @@ def lookup(title: str, kind: str) -> list[dict]:
     if (type(title) is not str or title not in resume.ROLE_TITLES
             or type(kind) is not str or kind not in ("job", "post")):
         raise boards.BoardError("Invalid web index search")
-    body = _request(title, kind)
+    return _search(_request(title, kind))
+
+
+def lookup_provider(title: str, provider: str) -> list[dict]:
+    """Search one fixed site for individual job listings."""
+    if (type(title) is not str or title not in resume.ROLE_TITLES
+            or type(provider) is not str or provider not in PROVIDER_SITES):
+        raise boards.BoardError("Invalid web index search")
+    return _search(_request(title, "job", provider))
+
+
+def _search(body):
     headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
     deadline = monotonic() + 12
     try:

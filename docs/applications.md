@@ -102,6 +102,10 @@ and drafts in chat when you ask. With local MCP, use `prepare_application`
 and the `application_draft` prompt. The assistant needs your actual work
 examples in context to write accurately. A server-side resume stays local.
 
+See [platform coverage](platforms.md) for the `application` instructions
+that accompany each review. The suggested route never gives permission
+to submit.
+
 ### Read the report
 
 - **Stop** means the opening looks closed or a firm constraint conflicts.

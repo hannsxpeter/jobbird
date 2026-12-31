@@ -146,6 +146,18 @@ python3 -m venv .venv
 On Windows use `py -3` for `python3` and `.venv\Scripts\jobbird.exe`
 for the installed command. For an offline preview, run `python3 -m jobbird demo`.
 
+To find postings on Greenhouse, Ashby, Lever, Workable, Workday and
+LinkedIn, run `scout` with your resume. No list of employers is needed.
+
+```sh
+python3 -m jobbird scout ~/Documents/resume.docx --limit 10
+```
+
+For optional local verification, install `.[crawl]` and add `--crawlee`.
+Jobbird checks up to six public boards and ranks matches by fit and
+effort. [See the coverage and application options for each platform](docs/platforms.md).
+Search never submits an application.
+
 To find LinkedIn jobs and hiring posts, run the first command with just
 your resume. To inspect one opening, use its public URL or `review_url`
 in the second command.
@@ -217,6 +229,7 @@ and leaves the default search alone. [Collect five choices and try it](program.m
 | --- | --- |
 | [Web-enabled assistant](docs/assistants.md) | Employer career pages, public job boards and indexed LinkedIn jobs and posts. Includes on-site, hybrid and remote roles. Optional connected mail provides leads. |
 | `jobbird discover` or `discover_jobs` over [MCP](docs/assistants.md#local-mcp-clients) | Remote openings across employers from [Himalayas](https://himalayas.app), plus any supported [public links from alerts](docs/assistants.md#job-alerts-and-recruiter-emails). |
+| [`jobbird scout` or `scout_jobs`](docs/platforms.md) | Find and rank indexed openings across six platforms. The optional local Crawlee queue verifies public board records on four of them. |
 | [`jobbird linkedin` or `linkedin_scout`](docs/review.md#linkedin-without-email) | LinkedIn jobs and hiring posts via Exa, directly or through [Agent Reach](docs/review.md#agent-reach). Public search is rate limited. |
 | `jobbird watch` or `watch_jobs` | One ranked list of unseen remote openings, LinkedIn job listings, hiring posts and optional public alert links. |
 | `jobbird search` or `search_jobs` | [Your saved employer boards](docs/boards.md) on Greenhouse, Lever and Ashby. |
@@ -243,6 +256,11 @@ titles to Himalayas and, if you include public alert links, employer board
 identifiers to the relevant providers. It stores returned posting IDs and
 links in `.jobbird/` alongside the input. Keep resumes and reports outside
 this checkout. Files shared with a chat follow that service's data policies.
+
+The `scout` command sends a generic role and six fixed site filters to
+Exa. Use `--index` to supply saved results instead. Only `--crawlee` adds
+public board checks to `scout`. These use employer identifiers and keep
+the queue in memory.
 
 The `linkedin` command sends one inferred job title to [Exa](https://exa.ai/docs/get-started/exa-mcp)
 in two public searches. The resume and skill comparison stay local. These

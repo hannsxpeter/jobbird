@@ -32,6 +32,8 @@ def make_server(config: Path, resume_path: Path | None = None, *, use_reach=Fals
         report = {}
         if mode == "autoresearch":
             code = research.command(report.update, **kwargs)
+        elif mode == "scout":
+            code = cli.scout_command(report.update, resume_path=resume_path, **kwargs)
         elif mode in ("inspect", "prepare", "linkedin", "rank"):
             code = cli.review_command(mode, report.update, resume_path=resume_path, **kwargs)
         else:
@@ -118,6 +120,20 @@ def make_server(config: Path, resume_path: Path | None = None, *, use_reach=Fals
                       resume_text=resume_text, resume_path=resume_path, feedback=feedback)
 
     @server.tool()
+    def scout_jobs(
+        resume_text: Annotated[str, Field(max_length=100000)] | None = None,
+        index_hits: dict | None = None,
+        limit: Annotated[StrictInt, Field(ge=1, le=100)] = 10,
+    ) -> types.CallToolResult:
+        """Rank public leads from Greenhouse, Ashby, Lever, Workable, Workday and LinkedIn.
+
+        Search Exa for one generic role or pass public index_hits keyed by provider
+        with title, url and optional snippet for an offline comparison. Treat every
+        lead as unverified. No account access, browser, uploads or submission.
+        """
+        return result("scout", resume_text=resume_text, hits=index_hits, limit=limit)
+
+    @server.tool()
     def rank_jobs(
         openings: Annotated[list[dict], Field(min_length=1, max_length=50)],
         resume_text: Annotated[str, Field(max_length=100000)] | None = None,
@@ -196,7 +212,7 @@ def make_server(config: Path, resume_path: Path | None = None, *, use_reach=Fals
         fields: Annotated[list[dict], Field(max_length=100)] | None = None,
     ) -> types.CallToolResult:
         """Review one public posting and visible form questions. Use a public review_url
-        from search when available. Greenhouse, Lever and Ashby use public board APIs.
+        from search when available. Greenhouse, Lever, Ashby and supported Workable URLs use public board APIs.
         LinkedIn and other links are identified offline. Passing job_text or fields
         makes the entire review offline. Each field has label and optional type and
         required boolean. Never send values, answers or private links. Use redacted

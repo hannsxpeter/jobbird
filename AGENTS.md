@@ -46,12 +46,13 @@ python3 -m jobbird autoresearch --demo --json
 Run in a fresh Python 3.11+ virtual environment from the project root.
 
 ```sh
-python -m pip install '.[mcp,pdf,apply]'
+python -m pip install '.[mcp,pdf,apply,crawl]'
 python -m playwright install chromium --only-shell
 python -m unittest discover -s tests -v
 jobbird demo --json
 jobbird autoresearch --demo --json
 jobbird apply --help
+jobbird scout --help
 jobbird-mcp --help
 git diff --check
 ```

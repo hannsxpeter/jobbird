@@ -120,7 +120,15 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                     tools = {t.name: t for t in (await client.list_tools()).tools}
                     self.assertEqual(set(tools), {"search_jobs", "demo_jobs", "discover_jobs",
                                                   "inspect_job", "linkedin_scout", "rank_jobs", "watch_jobs", "autoresearch",
-                                                  "prepare_application"})
+                                                  "prepare_application", "scout_jobs"})
+                    self.assertEqual(set(tools["scout_jobs"].input_schema["properties"]),
+                                     {"resume_text", "index_hits", "limit"})
+                    scouted = await client.call_tool("scout_jobs", {
+                        "resume_text": "Data Analyst SQL",
+                        "index_hits": {"linkedin": [{"title": "Data Analyst",
+                                                    "url": "https://www.linkedin.com/jobs/view/123/"}]}})
+                    self.assertFalse(scouted.is_error)
+                    self.assertEqual(scouted.structured_content["jobs"][0]["application"]["mode"], "verify")
                     prompts = {p.name: p for p in (await client.list_prompts()).prompts}
                     self.assertIn("application_draft", prompts)
                     guidance = await client.get_prompt("application_draft", {})

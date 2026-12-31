@@ -39,6 +39,12 @@ def _arguments(argv):
     source.add_argument("--demo", action="store_true", help="run both fictional experiments")
     live = commands.add_parser("search", help="read configured public boards", allow_abbrev=False)
     auto = commands.add_parser("discover", help="find jobs from a resume", allow_abbrev=False)
+    scout = commands.add_parser("scout", help="find openings across six hiring platforms", allow_abbrev=False)
+    scout.add_argument("resume", type=Path)
+    scout.add_argument("--index", type=Path, help="use a saved public index JSON object instead of Exa")
+    scout.add_argument("--crawlee", action="store_true", help="also check up to six public ATS board feeds")
+    scout.add_argument("--json", action="store_true")
+    scout.add_argument("--limit", type=_limit, default=10)
     monitor = commands.add_parser("watch", help="check for new jobs from a resume", allow_abbrev=False)
     for command in (auto, monitor):
         command.add_argument("resume", type=Path, help="path to a TXT, MD, DOCX or text PDF resume")
@@ -154,6 +160,8 @@ def _render_review(report):
         if plan["state"] != "stop" and decision["route"] != "unknown":
             lines.append("Route | " + decision["route"].replace("_", " "))
         lines.extend(preparation.describe(plan))
+        if step := report.get("application"):
+            lines.append(f"Application | {step['mode']} | {step['instructions']}")
     elif "link" in report:
         info, form = report["link"], report["form"]
         lines.extend([info["provider"] + " | " + report["source"], info["url"]])
@@ -172,6 +180,29 @@ def _render_review(report):
                 state = {True: "Required", False: "Optional", None: "Unspecified"}[field["required"]]
                 lines.append(f"{state} | {field['kind']} | {field['label']} | {', '.join(field['types'])}")
     return "\n".join(lines)
+
+
+def scout_command(output, *, resume_path=None, resume_text=None, index=None, hits=None, crawl=False, limit=10):
+    from . import hunt
+
+    try:
+        if resume_text is None:
+            if not resume_path:
+                raise ValueError("Pass a resume or start Jobbird with --resume.")
+            resume_text = resume.read_resume(resume_path)
+        if index is not None:
+            try:
+                hits = json.loads(_read_input(index))
+                if not isinstance(hits, dict):
+                    raise ValueError
+            except (ValueError, RecursionError):
+                raise ValueError("Use a UTF-8 JSON object of public search results up to 512 KiB.") from None
+        report = hunt.report(resume_text, hits=hits, limit=limit, crawl=crawl)
+    except (ValueError, OSError) as exc:
+        output({"mode": "scout", "errors": [str(exc) if isinstance(exc, ValueError) else "Cannot read input."]})
+        return 2
+    output(report)
+    return int(not any(row["status"] == "ok" for row in report["coverage"].values()))
 
 
 def review_command(mode, output, *, resume_path=None, resume_text=None, url=None,
@@ -223,7 +254,16 @@ def _render(report):
         return research.render(report)
     if report["mode"] in ("inspect", "linkedin", "prepare"):
         return _render_review(report)
-    if report["mode"] == "rank":
+    if report["mode"] == "scout":
+        if "coverage" not in report:
+            return "\n".join(report["errors"])
+        lines = [f"Jobbird | {report['role']} | {report['source']}"]
+        for provider, data in report["coverage"].items():
+            lines.append(f"{provider} | {data['status']} | {data['accepted']} leads")
+        if summary := report.get("boards"):
+            lines.append(f"Public boards | {summary['checked']} checked, {summary['failed']} unavailable, "
+                         f"{summary['verified']} matching postings")
+    elif report["mode"] == "rank":
         lines = ["Jobbird | Offline comparison of supplied evidence"]
         if report["errors"]:
             return "\n".join(lines + report["errors"])
@@ -264,8 +304,12 @@ def _render(report):
                 lines.append(f"Score {job['score']} | " + " | ".join(job["reasons"]))
             if "skills" in job:
                 lines.extend(_terms(job["skills"]))
+            if step := job.get("application"):
+                lines.append(f"Application | {step['mode']} | {step['instructions']}")
             if job.get("review_url"):
                 lines.append("Review link | " + job["review_url"])
+    elif report["mode"] == "scout":
+        lines.append("No usable leads. Check the source statuses above.")
     elif watch.available(report):
         if not report.get("history_error"):
             lines.append("No new matches." if report["new_only"] else "No matches.")
@@ -328,6 +372,9 @@ def main(argv=None, *, on_report=None) -> int:
     def output(report):
         print(json.dumps(report) if args.json else _render(report), flush=True)
 
+    if args.mode == "scout":
+        return scout_command(on_report or output, resume_path=args.resume, index=args.index,
+                             limit=args.limit, crawl=args.crawlee)
     if args.mode == "apply":
         if on_report is not None:
             return 2

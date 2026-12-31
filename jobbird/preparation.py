@@ -3,7 +3,7 @@
 from collections import Counter
 import re
 
-from . import links, resume
+from . import links, resume, workable
 from .config import ENDPOINTS
 from .forms import _LETTER
 from .routes import _LETTER_VERB, _letter_lines
@@ -31,7 +31,8 @@ def _state(report, decision):
         canonical = links.identify(link.get("url"))
     except ValueError:
         canonical = None
-    if canonical != link or link["provider"] not in ENDPOINTS or link["kind"] != "job":
+    if (canonical != link or link["kind"] != "job"
+            or (link["provider"] not in ENDPOINTS and not workable.account(link["url"]))):
         return "verify", "Confirm the exact posting on the employer's careers page."
     return "review", "Check the deadline, instructions and final documents yourself."
 

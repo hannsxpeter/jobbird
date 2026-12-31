@@ -27,7 +27,8 @@ location and requisition ID before treating two links as the same job.
 | --- | --- | --- |
 | Greenhouse public job or embed link | Requests that posting ID through the [Job Board API](https://docs.greenhouse.io/job-board.html) | Public questions, control types, required flags and published consent requirements |
 | Lever global and Ashby | Checks that the ID appears on the public employer board | Custom form questions need supplied labels |
-| Workday, SmartRecruiters, Workable, iCIMS, Lever EU | Identifies common provider URLs locally | Supplied labels only |
+| Workable | Matches the employer slug and code from `apply.workable.com/company/j/CODE/` against a public feed | Supplied labels only |
+| Workday, SmartRecruiters, iCIMS, Lever EU | Identifies common provider URLs locally | Supplied labels only |
 | LinkedIn jobs and hiring posts | Finds indexed leads and checks link type locally. Verify vacancies with employers | Supplied labels only, including questions you can see in Easy Apply |
 | Other public HTTPS links | Identifies the host as unknown | Supplied labels only |
 
@@ -47,8 +48,8 @@ employer site. Use the regular posting link to read the job.
 python3 -m jobbird inspect "$POSTING_URL" --resume ~/Documents/resume.docx --json
 ```
 
-Set `POSTING_URL` to a public job link first. Only Greenhouse, Lever global
-and Ashby job IDs can trigger network reads. Jobbird builds the API request
+Set `POSTING_URL` to a public job link first. Only Greenhouse, Lever global,
+Ashby and supported Workable job IDs can trigger network reads. Jobbird builds the API request
 itself. It never opens the supplied URL. A bare LinkedIn or other unsupported
 link produces `source: link_only`, with no evidence that the position is open.
 
