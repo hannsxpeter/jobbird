@@ -2,6 +2,8 @@
 
 For hands-off applications, start with [Autopilot](autopilot.md).
 For a local CV review, see [Profile DNA and ATS readiness](profile-dna.md).
+To update existing search titles and research plans after an upgrade,
+[refresh saved profiles](profile-dna.md#refresh-saved-profiles).
 
 If you already have a web-enabled assistant, the [chat instructions](../README.md#start-in-chat)
 are enough. The local version lets you search without attaching your resume

@@ -90,6 +90,63 @@ profile. Answers for an unchanged CV can be useful in multiple roles.
 Use `--json` for the source lines, profile and detailed checks. Review
 that output before sharing it.
 
+### Refresh saved profiles
+
+If you keep a private folder of JobHawk profiles, you can update their
+search titles and research topics without reimporting your CV. Start with
+a preview. Use the full path to a private folder containing your
+`dna.json` files. JobHawk checks subfolders too. For profiles managed
+inside `.jobhawk`, keep using the ordinary save or review command above.
+
+```sh
+jobhawk profile --refresh-saved "$HOME/Documents/Profiles" --dry-run
+```
+
+Check the counts before updating. On macOS and Linux, only the owner
+should have access to the folder and files. JobHawk skips unsafe or
+invalid profiles, including linked files. A skipped file stays as it was.
+If the report shows `unsynced`, a file was replaced but the disk could
+not confirm the change. Keep your backup and check again before relying
+on that update.
+
+Back up the folder privately. For a one-time update, repeat the command
+without `--dry-run`. To apply the update and keep these profiles current,
+use the following command.
+
+```sh
+jobhawk profile --refresh-saved "$HOME/Documents/Profiles" --auto-refresh on
+```
+
+JobHawk checks the selected profiles the next time you save or review a
+profile or Autopilot updates one. After an upgrade, the next such check
+uses the new matching rules. JobHawk writes only changed results. To
+include files added later, repeat the command with `--auto-refresh on`.
+A busy file keeps its registration. Each profile can belong to only one
+registered folder. If you move or replace a folder, remove the old
+registration first, then preview and register the new location.
+
+Automatic refresh does not start a schedule. Browsing jobs, previewing
+a CV and using MCP leave your saved files alone.
+
+To stop automatic updates without deleting the profiles, use the same
+folder with `--auto-refresh off`. This works even when the folder is
+temporarily unavailable. Use the original path in that case.
+
+```sh
+jobhawk profile --refresh-saved "$HOME/Documents/Profiles" --auto-refresh off
+```
+
+| What changes | What stays as it was |
+| --- | --- |
+| `search_titles` lists the roles JobHawk can search for. | Your original titles, evidence, dates and answers stay in place. |
+| `research_plan` proposes topics using current matching rules. | Completed research, approvals, past applications and waiting periods stay separate. |
+
+Refreshing a profile never runs a search or applies for a job. Review changed
+topics in [Autopilot setup](autopilot.md#choose-research-sources) before
+allowing online research. An application made outside JobHawk can be missing
+from the [application log](assisted-apply.md#application-log) even when it appears in your
+own notes. A profile refresh does not import those submissions.
+
 ### What a research plan means
 
 The `research_plan` field lists topics you can review. For a specialized

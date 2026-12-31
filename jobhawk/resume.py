@@ -301,6 +301,7 @@ _ALIASES = {role: names + occupations.LISTINGS.get(role, ()) for role, (names, _
 _ALIASES.update(occupations.FAMILIES)
 _ALIASES.update(dict.fromkeys(CATALOG_TITLES, ()))
 ROLE_TITLES = frozenset(_ALIASES)
+MAX_SEARCH_TITLES = 3
 
 
 def aliases(titles: tuple[str, ...]) -> tuple[str, ...]:
@@ -488,7 +489,7 @@ def infer(text: str, *, require_title=True) -> Config:
                 continue
             rank = priority, number, position
             ranked[role] = min(rank, ranked.get(role, rank))
-    titles = sorted(ranked, key=ranked.get)[:3]
+    titles = sorted(ranked, key=ranked.get)[:MAX_SEARCH_TITLES]
     if not titles:
         scores = {role: len(keywords.keys() & set(skills)) for role, (_, skills) in _ROLES.items()}
         best = max(scores, key=scores.get)

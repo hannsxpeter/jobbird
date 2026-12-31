@@ -395,7 +395,13 @@ def search_arguments(parser, group):
 
 def arguments(commands):
     profile = commands.add_parser("profile", help="build Profile DNA offline", allow_abbrev=False)
-    profile.add_argument("resume", type=Path)
+    source = profile.add_mutually_exclusive_group(required=True)
+    source.add_argument("resume", type=Path, nargs="?")
+    source.add_argument("--refresh-saved", metavar="DIRECTORY", type=Path,
+                        help="refresh derived fields in a private library of dna.json files at an absolute path")
+    profile.add_argument("--dry-run", action="store_true", help="preview saved profile counts without writing")
+    profile.add_argument("--auto-refresh", choices=("on", "off"),
+                         help="enroll the refreshed files for future profile saves or remove this registration")
     profile.add_argument("--role", action="append", default=[])
     profile.add_argument("--location", help="job location for a local annual salary estimate")
     profile.add_argument("--salary-profile", type=Path, help="private salary preferences in a local JSON file")

@@ -146,6 +146,12 @@ outside submission and type `RECORD` to save it locally. A manual record
 takes effect at the time you enter it. It sends nothing. Both commands
 enforce the same duplicate and cooldown rules as `apply`.
 
+A browser submission made outside JobHawk does not automatically create a
+ledger entry. Check your other records for that employer too. A different
+posting can still fall within the same waiting period. [Refreshing a
+profile](profile-dna.md#refresh-saved-profiles) never clears a cooldown
+or imports outside applications.
+
 - The same provider and public posting ID stay blocked indefinitely.
   Workday requisition numbers also include the tenant. Use a public
   direct posting link with a recognizable requisition number.

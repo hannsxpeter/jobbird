@@ -8,7 +8,7 @@ focus, gaps and platform suggestions are interpretations for the applicant to
 check. Separate public context never participates in extraction or inference.
 """
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 import json
 import os
@@ -609,8 +609,15 @@ def build(text: str, *, roles=(), context=None) -> dict:
         ],
         "context": sources,
     }
-    profile["research_plan"] = research.plan(profile)
+    profile.update(derived(profile))
     return profile
+
+
+def derived(profile):
+    """Resolve complete saved headings in role order, without reinterpreting evidence."""
+    titles = dict.fromkeys(title for role in profile["roles"]
+                           for title in resume.resolve_title(role["title"]) if title in resume.ROLE_TITLES)
+    return dict(search_titles=list(titles)[:resume.MAX_SEARCH_TITLES], research_plan=research.plan(profile))
 
 
 def queries(profile: dict) -> list[str]:
@@ -628,8 +635,7 @@ def _check_directory(path):
     return info
 
 
-@contextmanager
-def _directory(folder):
+def _local_path(folder):
     if ".." in folder.parts or folder.drive.startswith("\\\\"):
         raise ValueError("Use a direct local profile directory.")
     path = folder.absolute()
@@ -638,6 +644,12 @@ def _directory(folder):
     if (sys.platform == "darwin" and len(path.parts) > 1 and path.parts[1] in ("tmp", "var")
             and os.readlink("/" + path.parts[1]) == "private/" + path.parts[1]):
         path = Path("/private", *path.parts[1:])
+    return path
+
+
+@contextmanager
+def _directory(folder):
+    path = _local_path(folder)
     if os.name == "nt":
         yield path, None, _check_directory(path)
         return
@@ -652,18 +664,41 @@ def _directory(folder):
         os.close(fd)
 
 
-def save(folder: Path, profile: dict) -> Path:
-    """Replace the complete local snapshot. The caller owns the private directory.
+@contextmanager
+def _locked(folder, *, verify=None):
+    """Lock the directory, which survives replacement of the snapshot."""
+    with _directory(folder) as location:
+        path, directory, _ = location
+        if verify is not None:
+            verify(location)
+        if directory is not None:
+            import fcntl
+            fcntl.flock(directory, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            yield location
+        else:
+            flags = os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_TEMPORARY
+            fd = os.open(path / ".dna.lock", flags)
+            try:
+                yield location
+            finally:
+                os.close(fd)
 
-    POSIX operations stay relative to a pinned directory. On Windows an existing
-    private directory supplies the inherited ACL, and reparse points are refused.
-    There is no read/modify/write cycle, lock file or shared history.
+
+class PublishedUnsynced(OSError):
+    """The new snapshot is visible, but its directory sync failed."""
+
+
+def save(folder: Path, profile: dict, *, locked=None, check=None) -> Path:
+    """Publish a complete snapshot. A refresh holds _locked from read to commit
+    and supplies a check of the original contents immediately before replacement.
     """
     if not isinstance(profile, dict):
         raise ValueError("Supply a structured profile.")
     payload = json.dumps(profile, ensure_ascii=False, allow_nan=False, indent=2).encode("utf-8") + b"\n"
     folder = Path(folder)
-    with _directory(folder) as (path, directory, original):
+    with (_locked(folder) if locked is None else nullcontext(locked)) as (path, directory, original):
+        if locked is not None and (path != folder or check is None):
+            raise ValueError
         base = path if directory is None else Path(".")
         name = base / "dna.json"
         temp = base / (".dna-" + secrets.token_hex(16) + ".tmp")
@@ -680,7 +715,12 @@ def save(folder: Path, profile: dict) -> Path:
                 raise ValueError("Use a regular profile file without links.")
 
         check_destination()
-        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory)
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+        if directory is None:
+            from . import reports
+            fd = reports._private(str(temp), flags)
+        else:
+            fd = os.open(temp, flags, 0o600, dir_fd=directory)
         owned = os.fstat(fd)
         published = False
         try:
@@ -689,12 +729,18 @@ def save(folder: Path, profile: dict) -> Path:
                 stream.flush()
                 os.fsync(stream.fileno())
             check_destination()
-            if not os.path.samestat(owned, os.stat(temp, dir_fd=directory, follow_symlinks=False)):
+            staged = os.stat(temp, dir_fd=directory, follow_symlinks=False)
+            if not os.path.samestat(owned, staged) or staged.st_nlink != 1 or staged.st_size != len(payload):
                 raise ValueError("The temporary profile changed.")
+            if check is not None:
+                check(temp, payload)
             os.replace(temp, name, src_dir_fd=directory, dst_dir_fd=directory)
             published = True
             if directory is not None:
-                os.fsync(directory)
+                try:
+                    os.fsync(directory)
+                except OSError as exc:
+                    raise PublishedUnsynced("Profile published but directory sync failed.") from exc
         finally:
             if not published:
                 info = os.stat(temp, dir_fd=directory, follow_symlinks=False)

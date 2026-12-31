@@ -212,6 +212,21 @@ a verified opening or when the selected sources run out.
   Approved Workday tenant checks are separate. No discovery result
   grants permission for research or an application.
 
+## Saved profile refresh
+
+The local [profile command](profile-dna.md#refresh-saved-profiles) uses
+[profile refresh](../jobhawk/profile_refresh.py) to recompute
+`search_titles` and `research_plan` from saved evidence. It does not need
+the original CV. The private `~/.jobhawk/autopilot/profile-refresh.json`
+file identifies the locations selected for automatic updates. A pass
+checks at most 512 profiles and reads up to 64 MiB of snapshot data,
+with a 4 MiB limit per file. A library scan stops at 10,000 entries
+and skips folders more than 16 levels deep.
+The user selects a folder for a one-time update or explicitly enables
+future checks. A normal profile save triggers those checks outside the
+active profile lock. The refresh never updates application records, changes
+an approved plan or calls a provider. MCP accepts supplied text only.
+
 ## From a profile to an outcome
 
 1. [Local setup](../jobhawk/plans.py) validates the plan and files and obtains

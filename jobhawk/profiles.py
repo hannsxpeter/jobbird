@@ -167,6 +167,8 @@ def refresh(text, track, *, active=None, postings=(), gaps=(), review=False, err
                 prompts.append(dict(line=0, question=job["prompt"], source=job["url"],
                                     key=job["prompt"] + " | " + job["url"]))
     profile["confirmed"] = _notes(folder, prompts, review)
+    from . import profile_refresh
+    profile_refresh.automatic()
     return profile
 
 
@@ -314,6 +316,14 @@ def _show_research(profile):
 
 
 def command(args):
+    if args.refresh_saved is not None:
+        if (args.resume is not None or args.role or args.location is not None or args.salary_profile
+                or args.job or args.draft or args.save or args.review):
+            raise ValueError
+        from . import profile_refresh
+        return profile_refresh.command(args)
+    if args.dry_run or args.auto_refresh is not None:
+        raise ValueError
     salary = pay.load(args.salary_profile)
     location = plans._line(args.location, 240) if args.location is not None else ""
     raw, text = resume.read_document(args.resume)
