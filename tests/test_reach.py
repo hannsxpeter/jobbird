@@ -72,11 +72,23 @@ class ReachLookupTests(MockReach):
 
         for role, kind in [(None, "job"), ([], "post"), (ROLE.lower(), "job"), (ROLE + "\n", "post"),
                            (FakeRole(ROLE), "post"), (ROLE, FakeRole("job")), (ROLE, []),
-                           (ROLE, "read"), (ROLE, "jobs"), (ROLE, "POST")]:
+                           (ROLE, "read"), (ROLE, "jobs"), (ROLE, "POST"),
+                           (FakeRole(ROLE), "web"), (ROLE, FakeRole("web")), (ROLE, "WEB")]:
             with self.subTest(role=role, kind=kind), self.assertRaises(boards.BoardError):
                 reach.lookup(role, kind)
         self.which.assert_not_called()
         self.popen.assert_not_called()
+
+    def test_web_search_sends_only_the_fixed_role_query_to_exa(self):
+        item = {"url": "https://careers.example.org/jobs/123", "title": ROLE, "text": "SQL"}
+        self.responses(reply(item, post=True), reply(item, post=True, backend="other"))
+        self.assertEqual(reach.lookup(ROLE, "web"), [
+            {"url": item["url"], "title": ROLE, "snippet": "SQL", "published": ""}])
+        self.assertEqual(self.popen.call_args.args[0], [
+            EXE, "web", "search", '"Data Analyst" job opening', "--backend", "exa", "--limit", "10"])
+        with self.assertRaises(reach.Stopped):
+            reach.lookup(ROLE, "web")
+        self.index.assert_not_called()
 
     def test_only_index_fields_preserving_original_heading_and_bounding_text(self):
         self.which.return_value = EXE + ".exe"
@@ -204,13 +216,32 @@ class ReachScoutTests(MockReach):
 
     def test_reject_mixed_or_implicit_opt_in_before_any_work(self):
         for options in ({"use_reach": True, "index_hits": []}, {"use_reach": "false"},
-                        {"use_reach": 1}, {"use_reach": None}, {"use_reach": True, "limit": 0}):
+                        {"use_reach": 1}, {"use_reach": None}, {"use_reach": True, "limit": 0},
+                        {"include_web": "false"}, {"include_web": 1}, {"include_web": True, "index_hits": []}):
             with self.subTest(options=options), self.assertRaises(ValueError):
                 self.find(**options)
         self.wait.assert_not_called()
         self.which.assert_not_called()
         self.popen.assert_not_called()
         self.index.assert_not_called()
+
+    def test_watch_skips_web_after_terminal_post_failure(self):
+        for response, status in [((1, failure("RATE_LIMITED", post=True)), "rate_limited"),
+                                 (reply(post=True, backend="private"), "failed")]:
+            with self.subTest(status=status):
+                self.wait.reset_mock()
+                self.popen.reset_mock()
+                self.responses(reply(JOB), response)
+                report = self.find(use_reach=True, include_web=True)
+                self.assertEqual(report["coverage"], {"job": {"status": "ok", "accepted": 1},
+                                                      "post": {"status": status, "accepted": 0},
+                                                      "web": {"status": "skipped", "accepted": 0}})
+                self.assertEqual([lead["headline"] for lead in report["leads"]],
+                                 ["Data Analyst at Sample Works in Ottawa"])
+                self.assertEqual([c.args[0][3] for c in self.popen.call_args_list],
+                                 [ROLE, 'site:linkedin.com/posts "Data Analyst" "hiring"'])
+                self.wait.assert_called_once_with(7)
+                self.index.assert_not_called()
 
     def test_only_two_public_queries_and_existing_local_filters(self):
         duplicate = dict(JOB, url="https://linkedin.com/jobs/view/45/", text="SQL eXcel")

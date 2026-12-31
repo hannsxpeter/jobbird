@@ -1,0 +1,32 @@
+# Jobbird guides
+
+**[Start in chat](../README.md#start-in-chat)** with just your resume.
+For your first search, you can skip installation, email connections and
+account setup in Jobbird.
+
+## Find openings
+
+- [ChatGPT, Claude and other assistants](assistants.md) covers web search,
+  optional mail alerts, [recurring searches](assistants.md#repeat-a-search)
+  and connecting Jobbird tools to a compatible assistant.
+- [Local setup](local.md) explains how to run Jobbird on your computer.
+- [Search coverage](platforms.md) explains how general web searches and
+  targeted board checks work together.
+- [Remote jobs and saved employer lists](boards.md) covers the remote feed,
+  optional filters and your local search history.
+
+## Decide what to do next
+
+- [Fit, effort and the decision tree](decision-tree.md) explains how jobs get ranked.
+- [Review a posting](review.md) covers LinkedIn hiring posts, application systems and forms.
+- [Prepare your resume and cover letter](applications.md) shows how to use evidence from your work.
+- [Write one personal email](cold-email.md) or [practice LinkedIn and check a work email with Hunter](outreach.md).
+- [Apply and track submissions](assisted-apply.md) explains approval, optional automatic runs,
+  duplicate checks, employer cooldowns and supported sites.
+
+## Understand the project
+
+- [Architecture map](architecture.md) traces the data, commands and connected tools.
+- [Research and credits](research.md) explains the design choices and links to original projects.
+- [Preference experiments](../program.md) lets you test how you prioritize jobs and emails.
+- [Contributing](../CONTRIBUTING.md) covers checks and fictional test cases.

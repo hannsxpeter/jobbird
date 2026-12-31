@@ -53,6 +53,7 @@ class WebIndexTests(unittest.TestCase):
         clock = self.enterContext(patch.object(webindex, "datetime"))
         clock.now.return_value = datetime(2024, 3, 10, tzinfo=timezone.utc)
         for kind, query, focus in [
+            ("web", '"Teacher" job opening', "individual"),
             ("job", 'site:linkedin.com/jobs/view "Teacher" job opening', "individual"),
             ("post", 'site:linkedin.com/posts "Teacher" "hiring"', "recruiters"),
         ]:
@@ -68,6 +69,11 @@ class WebIndexTests(unittest.TestCase):
                 objective = body["params"]["arguments"]["objective"]
                 for word in ("2024-02-09", "2024-03-10", "30 days", "stale", "closed", focus):
                     self.assertIn(word, objective)
+                if kind == "web":
+                    for word in ("employers", "boards", "institutions"):
+                        self.assertIn(word, objective)
+                    self.assertNotIn("site:", objective)
+                    self.assertNotIn("linkedin", objective.lower())
                 self.assertEqual(body, {
                     "jsonrpc": "2.0", "id": 1, "method": "tools/call",
                     "params": {"name": "web_search_exa", "arguments": {
@@ -84,6 +90,8 @@ class WebIndexTests(unittest.TestCase):
             ("Teacher ", "job"), ("teacher", "post"), ("Teacher\nextra", "job"),
             ("Teacher", "jobs"), ("Teacher", "POST"), (None, "job"), ([], "post"),
             ("Teacher", []), (ForgedTitle("Teacher"), "job"),
+            ("Teacher site:example.invalid", "web"), (ForgedTitle("Teacher"), "web"),
+            ("Teacher", "WEB"), ("Teacher", ForgedTitle("web")),
         ]:
             with self.subTest(title=title, kind=kind), self.assertRaises(boards.BoardError):
                 webindex.lookup(title, kind)

@@ -96,7 +96,7 @@ def inspect_job(url, *, resume_text=None, job_text=None, fields=None, prepare=Fa
     if letter_text is not None and (not isinstance(letter_text, str) or not letter_text.strip()
                                     or len(letter_text) > 100000):
         raise ValueError("Use 1 to 100000 characters for the cover letter.")
-    info = links.identify(url)
+    info = links.opening(url)
     skills = resume.resume_skills(resume_text) if resume_text is not None else None
     if job_text is not None:
         _validate_text(job_text)

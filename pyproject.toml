@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "jobbird"
-version = "0.12.0"
-description = "Watch for new jobs from a resume and rank them by fit, effort and application route."
+version = "1.0.0"
+description = "Find jobs across the public web from a resume and rank them by fit and application effort."
 requires-python = ">=3.11"
 readme = "README.md"
 license = "AGPL-3.0-only"
@@ -27,7 +27,7 @@ Repository = "https://github.com/hannsxpeter/jobbird"
 Issues = "https://github.com/hannsxpeter/jobbird/issues"
 
 [tool.setuptools]
-packages = ["jobbird"]
+packages = ["jobbird", "jobbird.examples"]
 
 [tool.setuptools.package-data]
-jobbird = ["examples/*.json"]
+"jobbird.examples" = ["*.json"]

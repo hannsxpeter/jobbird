@@ -52,6 +52,8 @@ Set `POSTING_URL` to a public job link first. Only Greenhouse, Lever global,
 Ashby and supported Workable job IDs can trigger network reads. Jobbird builds the API request
 itself. It never opens the supplied URL. A bare LinkedIn or other unsupported
 link produces `source: link_only`, with no evidence that the position is open.
+Use a direct link with a unique path or a [recognized job ID](decision-tree.md).
+Jobbird strips tracking parameters and rejects ambiguous identifiers.
 
 With a resume, `skills.matched` lists terms in both sources and
 `skills.not_seen` lists posting terms Jobbird didn't see in the resume.
@@ -144,6 +146,8 @@ jobbird-mcp --resume resume.txt --agent-reach
 Jobbird uses the `agent-reach` executable on your PATH. Use a trusted local
 installation. For a data analyst, the two fixed searches are equivalent to
 the following commands. Jobbird supplies the inferred role automatically.
+For `watch`, a third search uses the same public web backend with the
+generic role and `job opening`, without a site filter.
 
 ```sh
 agent-reach linkedin jobs "Data Analyst" --backend public-web --limit 10
@@ -163,7 +167,7 @@ uses titles, URLs, snippets and dates for local filtering and ignores raw
 metadata. Results remain unverified. The CLI reports `source: agent_reach`
 for `linkedin` and `linkedin_source: agent_reach` for `watch`. A missing
 executable, rate limit or incompatible response can leave a search failed
-or skipped. Check both coverage entries. Watch can still return jobs from
+or skipped. Check `job` and `post` coverage, plus `web` for watch. Watch can still return jobs from
 other sources. Remove the flag to restore the default on your next run.
 
 With MCP the server owner controls the option at startup. Supplied

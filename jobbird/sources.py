@@ -1,13 +1,15 @@
-"""Discover unverified openings on fixed public sites without following links."""
+"""Discover unverified public openings through the index without following links."""
 
 import re
 from time import sleep
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 from . import boards, fit, links, resume, signals, webindex
 
 
-PROVIDERS = tuple(webindex.PROVIDER_SITES)
+PROVIDERS = ("web", *webindex.PROVIDER_SITES)
+_PER_SOURCE = 8
+_RANK_LIMIT = 50
 _LIMITS = {"url": 2048, "title": 500, "snippet": 4096, "published": 64}
 _QUERY = re.compile(r"(?:[?&#][\w.-]+|token)=", re.I)
 _HIRING = re.compile(
@@ -19,6 +21,22 @@ _CONTACT = re.compile(r"\blinkedin\b|\d[\d\W_]{5,32}\d", re.I)
 _WORKDAY = re.compile(
     r"(?:/[a-z]{2}-[A-Z]{2})?(?:/[\w.-]+)?/job/(?:[\w.,() -]+/)?(?=[^/]*[0-9])[\w.,() -]+/?"
 )
+_NOT_POSTING = re.compile(
+    r"/all(?:[-_ ](?:jobs|positions|openings|vacancies))?(?:$|/|\.[a-z]+$)|"
+    r"[/_. -](?:search(?:jobs)?|jobsearch|results|list|browse|blog|advice|tips|guides?|how-to)(?:$|[/_. -])"
+)
+_DIRECTORY = re.compile(
+    r"(?:/(?:job|career|position|opening|listing|posting|index)|"
+    r"[/_ -](?:jobs|careers|positions|openings|opportunities|vacancies|listings|postings))(?:\.[a-z]+)?$"
+)
+_DETAIL = re.compile(r"/(?:jobs?|careers?|positions?|openings?|opportunities|vacancies|listings?|postings?)/.")
+_LIST_TITLE = re.compile(
+    r"\b(?:job search|search results|(?:all|more|open|available|latest|find|search|\d+) jobs|"
+    r"openings|vacancies|positions|job listings|salary guide|"
+    r"resume (?:examples?|templates?)|career paths?)\b"
+)
+_SITE_SUFFIX = re.compile(r" (?:\||-) [a-z][\w .&'-]* jobs$")
+_SEARCH_KEYS = {"q", "query", "search", "keyword", "keywords"}
 
 
 def _validate(hits):
@@ -37,9 +55,18 @@ def _validate(hits):
 
 def _listing(provider, url):
     try:
-        info = links.identify(url)
+        info = links.opening(url) if provider == "web" else links.identify(url)
     except ValueError:
         return None
+    if provider == "web":
+        # Apply the same board checks to the original route even when it came from the broad query.
+        provider = info["provider"]
+        if provider == "unknown":
+            # Reject searches before the stripped URL could count as evidence for another row.
+            params = parse_qsl(urlsplit(url).query, keep_blank_values=True)
+            if "?" not in info["url"] and any(key.casefold() in _SEARCH_KEYS for key, _ in params):
+                return None
+            return info
     if info["provider"] != provider or info["kind"] != "job":
         return None
     # The general link recognizer also handles search pages and broader manual routes.
@@ -57,6 +84,26 @@ def _listing(provider, url):
                 or not _WORKDAY.fullmatch(unquote(parts.path))):
             return None
     return info
+
+
+def _individual(info, title, description, role):
+    heading = title.casefold()
+    if re.search(r"\bjobs\b", _SITE_SUFFIX.sub("", heading)):
+        return False
+    if any(pattern.search(heading) for pattern in (_LIST_TITLE, signals._ADVICE, signals._SEEKER, signals._SERVICES)):
+        return False
+    if info["provider"] != "unknown":
+        return True
+    parts = urlsplit(info["url"])
+    path = unquote(parts.path).casefold().rstrip("/")
+    if _NOT_POSTING.search(path):
+        return False
+    if parts.query:  # Only a single validated posting identifier survives links.opening.
+        return True
+    if not path or _DIRECTORY.search(path):
+        return False
+    return bool(_DETAIL.search(path) or signals._role(role, heading, post=False)
+                or signals._role(role, description.casefold(), post=True))
 
 
 def _text(row, field):
@@ -101,9 +148,40 @@ def _headline(provider, raw, title, role):
     return signals._job_headline(raw, matched) if matched else ""
 
 
-def _openings(provider, rows, role):
-    found = {}
-    closed = set()
+def _merge(row, fragments, person):
+    """Assess the cleaned title locally. Only approved headlines may appear in the output."""
+    conflict_title = ""
+    hidden_check = False
+    parts = {}
+    for title, headline, body in fragments:
+        if fit.assess(person, title, body)["constraints"] == "conflict":
+            row["constraints"] = "conflict"
+            conflict_title = conflict_title or headline
+        if title != headline:
+            # Keep only vocabulary terms and a requirement flag from undisplayed text.
+            parts.update(dict.fromkeys(resume.skill_terms(title)))
+            hidden_check = hidden_check or fit.assess(None, title, "")["constraints"] == "check"
+        for text in (headline, body):
+            if text:
+                parts[text] = None
+    row["title"] = conflict_title or row["title"]
+    # At most two queries can contribute ten 500 + 4096 character pairs
+    # each. Separate them so a negation or a partial phrase cannot spill over.
+    parts.pop(row["title"], None)
+    row["description"] = ". ".join(parts)
+    # An explicit override would replace any more specific reason found during ranking.
+    if hidden_check and "constraints" not in row:
+        if fit.assess(person, row["title"], row["description"])["constraints"] == "clear":
+            row["constraints"] = "check"
+        # Keep undisplayed text local. Only the generic check categories go to scout.
+        evidence = ". ".join(text for title, _, body in fragments for text in (title, body) if text)
+        combined = fit.assess(person, row["title"], evidence)
+        if combined["constraints"] == "check":
+            return combined["constraint_reason"]
+
+
+def _openings(provider, rows, role, seen, closed, evidence):
+    found = []
     for row in rows:
         info = _listing(provider, row["url"])
         if not info:
@@ -114,29 +192,42 @@ def _openings(provider, rows, role):
         # Even a duplicate without a usable headline can establish closure.
         if fit.assess(None, title, description)["closed"]:
             closed.add(key)
-        if key in found:
+        if provider == "web" and not _individual(info, title, description, role):
             continue
-        headline = _headline(provider, row["title"], title, role)
-        if not headline:
+        headline = _headline(info["provider"], row["title"], title, role)
+        # A rejected heading can contribute evidence only if another hit admits this URL.
+        evidence.setdefault(key, {})[title, headline, description] = None
+        if not headline or key in seen or len(found) == _PER_SOURCE:
             continue
-        found[key] = {
-            "title": headline, "company": info["slug"] or "Employer unverified", "url": info["url"],
+        company = info["slug"] or "Employer unverified"
+        if provider == "web" and not info["slug"]:
+            company = urlsplit(info["url"]).hostname
+            # Drop whole subdomains to fit the shortlist label while preserving the domain suffix.
+            while len(company) > 120:
+                company = company.partition(".")[2]
+        seen.add(key)
+        found.append({
+            "title": headline, "company": company, "url": info["url"],
             "description": description, "status": "unverified",
-        }
-    for key in closed:
-        if key in found:
-            found[key]["status"] = "closed"
-    return list(found.values())[:8]
+        })
+    return found
 
 
-def find(role: str, *, hits=None) -> dict:
+def web_openings(rows: list[dict], role: str, *, person=None) -> list[dict]:
+    """Validate and filter one supplied web query using scout's offline rules."""
+    return find(role, hits={"web": rows}, person=person)["openings"]
+
+
+def find(role: str, *, hits=None, person=None, _check_reasons=None) -> dict:
     """Search once per provider. Supplying even an empty mapping stays offline."""
     if type(role) is not str or role not in resume.ROLE_TITLES:
         raise ValueError("Use a supported role.")
     if hits is not None:
         _validate(hits)
     coverage = {p: {"status": "skipped", "accepted": 0} for p in PROVIDERS}
-    openings, errors = [], []
+    groups, errors = {}, []
+    seen, closed = set(), set()
+    evidence = {}
     for i, provider in enumerate(PROVIDERS):
         if hits is not None:
             if provider not in hits:
@@ -146,7 +237,10 @@ def find(role: str, *, hits=None) -> dict:
             if i:
                 sleep(7)  # Match the existing spacing on Exa's shared public service.
             try:
-                rows = webindex.lookup_provider(role, provider)
+                if provider == "web":
+                    rows = webindex.lookup(role, "web")
+                else:
+                    rows = webindex.lookup_provider(role, provider)
             except webindex.RateLimited:
                 coverage[provider]["status"] = "rate_limited"
                 errors.append(f"Exa rate limit during {provider} search. Stopped public index requests.")
@@ -155,7 +249,20 @@ def find(role: str, *, hits=None) -> dict:
                 coverage[provider]["status"] = "failed"
                 errors.append(f"Exa {provider} search failed.")
                 continue
-        accepted = _openings(provider, rows, role)
+        groups[provider] = _openings(provider, rows, role, seen, closed, evidence)
+
+    # Trim the largest groups first, keeping earlier sources ahead in a tie.
+    for _ in range(len(seen) - _RANK_LIMIT):
+        max(reversed(groups.values()), key=len).pop()
+    openings = []
+    for provider, accepted in groups.items():
         coverage[provider].update(status="ok", accepted=len(accepted))
+        for row in accepted:
+            key = row["url"].rstrip("/")
+            if key in closed:
+                row["status"] = "closed"
+            reason = _merge(row, evidence[key], person)
+            if reason and _check_reasons is not None:
+                _check_reasons[row["url"]] = reason
         openings.extend(accepted)
     return {"openings": openings, "coverage": coverage, "errors": errors}

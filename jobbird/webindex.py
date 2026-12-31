@@ -41,16 +41,19 @@ class RateLimited(boards.BoardError):
 def _request(title, kind, provider="linkedin"):
     today = datetime.now(timezone.utc).date()
     start = today - timedelta(days=30)
-    site = PROVIDER_SITES[provider]
-    source = "LinkedIn" if provider == "linkedin" else site
-    if kind == "post":
+    if kind == "web":
+        query = f'"{title}" job opening'
+        focus = "individual job listings from employers, job boards, institutions and other public sites"
+    elif kind == "post":
         query = f'site:linkedin.com/posts "{title}" "hiring"'
-        focus = "hiring posts from employers or recruiters for specific openings"
+        focus = "LinkedIn hiring posts from employers or recruiters for specific openings"
     else:
+        site = PROVIDER_SITES[provider]
+        source = "LinkedIn" if provider == "linkedin" else site
         query = f'site:{site} "{title}" job opening'
-        focus = "individual job listings with employer, location and required skills"
+        focus = f"{source} individual job listings with employer, location and required skills"
     objective = (
-        f"Find public {source} {focus} for {title} in the last 30 days ({start} to {today}). "
+        f"Find public {focus} for {title} in the last 30 days ({start} to {today}). "
         "Exclude stale or closed openings, job seekers and advice."
     )
     return json.dumps({
@@ -174,7 +177,7 @@ def _records(texts):
 def lookup(title: str, kind: str) -> list[dict]:
     """Search only for a canonical role and a public job or hiring post."""
     if (type(title) is not str or title not in resume.ROLE_TITLES
-            or type(kind) is not str or kind not in ("job", "post")):
+            or type(kind) is not str or kind not in ("web", "job", "post")):
         raise boards.BoardError("Invalid web index search")
     return _search(_request(title, kind))
 

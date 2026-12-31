@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import call, patch
 
-from jobbird import boards, cli, review, webindex
+from jobbird import boards, cli, review, routes, webindex
 
 
 BIO = "Data Analyst\nSQL | Excel\nPrivate Example\npat@example.test"
@@ -66,6 +66,53 @@ class ScoutTests(unittest.TestCase):
         self.assertTrue(post["url"].endswith("activity:123/"))
         self.assertEqual(post["matches"], 1)
         self.assertEqual(review.linkedin(BIO, index_hits=[JOB, second])["leads"][0]["published"], today)
+
+    def test_supplied_duplicate_evidence_reaches_the_snippet_limit(self):
+        details = dict(JOB, title="Job details ?ref=Tableau",
+                       snippet="word " * 995 + "Must work on-site. Excel.")
+        self.assertEqual(len(details["snippet"]), 5000)
+        for rows in ([JOB, details], [details, JOB]):
+            with self.subTest(first=rows[0]["title"]):
+                lead, = review.linkedin(BIO + "\nRemote only", index_hits=rows)["leads"]
+                self.assertCountEqual(lead["skills"]["matched"], ["SQL", "Excel"])
+                self.assertEqual(lead["skills"]["not_seen"], [])
+                self.assertEqual(lead["decision"]["constraints"], "conflict")
+        self.lookup.assert_not_called()
+
+    def test_supplied_closure_check_extends_beyond_the_single_lead_excerpt(self):
+        prefix = "SQL. " + "word " * 990
+        lead, = review.linkedin(BIO, index_hits=[dict(JOB, snippet=prefix + "Excel.")])["leads"]
+        self.assertEqual(lead["skills"]["matched"], ["SQL"])
+        frozen = dict(JOB, snippet=prefix + "Hiring freeze. Excel.")
+        self.assertEqual(review.linkedin(BIO, index_hits=[frozen])["leads"], [])
+
+    def test_extended_closure_requires_listing_evidence_in_either_order(self):
+        for tail, closed in (("?status=closed", False), ("We handle closed accounts.", False),
+                             ("We renew expired contracts.", False), ("The office is closed.", False),
+                             ("Applications closed today.", True), ("This job has expired.", True),
+                             ("Job details. Closed.", True), ("?status=closed Hiring freeze.", True)):
+            details = dict(JOB, title="Job details", snippet="word " * 640 + tail)
+            for rows in ([JOB, details], [details, JOB]):
+                with self.subTest(tail=tail, first=rows[0]["title"]):
+                    leads = review.linkedin(BIO, index_hits=rows)["leads"]
+                    self.assertEqual([lead["url"] for lead in leads],
+                                     [] if closed else ["https://www.linkedin.com/jobs/view/123/"])
+
+    def test_truncated_duplicate_requirements_in_either_order(self):
+        copies = [dict(JOB, snippet=f"{n:04d} " + "word " * 999) for n in range(20)]
+        for requirement, bio, expected in (("Degree required.", BIO, "check"),
+                                            ("Must work on-site.", BIO + "\nRemote only", "conflict")):
+            detail = dict(JOB, snippet=requirement)
+            for rows in ([*copies, detail], [detail, *copies]):
+                with self.subTest(requirement=requirement, first=rows[0] is detail):
+                    with patch.object(routes, "recommend", wraps=routes.recommend) as route:
+                        lead, = review.linkedin(bio, index_hits=rows)["leads"]
+                    route.assert_called_once()
+                    self.assertEqual(len(route.call_args.args[0]), 100000)
+                    self.assertEqual(lead["decision"]["constraints"], expected)
+                    if expected == "check":
+                        self.assertEqual(lead["decision"]["constraint_reason"],
+                                         "Check requirements beyond the text limit.")
 
     def test_closed_or_stale_duplicate_excludes_its_id_in_either_order(self):
         for hit in (JOB, POST):

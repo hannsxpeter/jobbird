@@ -1,5 +1,8 @@
 # Set up your search
 
+For jobs across the web, start with [`scout`](platforms.md). This guide
+covers two narrower searches for remote jobs and saved employers.
+
 ## Start with a resume
 
 ```sh
@@ -8,7 +11,7 @@ python3 -m jobbird discover ~/Documents/resume.docx --new --json
 ```
 
 No employer list or TOML file is read in this mode. Use a UTF-8 text or
-Markdown file, DOCX or a text PDF with the [PDF extra](../README.md#run-a-local-search).
+Markdown file, DOCX or a text PDF with the [PDF extra](local.md#optional-installation).
 Use files up to 5 MiB and PDFs of at most 25 pages. Export scans as text first.
 
 The [local reader](../jobbird/resume.py) selects up to three English job

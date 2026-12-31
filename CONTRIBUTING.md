@@ -5,6 +5,10 @@ or suggestions. Include the command, Python version, provider and a small
 fictional example that reproduces the problem. Keep personal job searches,
 resumes, access tokens and local history out of public issues.
 
+Start with the [architecture map](docs/architecture.md) to see which tools
+share a search, ranking or review path. Update the map and chat instructions
+when those paths change.
+
 For a change, run the [full checks](AGENTS.md#checks) and describe a case that
 failed before your fix. Keep provider tests offline with synthetic listings.
 For a new job source, link to its official listing documentation, show how to

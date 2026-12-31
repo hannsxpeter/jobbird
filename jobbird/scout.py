@@ -1,18 +1,18 @@
-"""Find public LinkedIn job and hiring-post leads using a web index only."""
+"""Find LinkedIn leads and optional public openings using a web index only."""
 
 from datetime import datetime, timezone
 from time import sleep
 
-from . import boards, links, priority, reach, resume, signals, webindex
+from . import boards, fit, links, priority, reach, resume, signals, sources, webindex
 
 
-_KINDS = ("job", "post")
+_LINKEDIN = ("job", "post")
 
 
 def _validate_hits(rows):
     if not isinstance(rows, list) or len(rows) > 30:
         raise ValueError("Use up to 30 public search results.")
-    limits = {"url": 2048, "title": 500, "snippet": 5000, "published": 64}
+    limits = {"url": 2048, "title": 500, "snippet": signals.SNIPPET_LIMIT, "published": 64}
     for row in rows:
         if (not isinstance(row, dict) or not {"url", "title"} <= row.keys()
                 or any(k not in limits or not isinstance(v, str) or len(v) > limits[k]
@@ -21,7 +21,37 @@ def _validate_hits(rows):
     return [{"snippet": "", "published": "", **row} for row in rows]
 
 
-def _rank(rows, title, kind, skills, today, excluded, person):
+def _shared_jobs(batches, today):
+    """Join evidence by listing ID without admitting a lead from a second heading."""
+    if not batches.get("job"):
+        return {}
+    primary = {}
+    for row in batches["job"]:
+        hit = signals._read(row, "job", today)
+        if hit and not hit.disqualified:
+            primary.setdefault(hit.url, []).append(row)
+    for row in batches.get("web", ()):
+        listing = sources._listing("web", row["url"])
+        if listing and listing["url"] in primary:
+            primary[listing["url"]].append(row)
+
+    def evidence(row):
+        title = signals._clean(row["title"], signals._HEADING_LIMIT)
+        snippet = signals._clean(row.get("snippet", ""), signals.SNIPPET_LIMIT)
+        return " ".join(word for word in (title + " " + snippet).split() if not sources._QUERY.search(word))
+
+    return {url: list(dict.fromkeys(evidence(row) for row in rows))
+            for url, rows in primary.items() if len(rows) > 1}
+
+
+def _conflict(person, parts):
+    # An unrelated "optional" in one copy must not soften a requirement in another.
+    if any(fit.assess(person, "", text)["constraints"] == "conflict" for text in parts):
+        return "conflict"
+    return None
+
+
+def _rank(rows, title, kind, skills, today, excluded, person, shared):
     fragments = {}
     leads = {}
     for row in rows:
@@ -29,33 +59,41 @@ def _rank(rows, title, kind, skills, today, excluded, person):
         if not signal or signal["url"] in excluded:
             continue
         fragments.setdefault(signal["url"], []).append(signal["text"])
-        terms = resume.skill_terms(" ".join(signal["text"].split()))
         lead = leads.setdefault(signal["url"], {
             "url": signal["url"], "kind": kind, "headline": signal["headline"],
             "published": signal["published"], "skills": {"matched": [], "not_seen": []},
         })
         if not lead["published"]:
             lead["published"] = signal["published"]
-        for term in terms:
-            group = lead["skills"]["matched" if term in skills else "not_seen"]
-            if term not in group:
-                group.append(term)
+    for url, lead in leads.items():
+        parts = shared.get(url, fragments[url])
+        for text in parts:
+            for term in resume.skill_terms(" ".join(text.split())):
+                group = lead["skills"]["matched" if term in skills else "not_seen"]
+                if term not in group:
+                    group.append(term)
         lead["matches"] = len(lead["skills"]["matched"])
-    for lead in leads.values():
+        description = ". ".join(parts)
         lead["decision"] = priority.evaluate(
-            person, lead["headline"], " ".join(fragments[lead["url"]])[:100000],
-            provider="linkedin", status="unverified", title_match=True, skills=lead["skills"])
+            person, lead["headline"], description[:100000],
+            provider="linkedin", status="unverified", title_match=True, skills=lead["skills"],
+            constraints=_conflict(person, parts) if len(parts) > 1 else None)
+        if len(description) > 100000 and lead["decision"]["constraints"] != "conflict":
+            lead["decision"].update(constraints="check",
+                                    constraint_reason="Check requirements beyond the text limit.")
     # Stable sort retains newer dates ahead of ties.
     dated = sorted(leads.values(), key=lambda lead: lead["published"] or "", reverse=True)
     return sorted(dated, key=lambda lead: (priority.key(lead["decision"]), -lead["matches"]))
 
 
-def find(profile, skills, *, person=None, limit=5, index_hits=None, use_reach=False):
-    """Check the two sources independently for the primary inferred role."""
+def find(profile, skills, *, person=None, limit=5, index_hits=None, use_reach=False, include_web=False):
+    """Search for the primary role. Watch also needs public openings for local ranking."""
     if type(limit) is not int or not 1 <= limit <= 100:
         raise ValueError("Use an integer limit from 1 to 100.")
     if type(use_reach) is not bool:
         raise ValueError("Use a boolean for use_reach.")
+    if type(include_web) is not bool or (include_web and index_hits is not None):
+        raise ValueError("Use a boolean for include_web and enable it only for watch.")
     if use_reach and index_hits is not None:
         raise ValueError("Choose either Agent Reach or supplied public search results.")
     title = profile.titles[0]
@@ -74,12 +112,13 @@ def find(profile, skills, *, person=None, limit=5, index_hits=None, use_reach=Fa
     }
     batches = {}
     stopped = False
-    for kind in _KINDS:
+    kinds = (*_LINKEDIN, "web") if include_web else _LINKEDIN
+    for i, kind in enumerate(kinds):
         coverage = report["coverage"][kind] = {"status": "skipped", "accepted": 0}
         if stopped:
             continue
-        if kind == "post" and supplied is None:
-            # Space the two searches on Exa's shared free service. Never retry.
+        if i and supplied is None:
+            # Space searches on Exa's shared free service. Never retry.
             sleep(7)
         try:
             batches[kind] = supplied if supplied is not None else lookup(title, kind)
@@ -95,12 +134,24 @@ def find(profile, skills, *, person=None, limit=5, index_hits=None, use_reach=Fa
             stopped = isinstance(exc, reach.Stopped)
             continue
 
-    # One query can surface a copy of a listing from the other. A closure
-    # or old date in either response wins over an incomplete snippet.
+    # A closed or stale LinkedIn result rules out copies in every response.
     evidence = supplied if supplied is not None else [row for batch in batches.values() for row in batch]
+    excluded = {url for kind in _LINKEDIN for row in evidence
+                if (url := signals.disqualified_url(row, kind, today=today))}
+    openings = sources.web_openings(batches["web"], title, person=person) if "web" in batches else []
+    shared = _shared_jobs(batches, today)
     for kind, rows in batches.items():
-        excluded = {url for row in evidence if (url := signals.disqualified_url(row, kind, today=today))}
-        accepted = _rank(rows, title, kind, skills, today, excluded, person)
+        if kind == "web":
+            accepted = [job for job in openings if job["url"] not in excluded]
+            # Only the web copy needs scoring if the targeted heading did not qualify.
+            ranked = {lead["url"] for lead in report["leads"]}
+            for job in accepted:
+                if job["url"] not in ranked and (parts := shared.get(job["url"])):
+                    job["description"] = ". ".join(parts)
+                    job["constraints"] = _conflict(person, parts) or job.get("constraints")
+            report["openings"] = accepted
+        else:
+            accepted = _rank(rows, title, kind, skills, today, excluded, person, shared)
+            report["leads"].extend(priority.numbered(accepted[:limit]))
         report["coverage"][kind].update(status="ok", accepted=len(accepted))
-        report["leads"].extend(priority.numbered(accepted[:limit]))
     return report

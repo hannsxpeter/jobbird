@@ -1,29 +1,10 @@
 """Rank public opening evidence assembled by a person or a web-enabled assistant."""
 
-import re
-from urllib.parse import parse_qsl, urlsplit
-
 from . import fit, forms, links, priority, resume, review, tiebreak
 
 
 _REQUIRED = {"company", "title", "url"}
 _KEYS = _REQUIRED | {"location", "description", "status", "constraints", "fields", "routes"}
-
-
-def _opening_link(url):
-    info = links.identify(url)
-    if info["provider"] != "unknown":
-        return info
-    # Some employers publish multiple openings on the same path. Retain
-    # only one numeric posting identifier, never the rest of the query.
-    ids = [(key, value) for key, value in parse_qsl(urlsplit(url).query, keep_blank_values=True)
-           if key.lower() in ("jobid", "job_id", "requisitionid", "requisition_id", "gh_jid")]
-    if ids:
-        key, value = ids[0]
-        if len(ids) != 1 or not re.fullmatch(r"[0-9]{1,25}", value):
-            raise ValueError("Use a public posting link with one numeric job ID or a unique path.")
-        info["url"] = info["url"].partition("?")[0] + f"?{key}={value}"
-    return info
 
 
 def _label(value, limit, *, optional=False):
@@ -91,7 +72,7 @@ def rank(resume_text, openings, *, weight=0):
         title = _label(row["title"], 500)
         company = _label(row["company"], 120)
         location = _label(row.get("location", ""), 500, optional=True)
-        info = _opening_link(row["url"])
+        info = links.opening(row["url"])
         if info["url"] in urls:
             raise ValueError("Combine routes for the same job in a single opening.")
         urls.add(info["url"])

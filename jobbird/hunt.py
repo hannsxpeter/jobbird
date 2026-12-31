@@ -3,7 +3,7 @@
 import asyncio
 from importlib.util import find_spec
 
-from . import boards, links, platforms, priority, resume, shortlist, sources, workable
+from . import boards, fit, links, platforms, priority, resume, shortlist, sources, workable
 from .config import Board, ENDPOINTS
 
 
@@ -87,6 +87,7 @@ async def _verify(queue):
     for url, matches in completed.items():
         _, _, wanted = queue[url]
         for link, job in matches.items():
+            wanted[link].pop("constraints", None)
             wanted[link].update(job, status="open")
             count += 1
     return {"checked": len(queue), "verified": count, "failed": len(queue) - len(completed)}
@@ -98,7 +99,8 @@ def report(text, *, hits=None, crawl=False, limit=10):
     if crawl and find_spec("crawlee") is None:
         raise ValueError("Install '.[crawl]' before using --crawlee.")
     role = resume.infer(text).titles[0]
-    result = sources.find(role, hits=hits)
+    index_checks = {}
+    result = sources.find(role, hits=hits, person=fit.profile(text), _check_reasons=index_checks)
     openings = result.pop("openings")
     if crawl:
         queue = _targets(openings)
@@ -112,6 +114,8 @@ def report(text, *, hits=None, crawl=False, limit=10):
     jobs = shortlist.rank(text, openings) if openings else []
     for job in jobs:
         decision = job["decision"]
+        if decision["status"] == "unverified" and decision["constraints"] == "check" and job["url"] in index_checks:
+            decision["constraint_reason"] = index_checks[job["url"]]
         job["application"] = step = platforms.handoff(job["provider"], decision)
         if step["mode"] == "stop":
             decision.update(priority="skip", approach=step["instructions"], next_step=step["instructions"])

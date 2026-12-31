@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from jobbird import boards, cli, discovery
 
@@ -79,7 +79,7 @@ class ResearchCliTests(unittest.TestCase):
                   f"{text}. You must complete a {i}-minute form.")) for i, text in
                  [(5, "SQL"), (9, "SQL, Excel, Tableau"), (8, "SQL, Excel")]]
         self.enterContext(patch("jobbird.discovery.read_himalayas", return_value=pairs))
-        self.enterContext(patch("jobbird.webindex.lookup", return_value=[]))
+        lookup = self.enterContext(patch("jobbird.webindex.lookup", return_value=[]))
         self.enterContext(patch("jobbird.scout.sleep"))
         reports = []
 
@@ -94,6 +94,7 @@ class ResearchCliTests(unittest.TestCase):
             code = cli.main(["watch", str(self.resume), "--limit", "1", "--feedback", str(self.feedback)],
                             on_report=reports.append)
         self.assertEqual(code, 0)
+        self.assertEqual(lookup.call_args_list, [call("Data Analyst", k) for k in ("job", "post", "web")] * 2)
         self.assertEqual([r["experiment"]["selected"] for r in reports], [3, 0])
         self.assertEqual([r["jobs"][0]["url"] for r in reports],
                          ["https://example.org/9", "https://example.org/5"])

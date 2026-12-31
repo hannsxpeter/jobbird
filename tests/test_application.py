@@ -47,7 +47,9 @@ class ApplicationTests(unittest.TestCase):
         return text if raw else json.loads(text)
 
     def test_reach_for_scout_and_recurring_searches(self):
-        with patch("jobbird.reach.lookup", side_effect=HITS * 3) as lookup, \
+        web = {"url": "https://careers.example.org/jobs/data-analyst-123", "title": "Data Analyst",
+               "snippet": "SQL", "published": ""}
+        with patch("jobbird.reach.lookup", side_effect=HITS + (HITS + [[web]]) * 2) as lookup, \
                 patch("jobbird.discovery.read_himalayas", return_value=[]):
             report = self.invoke("linkedin", self.resume, "--agent-reach")
             self.assertEqual(report["source"], "agent_reach")
@@ -55,11 +57,13 @@ class ApplicationTests(unittest.TestCase):
             self.assertFalse(report["verified"])
             first = self.invoke("watch", self.resume, "--once", "--agent-reach")
             self.assertEqual(first["linkedin_source"], "agent_reach")
-            self.assertEqual({row["url"] for row in first["jobs"]}, {row["url"] for row in report["leads"]})
+            self.assertCountEqual([row["url"] for row in first["jobs"]],
+                                  [row["url"] for row in report["leads"]] + [web["url"]])
             again = self.invoke("watch", self.resume, "--once", "--agent-reach", raw=True)
             self.assertIn("Agent Reach", again)
             self.assertIn("No new matches", again)
-            self.assertEqual(lookup.call_args_list, [call("Data Analyst", k) for k in ("job", "post")] * 3)
+            kinds = ("job", "post") + ("job", "post", "web") * 2
+            self.assertEqual(lookup.call_args_list, [call("Data Analyst", k) for k in kinds])
 
     def test_explicit_offline_modes_do_not_launch_reach(self):
         saved = self.write("leads.json", "[]")

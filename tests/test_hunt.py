@@ -36,6 +36,7 @@ class ScoutTests(unittest.TestCase):
         self.enterContext(patch("jobbird.sources.sleep"))
         self.feed = self.enterContext(patch("jobbird.boards._fetch_json", side_effect=AssertionError))
         self.index_search = self.enterContext(patch("jobbird.webindex.lookup_provider", side_effect=AssertionError))
+        self.web_search = self.enterContext(patch("jobbird.webindex.lookup", side_effect=AssertionError))
 
     def invoke(self, *extra):
         return cli.main(["scout", str(self.path), "--index", str(self.index), *extra], on_report=self.report.update)
@@ -55,6 +56,53 @@ class ScoutTests(unittest.TestCase):
         self.assertEqual(set(self.folder.iterdir()), {self.path, self.index})
         self.read.assert_not_called()
         self.index_search.assert_not_called()
+        self.web_search.assert_not_called()
+
+    def test_web_index_ranks_unknown_employers_and_deduplicates_known_boards_offline(self):
+        url = "https://institute.example/careers/role?job_id=42"
+        rows = [
+            {"url": url + "&token=private", "title": "Data Analyst", "snippet": "SQL"},
+            {"url": ATS["lever"] + "/apply", "title": "Data Analyst"},
+            {"url": ATS["linkedin"], "title": "Data Analyst"},
+        ]
+        hits = {"web": rows, "lever": [dict(HITS["lever"][0], snippet="Job is closed.")],
+                "linkedin": HITS["linkedin"]}
+        self.index.write_text(json.dumps(hits), encoding="utf-8")
+        self.assertEqual(self.invoke(), 0, self.report)
+        jobs = self.report["jobs"]
+        self.assertCountEqual([(j["url"], j["provider"], j["decision"]["status"], j["application"]["mode"])
+                               for j in jobs], [
+            (url, "unknown", "unverified", "verify"),
+            (ATS["linkedin"], "linkedin", "unverified", "verify"),
+            (ATS["lever"], "lever", "closed", "stop"),
+        ])
+        self.assertEqual(next(j["company"] for j in jobs if j["url"] == url), "institute.example")
+        self.assertNotIn("private", json.dumps(self.report))
+        self.assertEqual(set(self.folder.iterdir()), {self.path, self.index})
+        self.read.assert_not_called()
+        self.feed.assert_not_called()
+        self.index_search.assert_not_called()
+        self.web_search.assert_not_called()
+
+    def test_web_listings_only_queue_supported_boards_and_skip_closed_duplicates(self):
+        from jobbird import sources
+
+        web = [rows[0] for rows in HITS.values()] + [
+            {"url": "https://another.example/careers/one", "title": "Data Analyst"},
+            {"url": "https://jobs.example.icims.com/jobs/321/analyst/job", "title": "Data Analyst"},
+        ]
+        hits = {"web": web, "lever": [dict(HITS["lever"][0], snippet="Position filled.")]}
+        targets = hunt._targets(sources.find("Data Analyst", hits=hits)["openings"])
+        self.assertEqual({url: (p, slug, list(wanted)) for url, (p, slug, wanted) in targets.items()}, {
+            "https://boards-api.greenhouse.io/v1/boards/sample/jobs?content=true":
+                ("greenhouse", "sample", [ATS["greenhouse"]]),
+            "https://api.ashbyhq.com/posting-api/job-board/sample":
+                ("ashby", "sample", [ATS["ashby"]]),
+            "https://apply.workable.com/api/v1/widget/accounts/sample?details=true":
+                ("workable", "sample", [ATS["workable"]]),
+        })
+        self.read.assert_not_called()
+        self.feed.assert_not_called()
 
     def test_platform_specific_review_for_all_six(self):
         from jobbird import review
@@ -188,8 +236,12 @@ class ScoutTests(unittest.TestCase):
 
     def test_live_uses_only_inferred_role(self):
         self.index_search.side_effect = lambda title, key: HITS[key]
+        self.web_search.side_effect = None
+        self.web_search.return_value = [dict(title="Data Analyst", url="https://example.invalid/careers/one")]
         self.assertEqual(cli.main(["scout", str(self.path), "--limit", "2"], on_report=self.report.update), 0)
         self.assertEqual(len(self.report["jobs"]), 2)
+        self.web_search.assert_called_once_with("Data Analyst", "web")
+        self.assertEqual(self.report["coverage"]["web"], {"status": "ok", "accepted": 1})
         self.assertEqual({call.args for call in self.index_search.call_args_list},
                          {("Data Analyst", name) for name in ATS})
 
@@ -198,6 +250,27 @@ class ScoutTests(unittest.TestCase):
             self.assertEqual(cli.main(["scout", str(self.path), "--crawlee"], on_report=self.report.update), 2)
         self.index_search.assert_not_called()
         self.assertIn("crawl", self.report["errors"][0])
+
+    @unittest.skipUnless(find_spec("crawlee"), "Optional Crawlee")  # check-tests: allow crawl installed in full suite
+    def test_verified_board_replaces_only_the_matched_index_conflict(self):
+        ids = (ID, ID[:-1] + "3")
+        urls = [f"https://jobs.lever.co/sample/{number}" for number in ids]
+        hits = {
+            "web": [dict(title="Data Analyst", url=url, snippet="Optional remote work. CPA required.") for url in urls],
+            "lever": [dict(title="Data Analyst", url=url, snippet="On-site only.") for url in urls],
+        }
+        self.read.side_effect = lambda board: [boards.Posting("Senior Data Analyst", "Remote", urls[0], "SQL", ID)]
+        with chdir(self.folder):
+            report = hunt.report(RESUME + "\nRemote only", hits=hits, crawl=True)
+        self.assertEqual(report["boards"], {"checked": 1, "verified": 1, "failed": 0})
+        self.assertEqual({job["url"]: (job["title"], job["decision"]["status"], job["decision"]["constraints"])
+                          for job in report["jobs"]}, {
+            urls[0]: ("Senior Data Analyst", "open", "clear"),
+            urls[1]: ("Data Analyst", "unverified", "conflict"),
+        })
+        self.read.assert_called_once()
+        self.web_search.assert_not_called()
+        self.index_search.assert_not_called()
 
     @unittest.skipUnless(find_spec("crawlee"), "Optional Crawlee")  # check-tests: allow crawl installed in full suite
     def test_crawl_only_fixed_boards_matches_exact_ids_and_degrades_per_source(self):

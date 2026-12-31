@@ -5,11 +5,14 @@ import datetime
 from html import unescape
 import re
 
-from . import boards, links, resume
+from . import boards, fit, links, resume
 
 
+_QUERY = re.compile(r"(?:[?&#][\w.-]+|token)=", re.I)
+_STATUS = re.compile(r"\b(?:closed|expired)\b")
 _CLOSED = re.compile(
-    r"\b(?:closed|expired|no longer (?:accepting|hiring|recruiting|available|open)|"
+    r"(?:^|[.!?] |[\[(]| - )(?:closed|expired)(?=[.!?\])]|$)|"
+    r"\b(?:no longer (?:accepting|hiring|recruiting|available|open)|"
     r"(?:not|aren't|isn't) (?:currently )?(?:hiring|accepting applications)|hiring freeze|"
     r"(?:role|position|job|vacancy|opening)s? (?:(?:is|are|has been|have been) )?"
     r"(?:(?:now|already) )?filled|applications (?:have )?ended|deadline (?:has )?passed)\b"
@@ -46,6 +49,8 @@ _INCIDENTAL = re.compile(r"\b(?:work(?:ing)? with|report(?:ing)? to|alongside) (
 _LEVEL = re.compile(r"\b(senior|junior|staff|principal|lead|associate|entry[- ]level) $")
 
 _HEADING_LIMIT = 512
+SNIPPET_LIMIT = 5000
+_EXCERPT_LIMIT = 3072
 _EMPLOYER = re.compile(
     r"[A-Z][A-Za-z]{1,31}(?: [A-Z][A-Za-z]{1,23}){0,3}(?:(?:,? | & )(?:Co|Corp|Inc|Ltd)\.?)?"
 )
@@ -188,10 +193,16 @@ def _read(row, kind, today):
         outside_window = kind == "post" and _stale_activity(link["id"], today)
 
     heading = _clean(row["title"], _HEADING_LIMIT)
-    snippet = _clean(row["snippet"], 3072)
+    snippet = _clean(row["snippet"], _EXCERPT_LIMIT)
     text = (heading + " " + snippet).strip()
     heading, snippet = (field.casefold().replace("\u2019", "'") for field in (heading, snippet))
-    closed = bool(_CLOSED.search(heading + " " + snippet))
+    # Keep the original excerpt rules. Longer descriptions can mention closed accounts.
+    excerpt = heading + " " + snippet
+    closed = bool(_STATUS.search(excerpt) or _CLOSED.search(excerpt))
+    if not closed and len(row["snippet"]) > _EXCERPT_LIMIT:
+        full = _clean(row["snippet"], SNIPPET_LIMIT).casefold().replace("\u2019", "'")
+        full = " ".join(word for word in full.split() if not _QUERY.search(word))
+        closed = bool(_CLOSED.search(full) or fit._closed(full))
     if kind == "post":
         heading = heading.rpartition(" on linkedin:")[2].strip()
     return _Signal(link["url"], published.isoformat() if published else None, text,

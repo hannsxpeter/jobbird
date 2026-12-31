@@ -106,12 +106,14 @@ def _capture(argv):
 def lookup(title: str, kind: str) -> list[dict]:
     """Run one fixed public search for a canonical title, with no fallback."""
     if (type(title) is not str or title not in resume.ROLE_TITLES
-            or type(kind) is not str or kind not in ("job", "post")):
+            or type(kind) is not str or kind not in ("job", "post", "web")):
         raise Stopped("Invalid search")
     if kind == "job":
         channel, action, query, backend = "linkedin", "jobs", title, "public-web"
-    else:
+    elif kind == "post":
         channel, action, query, backend = "web", "search", f'site:linkedin.com/posts "{title}" "hiring"', "exa"
+    else:
+        channel, action, query, backend = "web", "search", f'"{title}" job opening', "exa"
     try:
         executable = shutil.which("agent-reach")
         if not executable or os.path.basename(executable).casefold() not in ("agent-reach", "agent-reach.exe"):

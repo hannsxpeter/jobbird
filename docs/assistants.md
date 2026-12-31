@@ -22,7 +22,8 @@ standalone prompt for chats without a skill loader.
 
 ```text
 Find up to five current jobs for me from my attached resume. Infer the
-most plausible roles and skills, then search across employers. Include
+most plausible roles and skills. Search the public web without restricting
+results to specific employers or platforms. Include
 on-site, hybrid and remote work. Search public web results for both
 LinkedIn job listings and hiring posts. List unconfirmed leads separately.
 Don't wait for a list of companies or links. Leave my account alone.
@@ -100,7 +101,7 @@ ID can mean a closed role or an unavailable board. Check `errors`.
 ## Agents that run commands
 
 Ask the agent to read [the skill](../skills/jobbird/SKILL.md) and run
-`python3 -m jobbird discover "/path/to/resume.docx" --json` from this checkout.
+`python3 -m jobbird scout "/path/to/resume.docx" --json` from this checkout.
 Use a private output directory if saving a report. For chat without live
 tools, review the JSON before you share it. It reveals inferred skills and
 job preferences. Run again for an updated snapshot.
@@ -132,22 +133,23 @@ JSON. Choose a writable directory for local history.
 }
 ```
 
-- Call `discover_jobs` with `{}` to use the local file. The assistant sees
+- Start with `scout_jobs` and `{}` to use the local file. The assistant sees
   the report. The file stays on the machine running the server.
 - To use a chat attachment instead, omit `--resume` and pass just relevant
-  titles, skills and short redacted work examples. For example, call `discover_jobs` with
+  titles, skills and short redacted work examples. For example, call `scout_jobs` with
   `{"resume_text":"Data Analyst\nSQL, Excel","limit":5}`. Supplied text
   takes precedence over a startup file. Do not send file paths, mail text
   or personal identifiers as arguments.
-- Add `"new_only": true` on repeat searches. Check `errors` and show
+- For remote job feeds and authorized alert matches use `discover_jobs`.
+  Add `"new_only": true` on repeat searches. Check `errors` and show
   the source attribution. Discovery with inline text stores history beside
   the path selected by `--config`, defaulting to the server working directory.
   No TOML file is needed for discovery.
-- [`scout_jobs`](platforms.md) searches six hiring platforms for one
-  generic role. Pass `resume_text` or use the configured resume. For
-  offline ranking, add `index_hits` keyed by provider. Check `coverage`,
+- [`scout_jobs`](platforms.md) starts with the open web and adds six
+  targeted searches for one generic role. For offline ranking, add
+  `index_hits` keyed by `web` or platform. Check `coverage`,
   `errors` and each job's `application` instructions. Verify the posting
-  separately. Keep the search timeout long enough for six spaced requests.
+  separately. Allow time for seven spaced requests.
 - `search_jobs` reads [saved employer boards](boards.md) from the startup
   `--config` file. It compares work examples when you supply redacted
   `resume_text` or configure a startup resume.
@@ -283,8 +285,10 @@ another schedule can start multiple searches.
 
 ### Read the results
 
-- Watch checks the Himalayas remote feed for inferred roles and public
-  LinkedIn job listings and hiring posts via Exa for the primary role.
+- Watch checks the Himalayas remote feed for inferred roles. It also
+  searches Exa for LinkedIn job listings, hiring posts and public openings
+  across the web for the primary role. The three queries run in that
+  order, seven seconds apart. A rate limit stops later index requests.
   Only generic role names go to those services. Use `--alerts` with a
   [private JSON list](#check-alert-links-locally) of public posting links
   to also check supported employer boards. Refresh that file separately.
@@ -303,7 +307,8 @@ another schedule can start multiple searches.
   history and remember the public links and requisition IDs it reports.
   Without persistent host history, web results can repeat.
 - Results go to standard output. Use `--json` for one JSON object per
-  line, including `checked_at`, `jobs`, `errors` and LinkedIn `coverage`.
+  line, including `checked_at`, `jobs`, `errors` and `coverage`. Check the
+  `job` and `post` entries for LinkedIn and `web` for the general search.
   Preserve the Himalayas attribution. Keep output outside public checkouts
   and public CI logs. Nothing is sent automatically.
 - A single pass exits `0` if any source succeeds. Check errors even on

@@ -11,7 +11,8 @@ A resume is enough to start. Use public search without a company list.
 Use connected mail tools only if the user requests it. Never pass raw
 mail, private URLs or contact details to a job provider.
 
-Search a public web index for LinkedIn job listings and hiring posts.
+Search the open web without a site filter. Add targeted board queries
+and public LinkedIn job listings and hiring posts.
 Send only a generic role to Exa. Never visit LinkedIn or follow index
 result URLs automatically. Verify openings independently with employers.
 Use Agent Reach for public search only on explicit opt-in. Keep the public
@@ -35,7 +36,8 @@ searches or schedules. Test Hunter with fictional, mocked calls only.
   Require explicit opt-in for a fixed automatic list and enforce the same
   job and company checks for both modes. Never request credentials in chat.
   Test only fictional employers with intercepted browser and API requests.
-- Only read public postings from the supported providers. Mock network access
+- Keep discovery open to any public site. Limit direct network reads to
+  the supported search services and public board APIs. Mock network access
   in tests. Keep profiles, history and actual search results out of commits.
 - Update the example, docs and tests when changing a command or config field.
 

@@ -27,8 +27,9 @@ look today?
 - [Lever](https://github.com/lever/postings-api) distinguishes a hosted
   description from the application form. Jobbird links to the description.
 
-Resume discovery covers remote roles and public leads from alerts. An
-optional watchlist checks specific employers. The
+[Open web discovery](platforms.md) reaches beyond the named platforms.
+The remote feed, public alert links and saved employer boards are
+additional sources. The
 [portable skill](../skills/jobbird/SKILL.md) can find additional employers. Browser coverage, source access and search quality vary by client.
 A zero-result run only describes the sources that responded.
 

@@ -7,6 +7,7 @@ browser. Search, chat, mail, MCP and scheduled runs never submit.
 
 | Where you found the job | Available route |
 | --- | --- |
+| Other public sites | Check the employer instructions and apply yourself. The local application log requires a supported posting ID. |
 | Lever global | Review one supported hosted form or authorize one automatic run. |
 | Greenhouse, Ashby, Workable | Apply on the site yourself. Authorized operators can use [employer integrations](#employer-integrations) on compatible forms. |
 | Workday | Follow the employer's instructions personally. Check and record the application locally. |

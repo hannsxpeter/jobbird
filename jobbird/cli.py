@@ -59,14 +59,14 @@ def _arguments(argv):
         inputs.add_argument("--demo", action="store_true", help="use a fictional offline example")
         command.add_argument("--json", action="store_true", help="print one JSON document")
     live = commands.add_parser("search", help="read configured public boards", allow_abbrev=False)
-    auto = commands.add_parser("discover", help="find jobs from a resume", allow_abbrev=False)
-    scout = commands.add_parser("scout", help="find openings across six hiring platforms", allow_abbrev=False)
+    auto = commands.add_parser("discover", help="find remote jobs and public alert matches from a resume", allow_abbrev=False)
+    scout = commands.add_parser("scout", help="find openings across the public web and major hiring platforms", allow_abbrev=False)
     scout.add_argument("resume", type=Path)
-    scout.add_argument("--index", type=Path, help="use a saved public index JSON object instead of Exa")
+    scout.add_argument("--index", type=Path, help="use saved public results keyed by web or platform instead of Exa")
     scout.add_argument("--crawlee", action="store_true", help="also check up to six public ATS board feeds")
     scout.add_argument("--json", action="store_true")
     scout.add_argument("--limit", type=_limit, default=10)
-    monitor = commands.add_parser("watch", help="check for new jobs from a resume", allow_abbrev=False)
+    monitor = commands.add_parser("watch", help="check the web, LinkedIn and remote feed for new matches", allow_abbrev=False)
     for command in (auto, monitor):
         command.add_argument("resume", type=Path, help="path to a TXT, MD, DOCX or text PDF resume")
         command.add_argument("--alerts", type=Path, help="JSON file of public job links from alerts")
@@ -354,7 +354,8 @@ def _render(report):
             return "\n".join(report["errors"])
         lines = [f"Jobbird | {report['role']} | {report['source']}"]
         for provider, data in report["coverage"].items():
-            lines.append(f"{provider} | {data['status']} | {data['accepted']} leads")
+            name = "Open web" if provider == "web" else provider
+            lines.append(f"{name} | {data['status']} | {data['accepted']} leads")
         if summary := report.get("boards"):
             lines.append(f"Public boards | {summary['checked']} checked, {summary['failed']} unavailable, "
                          f"{summary['verified']} matching postings")
@@ -370,6 +371,8 @@ def _render(report):
                  f"{report['boards_succeeded']}/{report['boards_total']} boards read"]
         if coverage := report["coverage"]:
             source = "Agent Reach via Exa" if report.get("linkedin_source") == "agent_reach" else "Exa"
+            if web := coverage.get("web"):
+                lines.append(f"Open web via {source} | {web['status']} | {web['accepted']} leads")
             lines.append(f"LinkedIn via {source} | Jobs {coverage['job']['status']} | "
                          f"Hiring posts {coverage['post']['status']}")
     else:
@@ -390,9 +393,10 @@ def _render(report):
         lines.extend([report["ranking"], "Estimates only. Check eligibility and hidden steps with the employer."])
         for job in report["jobs"]:
             source = job["provider"] + ("/" + job["slug"] if "slug" in job else "")
-            if source == "unknown":
-                source = "supplied"
-            separator = " | " if report["mode"] == "watch" and job["provider"] == "linkedin" else " at "
+            if job["provider"] in ("unknown", "web"):
+                source = "Open web" if report["mode"] in ("scout", "watch") else "supplied"
+            indexed = source == "Open web" or (report["mode"] == "watch" and job["provider"] == "linkedin")
+            separator = " | " if indexed else " at "
             lines.extend(["", f"#{job['rank']} {job['title']}{separator}{job['company']} | {source}",
                           _show_location(job), job["url"], *priority.describe(job["decision"])])
             if "slug" in job:

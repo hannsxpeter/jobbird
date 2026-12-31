@@ -1,7 +1,7 @@
 """Recognize public posting links and build manual searches without opening URLs."""
 
 import re
-from urllib.parse import parse_qs, quote, unquote, urlsplit
+from urllib.parse import parse_qs, parse_qsl, quote, unquote, urlsplit
 
 from . import alerts, boards
 from .resume import ROLE_TITLES
@@ -115,6 +115,42 @@ def identify(url: str) -> dict:
     if len(job_ids) == 1 and re.fullmatch(r"[0-9]{1,25}", job_ids[0]):
         clean += f"?gh_jid={job_ids[0]}"
     return _result("unknown", clean, "page")
+
+
+_POSTING_KEYS = {"jobid", "job_id", "requisitionid", "requisition_id", "gh_jid", "jk"}
+_DISCARD_KEYS = {
+    "lang", "language", "locale", "hl", "culture",
+    "source", "src", "ref", "referrer", "trk", "trackingid", "token", "gclid", "fbclid",
+    "gh_src", "lever-source", "lever-origin",
+}
+
+
+def opening(url: str) -> dict:
+    """Keep a unique public posting ID through discovery, comparison and review."""
+    info = identify(url)
+    if info["provider"] != "unknown":
+        return info
+    # An arbitrary query can identify the posting. Never merge different
+    # vacancies under a generic URL just because the query was removed.
+    parts = urlsplit(url)
+    params = parse_qsl(parts.query, keep_blank_values=True)
+    ids = [(key, value) for key, value in params if key.lower() in _POSTING_KEYS]
+    viewjob = parts.path.rstrip("/") == "/viewjob"
+    error = "Use a direct public posting link with a unique path or one supported job ID."
+    if ids:
+        key, value = ids[0]
+        if len(ids) != 1:
+            raise ValueError(error)
+        if key.lower() == "jk":
+            if key != "jk" or not viewjob or not re.fullmatch(r"[a-fA-F0-9]{6,32}", value):
+                raise ValueError(error)
+        elif not re.fullmatch(r"[0-9]{1,25}", value):
+            raise ValueError(error)
+        info["url"] = info["url"].partition("?")[0] + f"?{key}={value}"
+    elif viewjob or any(key.lower() not in _DISCARD_KEYS and not key.lower().startswith("utm_")
+                         for key, _ in params):
+        raise ValueError(error)
+    return info
 
 
 def searches(titles: tuple[str, ...]) -> list[dict]:

@@ -175,7 +175,10 @@ requests and write no history. The CLI accepts a UTF-8 JSON file up to
   Combine routes for the same job in one entry. Use the employer's direct
   listing URL when verified. For custom sites, use a unique path or one
   numeric `jobId`, `job_id`, `requisitionId`, `requisition_id` or `gh_jid`.
-  The offline ranking tool discards other query parameters.
+  On `/viewjob` links Jobbird also recognizes a single hexadecimal `jk`
+  value of 6 to 32 characters. It removes common tracking and language
+  parameters such as `gh_src` and `lang`. If an unknown
+  parameter could be the only job ID, use the employer's direct link.
 - Set `status` to `open` only after checking the employer. The default is
   `unverified`. Use `closed` for a known closure. A LinkedIn URL alone
   stays unverified. Leave `constraints` out for automatic checks. Supply

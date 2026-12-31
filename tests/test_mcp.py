@@ -60,7 +60,7 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("do_not_echo", invalid.content[0].text)
 
     async def test_search_feedback_checked_before_every_provider(self):
-        from unittest.mock import patch
+        from unittest.mock import call, patch
         from jobbird import cli
         from jobbird.mcp import make_server
 
@@ -104,6 +104,7 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(cli.main(argv, on_report=report.update), 0)
                 self.assertEqual(report["experiment"]["selected"], 3)
                 self.assertEqual(report["experiment"], result.structured_content["experiment"])
+        self.assertEqual(providers[-1].call_args_list, [call("Data Analyst", k) for k in ("job", "post", "web")] * 2)
 
     async def test_stdio_tools(self):
         from mcp import ClientSession, StdioServerParameters
@@ -256,10 +257,11 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
         watch = await server.call_tool("watch_jobs", {})
         self.assertFalse(watch.is_error)
         self.assertEqual(watch.structured_content["linkedin_source"], "agent_reach")
-        self.assertEqual(lookup.call_args_list, [call("Data Analyst", k) for k in ("job", "post")] * 2)
+        self.assertEqual(lookup.call_args_list, [call("Data Analyst", k)
+                                                 for k in ("job", "post", "job", "post", "web")])
 
     async def test_watch_runs_one_pass_and_shares_new_results_with_cli(self):
-        from unittest.mock import patch
+        from unittest.mock import call, patch
         from jobbird import cli
         from jobbird.mcp import make_server
 
@@ -272,7 +274,8 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
         lookup = self.enterContext(patch("jobbird.webindex.lookup"))
         hit = {"url": "https://www.linkedin.com/jobs/view/123/", "title": "Data Analyst",
                "snippet": "Excel and SQL", "published": ""}
-        lookup.side_effect = [[hit], [], [hit], [], [], []]
+        web = dict(hit, url="https://careers.example.org/jobs/data-analyst-123", snippet="Excel")
+        lookup.side_effect = [[hit], [], [web]] * 2 + [[], [], []]
         async with asyncio.timeout(10):
             bad = await server.call_tool("watch_jobs", {"alert_links": ["https://example.org/private"]})
             self.assertTrue(bad.is_error)
@@ -284,7 +287,8 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("pat@example.test", report.content[0].text)
             self.assertEqual(data["mode"], "watch")
             self.assertTrue(data["new_only"])
-            self.assertEqual([j["url"] for j in data["jobs"]], [hit["url"]])
+            self.assertEqual([j["url"] for j in data["jobs"]], [hit["url"], web["url"]])
+            self.assertEqual(data["coverage"]["web"], {"status": "ok", "accepted": 1})
             self.assertEqual(data["jobs"][0]["decision"]["priority"], "verify_opening")
             again = {}
             self.assertEqual(cli.main(["watch", str(resume), "--once"], on_report=again.update), 0)
@@ -292,7 +296,7 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
             inline = await server.call_tool("watch_jobs", {"resume_text": "Data Analyst\nExcel"})
             self.assertFalse(inline.is_error)
             self.assertEqual(inline.structured_content["jobs"], [])
-            self.assertEqual(lookup.call_count, 6)
+            self.assertEqual(lookup.call_args_list, [call("Data Analyst", k) for k in ("job", "post", "web")] * 3)
 
     async def test_search_and_history_match_cli(self):
         from unittest.mock import patch

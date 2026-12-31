@@ -1,29 +1,40 @@
-# Find jobs on six hiring platforms
+# Search the open web
 
-Use `scout` to search across employers without picking companies first.
-It looks for your strongest inferred role on Greenhouse, Ashby, Lever,
-Workable, Workday and LinkedIn. It ranks results by the same [fit and
-effort rules](decision-tree.md) as the rest of Jobbird.
+Jobbird can surface a job on a small company's website, a university
+careers page, a public sector portal or a specialist board. A site does
+not need a Jobbird integration to appear. The search index still has to
+find the listing, and some pages are private, blocked, stale or missing.
 
-From the [local checkout](../README.md#run-a-local-search), run a search
-or ask your assistant to use [`scout_jobs`](assistants.md#local-mcp-clients).
+## Start a broad search
+
+Use [the chat instructions](../README.md#start-in-chat), ask a connected
+assistant to use [`scout_jobs`](assistants.md#local-mcp-clients) or run
+the following from a [local checkout](local.md).
 
 ```sh
 python3 -m jobbird scout ~/Documents/resume.docx --limit 10
 ```
 
-The index receives a generic role and a fixed site filter. It gets no
-resume, contact details or account credentials. One run makes up to six
-public [Exa](https://exa.ai/docs/get-started/exa-mcp) queries seven seconds
-apart. Allow at least 35 seconds for a full run. Rate limits stop further
-queries. Inspect `coverage` and `errors` to distinguish a failed or skipped
-source from a search that found no leads.
+The local scout sends one generic role to [Exa](https://exa.ai/docs/get-started/exa-mcp).
+It starts with a web query without a site filter, then makes targeted
+searches for Greenhouse, Ashby, Lever, Workable, Workday and LinkedIn.
+A full pass makes seven queries spaced seven seconds apart. Allow at
+least 42 seconds plus network time. A rate limit stops subsequent index
+queries. `coverage.web` reports the general search. Each targeted search
+has its own status. Check `errors` for partial failures.
 
-Jobbird considers up to eight distinct links per source before limiting
-the ranked list. Index results can be stale, duplicated across different
-sites or missing a region. A company label may be a board identifier.
-Check the employer, job ID, deadline and location. For hiring posts as
-well as listings, use [LinkedIn discovery](review.md#linkedin-without-email).
+Jobbird considers up to ten results per query and keeps up to eight
+distinct leads per source. It combines evidence from matching links before
+[ranking by fit and effort](decision-tree.md). It keeps recognized job
+IDs and skips ambiguous links that could merge different openings. If more than 50 qualify,
+it trims the largest groups first. A domain or board identifier in the
+company field is a clue. Confirm the employer, location, job ID and
+deadline. Different links can describe the same job.
+
+An indexed lead starts unverified. Jobbird never opens a result link
+automatically. Use the employer's own hiring page for confirmation.
+For a mix of web results, remote jobs and LinkedIn hiring posts, use
+[`watch --once`](assistants.md#repeat-a-search).
 
 ## Verify the shortlist with Crawlee
 
@@ -49,10 +60,11 @@ posting details agree. `boards.verified` counts matched postings
 before the display limit. `boards.failed` counts unavailable board reads.
 Neither count predicts the outcome of an application.
 
-## What happens on each platform
+## What Jobbird can verify and submit
 
 | Platform | What Jobbird can check | How to apply |
 | --- | --- | --- |
+| Other public sites | Review the link, employer and date. Supply visible form labels for an offline review. | Follow the employer's instructions yourself. |
 | Greenhouse | Match a public posting. Use `prepare` for published questions and required uploads. | Review the hosted form yourself. The [submission API](https://developers.greenhouse.io/job-board.html) needs the employer's Job Board API key. |
 | Ashby | Match a listed job in the [public feed](https://developers.ashbyhq.com/docs/public-job-posting-api). | Check custom questions in the application tab. [API submission](https://developers.ashbyhq.com/reference/applicationformsubmit) requires `candidatesWrite`. |
 | Lever | Verify the global job ID and board. | [Assisted apply](assisted-apply.md) can submit compatible forms with per-job approval or one explicitly authorized automatic run. |
@@ -72,11 +84,15 @@ support a limited set of Greenhouse, Ashby and Workable applications.
 
 ## Use another search engine
 
-A web-enabled assistant can supply an object keyed by provider. Keep
-only public listing details. Save outside the repository as `index.json`.
+A web-enabled assistant can supply public results from any site under
+`web`. Use the optional platform keys when known. Keep only public
+listing details. Save this example outside the repository as `index.json`.
 
 ```json
 {
+  "web": [
+    {"title": "Data Analyst", "url": "https://museum.example/careers/data-analyst", "snippet": "SQL and Excel"}
+  ],
   "greenhouse": [
     {"title": "Data Analyst", "url": "https://job-boards.greenhouse.io/example/jobs/123", "snippet": "SQL reporting"}
   ],
@@ -92,7 +108,7 @@ python3 -m jobbird scout ~/Documents/resume.docx --index ~/Documents/index.json 
 
 These are fictional links. Use up to ten records per provider. Each needs
 `title` and `url`. Optional strings are `snippet` and `published`.
-Supported keys are `greenhouse`, `ashby`, `lever`, `workable`, `workday` and
+Supported keys are `web`, `greenhouse`, `ashby`, `lever`, `workable`, `workday` and
 `linkedin`. The JSON file limit is 512 KiB. With `--index` alone, the
 comparison is offline. Adding `--crawlee` explicitly enables public board
 checks while skipping Exa. With MCP, pass the same object as `index_hits`.
