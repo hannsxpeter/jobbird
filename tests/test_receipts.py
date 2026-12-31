@@ -1,12 +1,13 @@
 """Local version hints from fictional report rows and explicit file bytes."""
 
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from hashlib import sha256
 from io import StringIO
 import json
 import os
 from pathlib import Path, PureWindowsPath
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -29,6 +30,11 @@ def version(data):
 def report(jobs):
     return dict(mode="automatic", checked_at=DAY + "T00:00:00Z", jobs=jobs, target="fictional_target",
                 run_id="b" * 24, recommendations=["fictional_advice"], errors=["fictional_error"])
+
+
+def metadata(info, **changes):
+    fields = ("st_dev", "st_ino", "st_mode", "st_nlink", "st_size", "st_mtime_ns", "st_ctime_ns")
+    return SimpleNamespace(**{key: changes.get(key, getattr(info, key)) for key in fields})
 
 
 class ReceiptTests(unittest.TestCase):
@@ -185,6 +191,66 @@ class ReceiptTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     receipts._read(PureWindowsPath(path), 512 * 1024)
         directory.assert_called_once_with(report.parent)
+
+    def test_windows_distinct_stable_path_and_handle_ctimes(self):
+        fstat = os.fstat
+        files = (self.source.stat(), self.cv.stat())
+
+        def handle_info(fd):
+            info = fstat(fd)
+            for file in files:
+                if os.path.samestat(info, file):
+                    return metadata(info, st_ctime_ns=file.st_ctime_ns + 1)
+            return info
+
+        with patch("os.fstat", side_effect=handle_info):
+            result = self.invoke(self.args)
+        base = pipeline.analyze(report([self.row]), as_of=DAY)
+        attempts = [dict(id="A1", stage="submitted", version="matching")]
+        self.assertEqual(result, dict(base, cv_comparison=dict(guidance=GUIDANCE, attempts=attempts)))
+
+    def test_reject_ctime_change_within_either_source(self):
+        from jobbird import receipts
+
+        target = self.source.stat()
+        for name in ("stat", "fstat"):
+            original = getattr(os, name)
+            seen = False
+
+            def changing_info(*args, **kwargs):
+                nonlocal seen
+                info = original(*args, **kwargs)
+                if os.path.samestat(info, target):
+                    if seen:
+                        return metadata(info, st_ctime_ns=info.st_ctime_ns + 1)
+                    seen = True
+                return info
+
+            with self.subTest(source=name), patch.object(os, name, side_effect=changing_info):
+                with self.assertRaises(ValueError):
+                    receipts._read(self.source, 512 * 1024)
+
+    def test_mismatched_handle_rejected_before_read(self):
+        from jobbird import receipts
+
+        target = self.source.stat()
+        fdopen, fstat = os.fdopen, os.fstat
+
+        @contextmanager
+        def unreadable(*args, **kwargs):
+            with fdopen(*args, **kwargs) as stream:
+                yield SimpleNamespace(fileno=stream.fileno, read=self.fail)
+
+        for field in ("st_ino", "st_size", "st_mtime_ns"):
+            def mismatched(fd):
+                info = fstat(fd)
+                if os.path.samestat(info, target):
+                    return metadata(target, **{field: getattr(target, field) + 1})
+                return info
+
+            with self.subTest(field=field), patch("os.fdopen", unreadable), patch("os.fstat", mismatched):
+                with self.assertRaises(ValueError):
+                    receipts._read(self.source, 512 * 1024)
 
     def test_refuse_unsafe_inputs_and_replacement_after_stat(self):
         for candidate in (self.root, self.root / "fictional_missing", self.source):

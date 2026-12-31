@@ -37,16 +37,21 @@ def _read(path, limit, *, exclude=None):
             return os.stat(name, dir_fd=directory, follow_symlinks=False)
 
         before = current()
-        expected = _identity(before, limit)
+        path_identity = _identity(before, limit)
         if exclude is not None and os.path.samestat(before, exclude):
             raise ValueError
         flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
         with os.fdopen(os.open(name, flags, dir_fd=directory), "rb") as stream:
-            if _identity(os.fstat(stream.fileno()), limit) != expected:
+            opened = os.fstat(stream.fileno())
+            handle_identity = _identity(opened, limit)
+            # Windows can report different ctimes by path and by handle.
+            # Check each against its own snapshot across the read.
+            if (not os.path.samestat(before, opened) or before.st_size != opened.st_size
+                    or before.st_mtime_ns != opened.st_mtime_ns):
                 raise ValueError
             data = stream.read(before.st_size + 1)
-            if (len(data) != before.st_size or _identity(os.fstat(stream.fileno()), limit) != expected
-                    or _identity(current(), limit) != expected
+            if (len(data) != before.st_size or _identity(os.fstat(stream.fileno()), limit) != handle_identity
+                    or _identity(current(), limit) != path_identity
                     or not os.path.samestat(parent, dna._check_directory(folder))):
                 raise ValueError
     return data, before

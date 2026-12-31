@@ -46,7 +46,7 @@ class FeedTests(unittest.TestCase):
         feeds.arguments(self.parser.add_subparsers(dest="mode", required=True))
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.cv = root / "private-name.txt"
-        self.cv.write_text(CV, encoding="utf-8")
+        self.cv.write_bytes(CV.encode("utf-8"))
 
     def invoke(self, *options, as_json=True):
         args = self.parser.parse_args(["feeds", str(self.cv), *options, *(["--json"] if as_json else [])])
