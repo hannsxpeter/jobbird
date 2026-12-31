@@ -44,6 +44,20 @@ def _arguments(argv):
     source = lab.add_mutually_exclusive_group(required=True)
     source.add_argument("dataset", nargs="?", type=Path, help="local JSON preference pairs")
     source.add_argument("--demo", action="store_true", help="run both fictional experiments")
+    rehearsal = commands.add_parser(
+        "linkedin-lab", help="rehearse Easy Apply or draft a message offline", allow_abbrev=False,
+        description="Experimental, educational use only. No LinkedIn access, submission or sending.")
+    rehearsal.add_argument("action", choices=("apply", "message"))
+    hunter = commands.add_parser(
+        "hunter", help="preview one Hunter lookup or use your connected account", allow_abbrev=False)
+    hunter.add_argument("action", choices=("find", "pattern", "verify", "count"))
+    hunter.add_argument("--composio-account", metavar="ALIAS",
+                        help="request one interactive lookup with this connected Hunter account")
+    for command in (rehearsal, hunter):
+        inputs = command.add_mutually_exclusive_group(required=True)
+        inputs.add_argument("--input", type=Path, help="local JSON object for one request")
+        inputs.add_argument("--demo", action="store_true", help="use a fictional offline example")
+        command.add_argument("--json", action="store_true", help="print one JSON document")
     live = commands.add_parser("search", help="read configured public boards", allow_abbrev=False)
     auto = commands.add_parser("discover", help="find jobs from a resume", allow_abbrev=False)
     scout = commands.add_parser("scout", help="find openings across six hiring platforms", allow_abbrev=False)
@@ -135,6 +149,65 @@ def _read_input(path, *, json_list=False):
     if not isinstance(rows, list):
         raise ValueError("Expected a JSON array.")
     return rows
+
+
+def _one_record(path):
+    def unique(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError
+        return result
+
+    try:
+        data = json.loads(_read_input(path), object_pairs_hook=unique)
+        if isinstance(data, dict):
+            return data
+    except (OSError, ValueError, RecursionError):
+        pass
+    raise ValueError("Use one UTF-8 JSON object up to 512 KiB with no duplicate keys.")
+
+
+def _outreach(args, on_report):
+    from . import hunter, linkedin_lab
+
+    is_lab = args.mode == "linkedin-lab"
+    action = args.action
+    code = 0
+    try:
+        if is_lab:
+            if args.demo:
+                report = linkedin_lab.rehearse(action, linkedin_lab.DEMO[action])
+            else:
+                from .apply import _folder
+                folder = _folder() if action == "apply" else None
+                report = linkedin_lab.rehearse(action, _one_record(args.input), folder=folder)
+            if report["status"] == "blocked":
+                code = 1
+        elif args.composio_account is not None:
+            if args.demo or on_report is not None:
+                raise ValueError("Use one input file in your local terminal for a Hunter lookup.")
+            report = hunter.lookup(action, _one_record(args.input), account=args.composio_account)
+        elif args.demo:
+            report = hunter.example(action)
+        else:
+            report = hunter.preview(action, _one_record(args.input))
+    except ValueError as exc:
+        report = {"mode": args.mode, "action": action, "status": "error", "errors": [str(exc)]}
+        if is_lab:
+            report.update(warning=linkedin_lab.WARNING, submitted=False, sent=False)
+        code = 2
+
+    if on_report is not None:
+        on_report(report)
+    elif args.json:
+        print(json.dumps(report))
+    elif code == 2:
+        if is_lab:
+            print(linkedin_lab.WARNING)
+        print(report["errors"][0])
+    else:
+        print((linkedin_lab if is_lab else hunter).render(report))
+    return code
 
 
 def _terms(evidence):
@@ -394,6 +467,8 @@ def main(argv=None, *, on_report=None) -> int:
     def output(report):
         print(json.dumps(report) if args.json else _render(report), flush=True)
 
+    if args.mode in ("linkedin-lab", "hunter"):
+        return _outreach(args, on_report)
     if args.mode == "scout":
         return scout_command(on_report or output, resume_path=args.resume, index=args.index,
                              limit=args.limit, crawl=args.crawlee)

@@ -37,6 +37,10 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - run: jobbird demo --json
       - run: jobbird autoresearch --demo --json
+      - run: jobbird linkedin-lab apply --demo --json
+      - run: jobbird linkedin-lab message --demo --json
+      - run: jobbird hunter find --demo --json
+      - run: jobbird hunter pattern --demo --json
       - run: jobbird apply --help
       - run: jobbird applications --help
       - run: jobbird scout --help

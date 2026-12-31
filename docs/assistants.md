@@ -191,6 +191,16 @@ server startup arguments. This affects the public searches in
 tool arguments. Without a local CLI, keep using the host's public search.
 No Agent Reach connection is needed for drafting.
 
+## LinkedIn practice and Hunter
+
+Select `linkedin_lab` in a client with MCP prompts to rehearse Easy Apply
+or draft a message in chat. Select `hunter_contact` to check which Hunter
+operations your assistant can perform. Both prompts take no arguments.
+Jobbird's MCP server supplies instructions and never connects to Hunter.
+The assistant needs its own Hunter plugin or MCP connection and your
+approval for each lookup. Scheduled searches never use either workflow.
+[See examples and account effects](outreach.md).
+
 ## Cold email drafts
 
 Ask for one [original draft](cold-email.md) after choosing a verified

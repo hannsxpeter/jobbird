@@ -16,7 +16,7 @@ ranks openings by fit and application effort. Each result recommends a
 next step. You can start without a company list, a
 target title or a configuration file. You decide where to apply.
 
-[Start in chat](#start-in-chat) · [Run locally](#run-a-local-search) · [Run automatically](#run-automatically) · [Check an application](docs/review.md) · [LinkedIn](docs/review.md#linkedin-without-email) · [Alerts](docs/assistants.md#job-alerts-and-recruiter-emails) · [Applications](docs/applications.md) · [Assisted apply](docs/assisted-apply.md) · [Cold emails](docs/cold-email.md) · [Autoresearch](#test-your-preferences) · [Use MCP](docs/assistants.md#local-mcp-clients)
+[Start in chat](#start-in-chat) · [Run locally](#run-a-local-search) · [Run automatically](#run-automatically) · [Check an application](docs/review.md) · [LinkedIn](docs/review.md#linkedin-without-email) · [Hunter and LinkedIn lab](docs/outreach.md) · [Alerts](docs/assistants.md#job-alerts-and-recruiter-emails) · [Applications](docs/applications.md) · [Assisted apply](docs/assisted-apply.md) · [Cold emails](docs/cold-email.md) · [Autoresearch](#test-your-preferences) · [Use MCP](docs/assistants.md#local-mcp-clients)
 
 ## Start in chat
 
@@ -56,6 +56,27 @@ unless you ask for a search.
   can miss openings or show old posts, so check the employer's listing.
 
 [See what each job board supports](docs/review.md) · [Read the open-source research](docs/research.md#ats-forms-and-linkedin-research)
+
+### Choose a way to reach out
+
+Ask in ChatGPT, Claude or another assistant with the [Jobbird skill](skills/jobbird/SKILL.md).
+
+> Draft a LinkedIn message for the best verified opening. Use the hiring
+> team's post and one example from my resume. Leave it here for review.
+
+> Check whether my Hunter connection can find a work email for Jo Lane
+> at northwind.example. Show me the inputs and credit cost first.
+
+The **[experimental LinkedIn lab](docs/outreach.md#linkedin-lab)** rehearses
+Easy Apply and drafts a message offline. You send or submit personally.
+Unauthorized automation can lead to [account restrictions](https://www.linkedin.com/help/linkedin/answer/a1339697),
+including permanent restrictions after repeated violations.
+
+**[Hunter](docs/outreach.md#hunter-in-chat)** can find one work address,
+check an existing one or report a company's email format, depending on
+the tools your assistant has. The standard ChatGPT plugin supports
+verification and counts. Finder and Domain Search need the full Hunter
+MCP connection or another connector with those tools.
 
 ### What a match looks like
 
@@ -285,6 +306,12 @@ in two public searches. The resume and skill comparison stay local. These
 searches write no history in `linkedin`. Use `--offline` to generate
 search links only. Watch uses both discovery and Exa, and remembers the
 links it returns in the same local history as discovery.
+
+The LinkedIn lab runs offline. Hunter lookups are separate and optional.
+After you approve a lookup, the connected service receives only the
+requested work identity, company domain or address. Hunter may charge
+credits and save or update leads. [Check the effects first](docs/outreach.md#hunter-in-chat).
+
 Searches never apply or send mail. The optional [apply command](docs/assisted-apply.md)
 can share your approved details and file through a supported Lever form
 or an explicitly authorized employer API. The private application log in

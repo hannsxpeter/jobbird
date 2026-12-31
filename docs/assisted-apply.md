@@ -9,7 +9,8 @@ browser. Search, chat, mail, MCP and scheduled runs never submit.
 | --- | --- |
 | Lever global | Review one supported hosted form or authorize one automatic run. |
 | Greenhouse, Ashby, Workable | Apply on the site yourself. Authorized operators can use [employer integrations](#employer-integrations) on compatible forms. |
-| Workday, LinkedIn Easy Apply | Follow the employer's instructions personally. Check and record the application locally. |
+| Workday | Follow the employer's instructions personally. Check and record the application locally. |
+| LinkedIn Easy Apply | [Rehearse offline](outreach.md#linkedin-lab). Submit personally and record the application locally. |
 
 ## Install locally
 

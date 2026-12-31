@@ -9,6 +9,10 @@ choose the [`cold_email` prompt](assistants.md#cold-email-drafts) in
 a compatible MCP client. The assistant writes in chat. Jobbird never
 sends email, guesses addresses or saves a draft in a mailbox.
 
+Know the person's name and employer? After checking that outreach is
+welcome, you can [ask Hunter for one work address](outreach.md#hunter-in-chat).
+A company format alone does not establish anyone's address.
+
 ## Decide whether to write
 
 Check that the role is current and that the recipient works on it.

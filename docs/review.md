@@ -123,6 +123,10 @@ when the published date is missing. An unknown date stays unknown.
 miss private or recent posts and include expired jobs. Use the chat skill
 to check employer pages and search other titles or regions.
 
+To rehearse Easy Apply or draft one message for a lead, use the
+[experimental LinkedIn lab](outreach.md#linkedin-lab). It stays offline.
+You control any real submission or message.
+
 ### Agent Reach
 
 If [Agent Reach](https://github.com/Panniantong/Agent-Reach) is already

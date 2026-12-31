@@ -17,6 +17,8 @@ posting*.txt
 [Cc]over*.txt
 [Cc]over*.md
 application*.json
+hunter*.json
+linkedin-lab*.json
 private/
 .jobbird/
 shortlist*.json

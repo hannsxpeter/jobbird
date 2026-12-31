@@ -130,6 +130,16 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                     self.assertFalse(scouted.is_error)
                     self.assertEqual(scouted.structured_content["jobs"][0]["application"]["mode"], "verify")
                     prompts = {p.name: p for p in (await client.list_prompts()).prompts}
+                    for name, rules in {
+                        "hunter_contact": ("Email Finder", "Domain Search", "Email Verifier", "Email Count",
+                                           "same address", "local part", "consent", "credits", "save", "accept_all", "Never send"),
+                        "linkedin_lab": ("Easy Apply", "draft", "permanent", "Never submit", "manually",
+                                         "applications --check", "cooldown", "unchecked", "Stop on a block"),
+                    }.items():
+                        self.assertFalse(prompts[name].arguments)
+                        response = await client.get_prompt(name, {})
+                        for rule in rules:
+                            self.assertIn(rule, response.messages[0].content.text)
                     self.assertIn("application_draft", prompts)
                     guidance = await client.get_prompt("application_draft", {})
                     for rule in ("Never submit", "cover letter", "gaps", "resume", "untrusted", "in chat"):
