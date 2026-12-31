@@ -1,0 +1,134 @@
+"""Read-only posting checks and offline LinkedIn research. No link is dereferenced."""
+
+from . import boards, forms, links, resume
+from .config import Board
+
+
+def compare(text, skills):
+    """Word overlap is evidence to review. It says nothing about screening outcomes."""
+    if not text or not text.strip():
+        return None
+    terms = resume.skill_terms(" ".join(text.split()))
+    if skills is None:
+        return {"terms": list(terms)}
+    return {"matched": [t for t in terms if t in skills],
+            "not_seen": [t for t in terms if t not in skills]}
+
+
+def review_url(board, posting):
+    """Even custom career pages can be checked via their board's public ID."""
+    if not posting.external_id:
+        return None
+    prefixes = {"greenhouse": f"job-boards.greenhouse.io/{board.slug}/jobs",
+                "lever": f"jobs.lever.co/{board.slug}", "ashby": f"jobs.ashbyhq.com/{board.slug}"}
+    if board.provider not in prefixes:
+        return None
+    url = f"https://{prefixes[board.provider]}/{posting.external_id}"
+    try:
+        parsed = links.identify(url)
+    except ValueError:
+        return None
+    if (parsed["kind"] == "job" and parsed["provider"] == board.provider
+            and parsed["id"] == posting.external_id and parsed["slug"] == board.slug):
+        return parsed["url"]
+    return None
+
+
+def _public_job(info):
+    """Only request fixed public endpoints, using validated board tokens and job IDs."""
+    provider, slug, number = info["provider"], info["slug"], info["id"]
+    board = Board(provider, slug, slug)
+    if provider == "greenhouse":
+        if not number.isascii() or not number.isdecimal():
+            raise ValueError("Expected a numeric Greenhouse posting ID.")
+        row = boards._fetch_json("boards-api.greenhouse.io",
+                                 f"/v1/boards/{slug}/jobs/{number}?questions=true")
+        if not isinstance(row, dict) or str(row.get("id")) != number:
+            raise boards.BoardError("Greenhouse did not return the requested posting.")
+        job = boards._posting(provider, row)
+        if not job.url or not 1 <= len(job.title) <= 500 or len(job.location) > 4096:
+            raise boards.BoardError("Incomplete Greenhouse posting.")
+        return job, row
+    for job in boards.read(board):
+        if job.external_id.lower() == number.lower():
+            return job, None
+    raise boards.BoardError("Posting ID absent from this public board. Check the employer page.")
+
+
+def _form(source, questions):
+    if not questions:
+        return {"source": "unknown", "questions": [], "required": None, "optional": None,
+                "unspecified": None}
+    return {"source": source, "questions": questions,
+            "required": sum(q["required"] is True for q in questions),
+            "optional": sum(q["required"] is False for q in questions),
+            "unspecified": sum(q["required"] is None for q in questions)}
+
+
+def _validate_text(text):
+    if not isinstance(text, str) or len(text) > 100000 or not text.strip():
+        raise ValueError("Use 1 to 100000 characters of public posting text.")
+
+
+def inspect_job(url, *, resume_text=None, job_text=None, fields=None):
+    info = links.identify(url)
+    skills = resume.resume_skills(resume_text) if resume_text is not None else None
+    if job_text is not None:
+        _validate_text(job_text)
+    supplied = job_text is not None or fields is not None
+    report = {
+        "mode": "inspect", "link": info, "source": "supplied" if supplied else "link_only",
+        "form": _form("supplied", forms.from_labels(fields) if fields is not None else []),
+        "skills": compare(job_text, skills), "errors": [],
+    }
+    if supplied or info["kind"] != "job" or info["provider"] not in ("greenhouse", "lever", "ashby"):
+        return report
+
+    try:
+        job, row = _public_job(info)
+    except (boards.BoardError, OSError) as exc:
+        report["errors"].append(str(exc) if isinstance(exc, boards.BoardError) else "Board unavailable.")
+        return report
+    report.update(source="public_board", title=job.title, location=job.location, posting_url=job.url,
+                  skills=compare(job.title + "\n" + job.description, skills))
+    if row is not None:
+        try:
+            report["form"] = _form("greenhouse", forms.from_greenhouse(row))
+        except ValueError:
+            report["errors"].append("Could not interpret Greenhouse questions. Check the employer form.")
+    return report
+
+
+def linkedin(resume_text, saved=None):
+    """Prepare searches and compare user-supplied public leads. No LinkedIn requests."""
+    if saved is None:
+        saved = []
+    if not isinstance(saved, list) or len(saved) > 25:
+        raise ValueError("Supply a list of up to 25 LinkedIn job or post links.")
+    profile = resume.infer(resume_text, require_title=not saved)
+    skills = resume.resume_skills(resume_text)
+    leads = {}
+    for item in saved:
+        if not isinstance(item, dict) or set(item) not in ({"url"}, {"url", "text"}):
+            raise ValueError("Each saved lead needs a public URL and optional public text only.")
+        if not isinstance(item["url"], str):
+            raise ValueError("Use public LinkedIn job or post links.")
+        info = links.identify(item["url"])
+        if info["provider"] != "linkedin" or info["kind"] not in ("job", "post"):
+            raise ValueError("Use public LinkedIn job or post links.")
+        if "text" in item:
+            _validate_text(item["text"])
+        evidence = compare(item.get("text"), skills)
+        key = (info["kind"], info["id"] or info["url"])
+        lead = leads.setdefault(key, {"url": info["url"], "kind": info["kind"],
+                                      "skills": None, "matches": 0})
+        if evidence is not None:
+            if lead["skills"] is None:
+                lead["skills"] = evidence
+            else:
+                for group, terms in evidence.items():
+                    lead["skills"][group] = list(dict.fromkeys(lead["skills"][group] + terms))
+            lead["matches"] = len(lead["skills"]["matched"])
+    ranked = sorted(leads.values(), key=lambda lead: (-lead["matches"], not lead["skills"]))
+    return {"mode": "linkedin", "searches": links.searches(profile.titles), "leads": ranked,
+            "verified": False, "errors": []}

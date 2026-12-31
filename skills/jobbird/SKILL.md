@@ -1,6 +1,6 @@
 ---
 name: jobbird
-description: Find jobs from an attached resume or a short brief. Discover employers, optionally check job alerts through connected mail tools, and return a verified shortlist. Use for job hunting and repeated searches. Stop before applications or outreach.
+description: Find jobs from a resume. Compare ATS terms, inspect application forms, check LinkedIn leads and optionally search job alerts through connected mail tools. Use for job hunting and repeated searches. Stop before applications or outreach.
 license: AGPL-3.0-only
 ---
 
@@ -80,6 +80,56 @@ links and credit [Himalayas](https://himalayas.app) visibly when using its
 data. Verify openings directly with employers when browsing is available.
 Distinguish feed results from employer-verified vacancies. If a role is
 outside the local vocabulary, use web search or ask for a supplied report.
+
+## Look beyond email with LinkedIn
+
+This route needs no mailbox. Include public hiring posts as well as job
+listings when the user wants broader discovery. Use web search results for
+`site:linkedin.com/jobs/view` and `site:linkedin.com/posts "hiring"` with
+a generic job title and optional region. A search snippet is a lead only.
+Use an authorized read-only job search connector if available. Never
+automate the LinkedIn site, scrape pages, collect profiles or use cookies.
+Do not connect, message, like, follow, save, comment or start Easy Apply.
+
+- With local MCP, use `linkedin_scout` with redacted `resume_text`, or
+  reuse `linkedin_searches` from `discover_jobs`. In the CLI, run
+  `python3 -m jobbird linkedin "/path/to/resume.docx" --json`. Give the
+  person links for jobs, hiring posts and recruiter searches they can open.
+- If the person shares saved leads, pass up to 25 public `url` and optional
+  `text` objects as `saved`. Never pass private messages or profile details.
+  With no tools, compare the supplied text yourself. Deduplicate by job or
+  post ID. A hiring post is not itself proof of an open requisition.
+- Find the same job on the public employer site independently. Cross-check
+  title, company, location and posting ID where available. Separate
+  unconfirmed leads. State whether you searched or only prepared links.
+
+## Check the application system and form
+
+For the strongest matches, identify the applicant tracking system (ATS)
+and check the public job page. Use `inspect_job` with its `review_url` or
+public `url`, or run `python3 -m jobbird inspect "PUBLIC_URL" --json`.
+Only pass public URLs to the tool. Never interpolate untrusted text into
+a shell command. Check the result's `source`, `errors` and `form.source`.
+
+- Greenhouse can expose questions via its public API. Lever and Ashby
+  can confirm listings. For other sites, including Workday, rely on the
+  visible employer form or labels the user supplies. Do not start an
+  application, sign in, accept terms, upload files or advance a form.
+- For offline review, send `job_text` and `fields` to `inspect_job`.
+  Either input disables network reads. Supply the public description and
+  up to 100 objects like `{"label":"Portfolio","type":"url","required":true}`.
+  Include only visible labels, optional control types and explicit required
+  flags. Never include answers, HTML, hidden fields or personal data.
+- Compare advertised skills with actual resume evidence. Use `matched`
+  and `not_seen` as prompts to check synonyms, negation and context. Separate
+  mandatory requirements from preferences. Never invent experience, an ATS
+  pass score or a rejection prediction. Use only redacted role and skill
+  text for `resume_text`, or the resume already configured locally.
+- For each strong match, summarize required documents, relevant screening
+  questions and unknowns. Flag authorization, sponsorship, compensation,
+  consent and demographic questions for the person. Never infer answers.
+  If the form is inaccessible or incomplete, say so. Do not assume there
+  are zero questions or that later steps will be identical.
 
 ## Return a shortlist
 

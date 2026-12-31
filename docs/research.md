@@ -32,10 +32,37 @@ optional watchlist checks specific employers. The
 [portable skill](../skills/jobbird/SKILL.md) can find additional employers. Browser coverage, source access and search quality vary by client.
 A zero-result run only describes the sources that responded.
 
+## ATS, forms and LinkedIn research
+
+We compared source code and public documentation for the following
+projects. Jobbird implements these ideas independently with its existing
+Python stack. It bundles none of these projects or their browser extensions.
+
+| Project and source | What we used | Where the behavior stops |
+| --- | --- | --- |
+| [Resume Matcher, keyword matching](https://github.com/srbhr/Resume-Matcher/blob/0732f44c19febc00709c35403a86156bef369433/apps/frontend/lib/utils/keyword-matcher.ts) | Compare terms in the job description against the resume. Print the matched and unseen terms so a reader can check them. | A missing term can be a synonym, a preference or an irrelevant mention. Jobbird leaves the resume unchanged. |
+| [ApplyAI, Greenhouse adapter](https://github.com/muhammad-saadd/applyai/blob/d4a97b5643aa219592883a43b068fc18dff94678/content_scripts/greenhouse.js) and [Work Pls, provider rules](https://github.com/jeffistyping/workpls/blob/be9fada0f18551b7a9cfdd7d8a7a9f279d708420/providers/greenhouse.js) | Separate provider-specific extraction from identifying shared field labels. Jobbird groups resume upload and paste alternatives under one question. | No autofill, saved answers or browser extension. Only labels and question metadata are needed. |
+| [JobOps, Greenhouse URL parsing](https://github.com/DaKheera47/job-ops/blob/c28135328ddcac31cafffbc614f8b8725610abd5/career-boards/greenhouse/src/greenhouse-url.ts) | Resolve board identity and posting ID independently of a tracking URL. | Live checks use fixed official API hosts. Unrecognized URLs remain unverified. |
+| [JobSpy, posting fields](https://github.com/speedyapply/JobSpy#jobpost-schema) | Keep the discovery link separate from the direct employer link. Deduplicate shared LinkedIn links by job or activity ID. | No LinkedIn crawler. The user opens searches and can supply public job links or text. |
+
+[Greenhouse's job detail endpoint](https://docs.greenhouse.io/job-board.html)
+documents `questions=true`, multiple controls per question, compliance
+groups and explicit consent flags. [Lever](https://github.com/lever/postings-api)
+and [Ashby](https://developers.ashbyhq.com/docs/public-job-posting-api) offer
+public listing data. Jobbird leaves their form details unknown unless a user
+or assistant supplies visible labels.
+
+[LinkedIn restricts third-party site automation](https://www.linkedin.com/help/linkedin/answer/a1341543).
+Its [Job Posting API](https://learn.microsoft.com/en-us/linkedin/talent/job-postings/api/overview)
+serves authorized posting partners. Jobbird builds manual search links and
+checks user-supplied leads offline. Assistants can use public web-search
+results or a permitted search connector and verify via the employer.
+See the [coverage table and example input](review.md).
+
 ## Improvements worth testing next
 
-1. **Make the first board easier to add.** Recognize supported career page
-   links and preview the employer and listing count before saving. Test
+1. **Make the first board easier to add.** Turn a recognized link into a
+   preview of the employer and listing count before saving. Test
    custom domains, renamed boards and the EU Lever endpoint.
 2. **Distinguish remote from eligible.** Show the source sentence about
    permitted countries or time zones next to the location. Preserve an

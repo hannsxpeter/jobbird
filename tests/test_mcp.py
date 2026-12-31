@@ -24,7 +24,8 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                 async with ClientSession(reader, writer) as client:
                     await client.initialize()
                     tools = {t.name: t for t in (await client.list_tools()).tools}
-                    self.assertEqual(set(tools), {"search_jobs", "demo_jobs", "discover_jobs"})
+                    self.assertEqual(set(tools), {"search_jobs", "demo_jobs", "discover_jobs",
+                                                  "inspect_job", "linkedin_scout"})
                     self.assertEqual(set(tools["search_jobs"].input_schema["properties"]),
                                      {"limit", "new_only"})
                     fields = tools["discover_jobs"].input_schema["properties"]
@@ -35,6 +36,22 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                     invalid = await client.call_tool("discover_jobs", {
                         "resume_text": "Software Engineer", "alert_links": ["https://example.com/mail"]})
                     self.assertTrue(invalid.is_error)
+                    url = "https://www.linkedin.com/jobs/view/987654?trackingId=discard"
+                    text = "Data Analyst SQL"
+                    scout = await client.call_tool("linkedin_scout", {
+                        "resume_text": text, "saved": [{"url": url, "text": "SQL and Power BI"}]})
+                    self.assertFalse(scout.is_error)
+                    self.assertFalse(scout.structured_content["verified"])
+                    self.assertEqual(scout.structured_content["leads"][0]["matches"], 1)
+                    self.assertNotIn("discard", scout.content[0].text)
+                    report = await client.call_tool("inspect_job", {
+                        "url": url, "resume_text": text, "job_text": "SQL and Power BI",
+                        "fields": [{"label": "Resume", "type": "file", "required": True}]})
+                    self.assertFalse(report.is_error)
+                    self.assertEqual(report.structured_content["form"]["required"], 1)
+                    self.assertEqual(report.structured_content["skills"]["not_seen"], ["Power BI"])
+                    self.assertEqual(report.structured_content, json.loads(report.content[0].text))
+                    self.assertNotIn("resume_path", tools["inspect_job"].input_schema["properties"])
                     demo = await client.call_tool("demo_jobs", {})
                     self.assertFalse(demo.is_error)
                     self.assertTrue(demo.structured_content["sample"])
@@ -100,3 +117,30 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(second.is_error)
             self.assertEqual(second.structured_content["jobs"], [])
             self.assertEqual(second.structured_content["alerts_found"], 1)
+
+    async def test_review_refuses_private_inputs_and_honors_each_offline_option(self):
+        from unittest.mock import patch
+        from jobbird.mcp import make_server
+
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        server = make_server(folder / "jobbird.toml")
+        url = "https://job-boards.greenhouse.io/example/jobs/123"
+        fields = [{"label": "Portfolio", "type": "url"}]
+        network = self.enterContext(patch("jobbird.boards._fetch_json",
+                                          side_effect=AssertionError("unexpected request")))
+        async with asyncio.timeout(10):
+            for args in [{"url": "http://example.com/private"}, {
+                    "url": url, "fields": [{"label": "Email", "value": "private@example.org"}]}]:
+                rejected = await server.call_tool("inspect_job", args)
+                self.assertTrue(rejected.is_error)
+                self.assertNotIn("private", rejected.content[0].text)
+            bad_lead = await server.call_tool("linkedin_scout", {
+                "resume_text": "Data Analyst", "saved": [{"url": "https://linkedin.com/in/private"}]})
+            self.assertTrue(bad_lead.is_error)
+            self.assertNotIn("private", bad_lead.content[0].text)
+            for supplied in [{"fields": fields}, {"job_text": "Excel and SQL"}]:
+                result = await server.call_tool("inspect_job", {"url": url, **supplied})
+                self.assertFalse(result.is_error)
+                self.assertEqual(result.structured_content["source"], "supplied")
+        network.assert_not_called()
+        self.assertEqual(list(folder.iterdir()), [])

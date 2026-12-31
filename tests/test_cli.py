@@ -90,6 +90,7 @@ class CliTests(unittest.TestCase):
             "title": "Python Engineer", "location": "Remote, US",
             "company": "North", "provider": "greenhouse", "slug": "north",
             "url": "https://example.com/jobs/6", "score": 2,
+            "review_url": "https://job-boards.greenhouse.io/north/jobs/6",
             "reasons": ["Title matches Engineer", "Location matches US", "Keywords match Python, C++"],
         })
         self.assertEqual([(j["title"], j["score"]) for j in doc["jobs"][1:]],

@@ -137,6 +137,14 @@ JSON. Choose a writable directory for local history.
 The server has no listening port. Tool calls cannot select a local file.
 Clients requiring hosted HTTPS connectors can use the web workflow instead.
 
+## Job and form review
+
+Use [LinkedIn searches and application review](review.md) without a mail
+connection. The server exposes `linkedin_scout` for offline searches and
+shared leads, plus `inspect_job` for checking public ATS listings, form
+questions and resume terms. If you use only web chat, follow the same
+procedure in the portable skill with public search or supplied text.
+
 ## Companion skills
 
 The [writing pack](https://github.com/hannsxpeter/jobbird/releases/latest/download/jobbird-writing-pack.zip)

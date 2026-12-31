@@ -45,6 +45,8 @@ class DiscoverTests(unittest.TestCase):
         self.assertIn("https://himalayas.app", doc["attribution"])
         self.assertEqual(doc["jobs"][0]["company"], "Second")
         self.assertEqual(doc["jobs"][0]["score"], 2)
+        self.assertEqual(doc["jobs"][0]["skills"], {"matched": ["Python", "SQL"], "not_seen": []})
+        self.assertEqual(doc["linkedin_searches"][0]["title"], "Software Engineer")
         self.assertTrue(self.feed.called)
         for call in self.feed.call_args_list:
             self.assertIn(call.args[0], resume.ROLE_TITLES)

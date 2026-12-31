@@ -331,8 +331,9 @@ def _strip_markdown_destinations(text):
     return "".join(parts)
 
 
-def infer(text: str) -> Config:
-    """Prefer explicit targets, then titles in reading order, then distinct skills."""
+def _clean(text):
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("Supply readable resume text with a target job title.")
     if len(text) > _MAX_TEXT:
         raise ValueError(_TOO_LARGE)
     # Strip destinations before emails so a mailto link keeps its visible label.
@@ -340,7 +341,22 @@ def infer(text: str) -> Config:
     text = _LINK.sub(" ", text)
     text = _EMAIL.sub(" ", text)
     text = re.sub(r"[^\S\n]+", " ", text.replace("\r", "\n"))
-    keywords = dict.fromkeys(_SKILL[m[0]] for m in _SKILLS.finditer(text))
+    return text
+
+
+def skill_terms(text: str) -> tuple[str, ...]:
+    """Recognize only known terms, preserving the order of first mention."""
+    return tuple(dict.fromkeys(_SKILL[m[0]] for m in _SKILLS.finditer(text.casefold())))
+
+
+def resume_skills(text: str) -> tuple[str, ...]:
+    return skill_terms(_clean(text))
+
+
+def infer(text: str, *, require_title=True) -> Config:
+    """Prefer explicit targets, then titles in reading order, then distinct skills."""
+    text = _clean(text)
+    keywords = dict.fromkeys(skill_terms(text))
     ranked = {}
     for line in text.splitlines():
         for match in _TITLES.finditer(line):
@@ -358,7 +374,8 @@ def infer(text: str) -> Config:
     if not titles:
         scores = {role: len(keywords.keys() & set(skills)) for role, (_, skills) in _ROLES.items()}
         best = max(scores, key=scores.get)
-        if scores[best] < 2:
+        if scores[best] >= 2:
+            titles = [best]
+        elif require_title:
             raise ValueError("Add a target job title near the top of the resume and try again.")
-        titles = [best]
     return Config(tuple(titles), boards=(), keywords=tuple(keywords)[:64])

@@ -7,7 +7,7 @@ from pathlib import Path
 import sqlite3
 import sys
 
-from . import alerts, boards, config, discovery, resume, search
+from . import alerts, boards, config, discovery, links, resume, review, search
 
 
 def _limit(value):
@@ -25,7 +25,15 @@ def _arguments(argv):
     auto = commands.add_parser("discover", help="find jobs from a resume", allow_abbrev=False)
     auto.add_argument("resume", type=Path, help="path to a TXT, MD, DOCX or text PDF resume")
     auto.add_argument("--alerts", type=Path, help="JSON file of public job links from alerts")
-    for command in (demo, live, auto):
+    inspect = commands.add_parser("inspect", help="check a posting and its form", allow_abbrev=False)
+    inspect.add_argument("url", help="public posting URL")
+    inspect.add_argument("--resume", type=Path, help="optional resume to compare")
+    inspect.add_argument("--text", type=Path, help="local UTF-8 posting text, disables network")
+    inspect.add_argument("--fields", type=Path, help="JSON list of visible form labels, disables network")
+    linkedin = commands.add_parser("linkedin", help="prepare offline LinkedIn searches", allow_abbrev=False)
+    linkedin.add_argument("resume", type=Path)
+    linkedin.add_argument("--saved", type=Path, help="JSON list of shared job or post links and optional text")
+    for command in (demo, live, auto, inspect, linkedin):
         command.add_argument("--json", action="store_true", help="print one JSON document")
     live.add_argument("--config", type=Path, default=Path("jobbird.toml"), help="default jobbird.toml")
     for command in (live, auto):
@@ -41,7 +49,92 @@ def _show_location(job):
     return value or "Location not listed"
 
 
+def _read_input(path, *, json_list=False):
+    with path.open("rb") as stream:
+        data = stream.read(512 * 1024 + 1)
+    if len(data) > 512 * 1024:
+        raise ValueError("Input file exceeds 512 KiB.")
+    try:
+        text = data.decode("utf-8-sig")
+        if not json_list:
+            return text
+        rows = json.loads(text)
+    except (ValueError, RecursionError):
+        raise ValueError("Expected UTF-8 text and valid JSON for lists.") from None
+    if not isinstance(rows, list):
+        raise ValueError("Expected a JSON array.")
+    return rows
+
+
+def _terms(evidence):
+    if evidence is None:
+        return ["No posting text available for comparison."]
+    if "terms" in evidence:
+        return ["Posting terms | " + (", ".join(evidence["terms"]) or "None recognized")]
+    return ["In both | " + (", ".join(evidence["matched"]) or "None recognized"),
+            "Not seen in resume | " + (", ".join(evidence["not_seen"]) or "None recognized")]
+
+
+def _render_review(report):
+    lines = ["Jobbird | " + report["mode"]]
+    lines.extend("Error | " + message for message in report["errors"])
+    if "searches" in report:
+        if report["searches"]:
+            lines.append("Open these searches yourself. Saved leads are unverified.")
+        else:
+            lines.append("No recognized role for searches. Only supplied, unverified leads were compared.")
+        for item in report["searches"]:
+            lines.extend(["", item["title"], "Jobs | " + item["jobs"], "Hiring posts | " + item["posts"],
+                          "People | " + item["people"]])
+        for lead in report["leads"]:
+            lines.extend(["", lead["kind"] + " | " + lead["url"], *_terms(lead["skills"])])
+    if "link" in report:
+        info, form = report["link"], report["form"]
+        lines.extend([info["provider"] + " | " + report["source"], info["url"]])
+        if "title" in report:
+            lines.extend([report["title"] + " | " + report["location"], report["posting_url"]])
+        elif report["source"] == "link_only":
+            lines.append("Listing unverified. Use --text or --fields for an offline review.")
+        lines.extend(_terms(report["skills"]))
+        if form["source"] == "unknown":
+            lines.append("Form unknown. Check the employer's application page.")
+        else:
+            lines.append(f"Form | {form['source']} | {form['required']} required, "
+                         f"{form['optional']} optional, {form['unspecified']} unspecified")
+            for field in form["questions"]:
+                state = {True: "Required", False: "Optional", None: "Unspecified"}[field["required"]]
+                lines.append(f"{state} | {field['kind']} | {field['label']} | {', '.join(field['types'])}")
+    return "\n".join(lines)
+
+
+def review_command(mode, output, *, resume_path=None, resume_text=None, url=None,
+                   job_text=None, fields=None, saved=None, text_path=None, fields_path=None, saved_path=None):
+    try:
+        if resume_text is None and resume_path is not None:
+            resume_text = resume.read_resume(resume_path)
+        if mode == "linkedin":
+            if resume_text is None:
+                raise ValueError("Pass resume_text or start Jobbird with --resume.")
+            if saved_path is not None:
+                saved = _read_input(saved_path, json_list=True)
+            report = review.linkedin(resume_text, saved)
+        else:
+            if text_path is not None:
+                job_text = _read_input(text_path)
+            if fields_path is not None:
+                fields = _read_input(fields_path, json_list=True)
+            report = review.inspect_job(url, resume_text=resume_text, job_text=job_text, fields=fields)
+    except (ValueError, OSError) as exc:
+        message = str(exc) if isinstance(exc, ValueError) else "Cannot read an input file."
+        output({"mode": mode, "errors": [message]})
+        return 2
+    output(report)
+    return int(bool(report["errors"]))
+
+
 def _render(report):
+    if report["mode"] in ("inspect", "linkedin"):
+        return _render_review(report)
     if report["sample"]:
         lines = ["Jobbird demo | Offline sample data with fictional jobs and links"]
     else:
@@ -59,12 +152,16 @@ def _render(report):
             lines.extend(["", f"{job['title']} at {job['company']} | {job['provider']}/{job['slug']}",
                           _show_location(job),
                           f"Score {job['score']} | " + " | ".join(job["reasons"]), job["url"]])
+            if "skills" in job:
+                lines.extend(_terms(job["skills"]))
+            if job.get("review_url"):
+                lines.append("Review link | " + job["review_url"])
     elif report["boards_succeeded"]:
         lines.append("No new matches." if report["new_only"] else "No matches.")
     return "\n".join(lines)
 
 
-def _find(report, settings, groups):
+def _find(report, settings, groups, resume_terms=None):
     candidates = []
     queries = report.get("profile", {}).get("titles", [])
     report["boards_total"] = len(queries) + len(settings.boards) + len(groups)
@@ -74,6 +171,11 @@ def _find(report, settings, groups):
         if candidate:
             if from_alert:
                 candidate[1]["reasons"].append("Alert ID found on public board")
+            check = review.review_url(source, job)
+            if check:
+                candidate[1]["review_url"] = check
+            if resume_terms is not None:
+                candidate[1]["skills"] = review.compare(job.title + "\n" + job.description, resume_terms)
             candidates.append(candidate)
 
     for title in queries:
@@ -114,6 +216,10 @@ def main(argv=None, *, on_report=None) -> int:
     def output(report):
         print(json.dumps(report) if args.json else _render(report), flush=True)
 
+    if args.mode in ("inspect", "linkedin"):
+        return review_command(args.mode, on_report or output, resume_path=args.resume,
+                              url=getattr(args, "url", None), text_path=getattr(args, "text", None),
+                              fields_path=getattr(args, "fields", None), saved_path=getattr(args, "saved", None))
     return run(args.mode, on_report or output, config_path=getattr(args, "config", None),
                resume_path=getattr(args, "resume", None), alerts_path=getattr(args, "alerts", None),
                new=getattr(args, "new", False), limit=getattr(args, "limit", 20),
@@ -162,6 +268,7 @@ def run(mode, output, *, config_path=None, resume_path=None, alerts_path=None,
             profile={"titles": list(profile.titles), "keywords": list(profile.keywords)},
             attribution="Remote job data from Himalayas | https://himalayas.app",
             alert_links=sum(map(len, groups.values())), alerts_found=0,
+            linkedin_searches=links.searches(profile.titles),
         )
         settings = replace(profile, titles=resume.aliases(profile.titles))
     else:
@@ -174,7 +281,8 @@ def run(mode, output, *, config_path=None, resume_path=None, alerts_path=None,
             report["errors"].append(f"Invalid config. {exc}")
             return emit(2)
 
-    candidates = _find(report, settings, groups)
+    terms = resume.resume_skills(resume_text) if mode == "discover" else None
+    candidates = _find(report, settings, groups, terms)
     if not report["boards_succeeded"]:
         return emit(1)
 

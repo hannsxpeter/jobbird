@@ -15,7 +15,7 @@ Jobbird picks out the work you've done, searches across employers and
 shows why each opening fits. You can start without a company list, a
 target title or a configuration file. You decide where to apply.
 
-[Start in chat](#start-in-chat) · [Run locally](#run-a-local-search) · [Connect email](docs/assistants.md#job-alerts-and-recruiter-emails) · [Use MCP](docs/assistants.md#local-mcp-clients)
+[Start in chat](#start-in-chat) · [Run locally](#run-a-local-search) · [Check an application](docs/review.md) · [LinkedIn](docs/review.md#linkedin-without-email) · [Email](docs/assistants.md#job-alerts-and-recruiter-emails) · [Use MCP](docs/assistants.md#local-mcp-clients)
 
 ## Start in chat
 
@@ -35,6 +35,19 @@ Jobbird checks leads against public vacancies. It leaves your mail alone
 unless you ask for a search.
 
 [Download the skill ZIP](https://github.com/hannsxpeter/jobbird/releases/latest/download/jobbird-skill.zip) · [Get Jobbird with Voiceprint](https://github.com/hannsxpeter/jobbird/releases/latest/download/jobbird-writing-pack.zip)
+
+### Check the job before you apply
+
+- **ATS and skills.** Compare your resume with the posting. See which skills
+  appear in both and which terms deserve a second look.
+- **Forms.** Preview required documents, screening questions and consent
+  fields on supported Greenhouse forms. On other sites, provide visible
+  question labels. Jobbird leaves every answer to you.
+- **LinkedIn without email.** Get searches for jobs, hiring posts and
+  recruiters. Compare job links and public text you share. You open the
+  searches yourself. Jobbird never signs in or operates your account.
+
+[See what each job board supports](docs/review.md) · [Read the open-source research](docs/research.md#ats-forms-and-linkedin-research)
 
 ### What a match looks like
 
@@ -70,6 +83,16 @@ python3 -m venv .venv
 
 On Windows use `py -3` for `python3` and `.venv\Scripts\jobbird.exe`
 for the installed command. For an offline preview, run `python3 -m jobbird demo`.
+
+To prepare LinkedIn searches or check one role, use the following commands.
+Replace the example link with a public posting or a returned `review_url`.
+
+```sh
+python3 -m jobbird linkedin ~/Documents/resume.docx
+python3 -m jobbird inspect "https://job-boards.greenhouse.io/example/jobs/123" --resume ~/Documents/resume.docx
+```
+
+The MCP equivalents are [`linkedin_scout` and `inspect_job`](docs/review.md#use-local-mcp).
 
 ## Choose your coverage
 
