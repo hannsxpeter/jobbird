@@ -7,6 +7,7 @@ from .boards import _text
 
 
 _INVALID = "Invalid form metadata."
+_MAX_SUPPLIED = 100
 _MAX_QUESTIONS = 200
 _MAX_CONTROLS = 20
 _MAX_LABEL = 1000
@@ -108,20 +109,184 @@ def _item(label, required, types, kind=None):
             "required": _flag(required), "types": types}
 
 
-def from_labels(fields: list[dict]) -> list[dict]:
-    """Accept only plain labels, optional required flags and optional control types."""
-    result = []
-    for field in _rows(fields, 100):
-        if len(field) > 3 or field.keys() - {"label", "type", "required"}:
+_LABEL_KEYS = {"label", "type", "required"}
+_PROGRESS = ("section", "page", "repeat", "answered", "changed")
+_HISTORY = ("employment", "education")
+
+
+def _progress(field):
+    if "section" in field and field["section"] not in _HISTORY:
+        raise ValueError(_INVALID)
+    for key in ("page", "repeat"):
+        if key in field and (type(field[key]) is not int or not 1 <= field[key] <= _MAX_SUPPLIED):
             raise ValueError(_INVALID)
-        types = []
-        if "type" in field:
-            control = field["type"]
-            if not isinstance(control, str) or len(control) > 8 or control not in _TYPES:
-                raise ValueError(_INVALID)
-            types.append(control)
-        result.append(_item(_label(field.get("label")), field.get("required"), types))
+    for key in ("answered", "changed"):
+        if key in field and type(field[key]) is not bool:
+            raise ValueError(_INVALID)
+
+
+def _control(value):
+    if not isinstance(value, str) or len(value) > 8 or value not in _TYPES:
+        raise ValueError(_INVALID)
+    return value
+
+
+def from_labels(fields: list[dict], *, for_review=False) -> list[dict]:
+    """Only offline inspection accepts progress hints. Never accept answer contents."""
+    allowed = _LABEL_KEYS.union(_PROGRESS) if for_review else _LABEL_KEYS
+    result = []
+    for field in _rows(fields, _MAX_SUPPLIED):
+        if len(field) > len(allowed) or field.keys() - allowed:
+            raise ValueError(_INVALID)
+        types = [_control(field["type"])] if "type" in field else []
+        question = _item(_label(field.get("label")), field.get("required"), types)
+        if for_review:
+            _progress(field)
+            question.update({k: field[k] for k in _PROGRESS if k in field})
+        result.append(question)
     return result
+
+
+# Guide names are deliberately separate from the kinds used for effort and consent.
+# Match whole labels. A mention of a school or employer in a question is ambiguous.
+_ALIASES = {
+    "employment": {
+        "employer": ("employer name", "company", "company name", "name of employer", "organization",
+                     "organization name", "organisation", "organisation name", "current employer",
+                     "previous employer", "name of your current employer", "company or organization",
+                     "company organization", "employer company", "company employer"),
+        "job_title": ("position held", "position title", "job position", "role", "position", "role title"),
+        "duties": ("job duties", "job description", "role description", "responsibilities",
+                   "key responsibilities", "duties and responsibilities"),
+        "current_job": ("i currently work here", "currently employed here", "i currently work there",
+                        "i currently work in this role", "still employed"),
+        "start_date": ("employment start date", "date hired", "hire date", "job start date"),
+        "end_date": ("employment end date", "last day worked", "job end date"),
+        "employment_dates": ("dates of employment", "employment period", "employment dates"),
+    },
+    "education": {
+        "institution": ("school", "college", "university", "school name", "school or university",
+                        "institution name", "name of institution", "college or university",
+                        "school university", "university name", "educational institution"),
+        "degree": ("degree type", "degree awarded", "degree earned", "degree diploma", "qualification", "diploma"),
+        "major": ("field of study", "area of study", "discipline", "program", "programme", "course of study"),
+        "graduation_date": ("graduation year", "year of graduation", "expected graduation date",
+                            "expected graduation year", "date of graduation", "degree date"),
+        "attendance_dates": ("dates attended", "dates of attendance", "attendance period"),
+        "gpa": ("grade point average", "overall gpa", "overall result gpa"),
+    },
+    "contact": {
+        "name": ("first name", "last name", "given name", "family name", "surname", "full name",
+                 "legal name", "preferred name"),
+        "email": ("e mail", "email address", "e mail address"),
+        "phone": ("phone number", "telephone", "mobile", "mobile number", "mobile phone", "cell phone"),
+        "address": ("street address", "city", "country", "province", "state", "postal code", "zip code"),
+    },
+    "documents": {
+        "resume": ("résumé", "cv", "resume cv", "résumé cv", "curriculum vitae", "upload resume",
+                   "upload your resume", "attach resume"),
+        "portfolio": ("portfolio url", "website", "personal website", "github", "linkedin", "linkedin url"),
+        "document": ("transcript", "supporting documents", "writing sample"),
+    },
+}
+_LOOKUP = {alias: (section, name) for section, names in _ALIASES.items()
+           for name, aliases in names.items() for alias in (name.replace("_", " "), *aliases)}
+_CONTEXT = {
+    "start date": "start_date", "from": "start_date", "start": "start_date", "start year": "start_date",
+    "start month": "start_date", "from year": "start_date", "from month": "start_date",
+    "end date": "end_date", "to": "end_date", "end": "end_date", "end year": "end_date",
+    "end month": "end_date", "to year": "end_date", "to month": "end_date",
+    "to actual or expected": "end_date",
+    "location": "location", "city": "location", "country": "location",
+}
+_PREFIX = re.compile(r"(employment|employment history|work experience|work history|education|"
+                     r"education history|job) (100|[1-9][0-9]?) (.+)")
+_PERSONAL = ("consent", "demographic", "compensation", "work_authorization")
+_SENSITIVE = re.compile(r"\b(password|sign in|login|date of birth|birth date|dob|ssn|social security|"
+                        r"national id|passport|citizenship|background check|references?|supervisor|"
+                        r"reason for leaving|signature|medical|accommodations?|criminal)\b")
+_UNKNOWN = ("review", "unknown", None)
+
+
+def _guide_name(question, context):
+    text = re.sub(r"[\s_#:/.*\[\]()-]+", " ", question["label"].casefold()).strip()
+    text = text.removesuffix(" mm yyyy")
+    kind = question["kind"]
+    if kind in _PERSONAL:
+        return "personal_decisions", kind, None
+    if _SENSITIVE.search(text):
+        return "personal_decisions", "sensitive", None
+    if re.search(r"\b(certifications?|licen[cs]es?|attestation)\b", text):
+        return "personal_decisions", "certification", None
+
+    section, repeat = question.get("section"), question.get("repeat")
+    if match := _PREFIX.fullmatch(text):
+        prefix = "education" if match[1].startswith("education") else "employment"
+        if section and section != prefix:
+            return _UNKNOWN
+        section, number, text = prefix, int(match[2]), match[3]
+    elif match := re.fullmatch(r"(.+) (100|[1-9][0-9]?)", text):
+        text, number = match[1], int(match[2])
+    else:
+        number = None
+    if number and repeat and number != repeat:
+        return _UNKNOWN
+    repeat = repeat or number
+    hint = section or context
+    if hint and text in _CONTEXT:
+        group, name = hint, _CONTEXT[text]
+    elif hint == "employment" and text in ("title", "description"):
+        group, name = hint, "job_title" if text == "title" else "duties"
+    elif kind == "cover_letter":
+        group, name = "documents", "cover_letter"
+    elif text in _LOOKUP and text not in ("start date", "end date"):
+        group, name = _LOOKUP[text]
+    elif kind == "screening" and text.startswith(("describe ", "tell us ", "explain ", "why ")):
+        group, name = "screening", "screening"
+    else:
+        return _UNKNOWN
+    if (section and section != group) or (repeat and group not in _HISTORY):
+        return _UNKNOWN
+    control = question["types"][0] if question["types"] else None
+    if (control == "file" and group != "documents" or control == "email" and name != "email"
+            or control == "tel" and name != "phone" or control == "url" and name != "portfolio"
+            or control == "checkbox" and name != "current_job"
+            or control == "date" and "date" not in name):
+        return _UNKNOWN
+    return group, name, repeat
+
+
+def guide_fields(questions):
+    """Walk at most 100 supplied questions once. Never carry date context across pages."""
+    page = context = None
+    entries, seen = {}, set()
+    for index, question in enumerate(_rows(questions, _MAX_SUPPLIED), 1):
+        # The renderer can also receive a modified report. Bound it before matching.
+        label, types = question.get("label"), question.get("types")
+        if (not isinstance(label, str) or not 1 <= len(label) <= _MAX_LABEL
+                or not isinstance(types, list) or len(types) > 1
+                or not isinstance(question.get("kind"), str) or "required" not in question):
+            raise ValueError(_INVALID)
+        if types:
+            _control(types[0])
+        _flag(question["required"])
+        _progress(question)
+        if page != question.get("page"):
+            page, context = question.get("page"), None
+        group, name, repeat = _guide_name(question, context)
+        if group in _HISTORY:
+            key = page, group
+            if repeat is None:
+                repeat = entries.get(key, 1)
+                if name in ("employer", "job_title", "institution", "degree") and (key, repeat, name) in seen:
+                    repeat += 1
+            if repeat > _MAX_SUPPLIED:
+                group, name, repeat = _UNKNOWN
+            else:
+                entries[key] = repeat
+                seen.add((key, repeat, name))
+        context = group if group in _HISTORY else None
+        yield index, page, group, repeat, name, question
 
 
 def _hidden(row):

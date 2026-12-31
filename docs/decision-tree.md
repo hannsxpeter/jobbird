@@ -143,6 +143,11 @@ application to complete.
 
 ## Rank a supplied shortlist
 
+The [skill summary](next-steps.md#spot-repeated-gaps) looks across
+the ranked list for recurring missing evidence. Use the `trends` field
+in JSON output to see how many jobs qualified and which were excluded.
+A repeated gap changes neither the order nor the submission rules.
+
 Use this optional path to combine evidence from web search, public boards
 and job alerts. Normal resume discovery needs no additional file. Save
 a private list outside the checkout, or try these fictional examples.

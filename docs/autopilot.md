@@ -172,6 +172,18 @@ characters of its SHA-256 digest. For roles with CV email rules,
 reports use `CV` or `LETTER` and the fingerprint to keep personal
 filenames private. The local JSON includes detailed gaps.
 
+### Review what needs your attention
+
+Use [pipeline review](next-steps.md#check-application-updates) with a saved
+JSON report. It distinguishes confirmed forms from sent mail and uncertain
+attempts. You can also [check the CV version](next-steps.md#check-the-cv-version)
+against a file you select. These checks read only the supplied files.
+
+For later interviews or offers, review an anonymous stage list or
+[import the report into your private timeline](next-steps.md#keep-a-private-timeline).
+Only an explicit import or record command saves timeline events.
+Neither feature sends follow-ups or changes the duplicate log.
+
 ### Optional email and Google Sheets
 
 Use an installed, signed-in [Composio CLI](https://docs.composio.dev/)

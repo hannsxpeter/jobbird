@@ -3,7 +3,7 @@
 from collections import Counter
 import re
 
-from . import links, resume, workable
+from . import forms, links, resume, workable
 from .config import ENDPOINTS
 from .forms import _LETTER
 from .routes import _LETTER_VERB, _letter_lines
@@ -75,6 +75,87 @@ def _form(questions):
     summary = {"available": bool(questions), "required": dict(required),
                "uploads": uploads, "unspecified": unspecified}
     return summary, letter_signals
+
+
+_GUIDANCE = {
+    "employer": "Check the employer name on the contract or employment record for this role.",
+    "job_title": "Match the title to the offer or promotion letter for this period.",
+    "duties": "Use one documented example of your own work and check any figures.",
+    "current_job": "Confirm whether this role is current before deciding how to handle the end date.",
+    "employment_dates": "Compare the first and last months with employment records. Check overlaps.",
+    "start_date": "Check the first working month and year against the employment record.",
+    "end_date": "Check the last working month and year. Never invent an end date for a current role.",
+    "location": "Check the location for this entry against the original record.",
+    "institution": "Use the school name on the transcript for this program.",
+    "degree": "Check the exact degree and completion status on the transcript or diploma.",
+    "major": "Check the program and major on the transcript. Keep minors separate.",
+    "graduation_date": "Check the award date on the diploma. Distinguish expected and awarded dates.",
+    "attendance_dates": "Use the transcript to verify attendance dates separately from graduation.",
+    "gpa": "Check the original grade and scale on the transcript. Avoid guessing a conversion.",
+    "name": "Check whether the form asks for your legal or preferred name.",
+    "email": "Verify the address and that you can receive replies.",
+    "phone": "Check the number and country code against your current contact details.",
+    "address": "Check which location the question asks for before sharing an address.",
+    "resume": "Preview the intended resume and check its version and file format.",
+    "cover_letter": "Check the posting and form instructions before including a letter.",
+    "document": "Confirm the requested document, format and any information you should redact.",
+    "portfolio": "Check the intended link, sharing permissions and rights to share the work.",
+    "screening": "Read the full question and support your own answer with a verifiable example.",
+    "work_authorization": "Check the jurisdiction, dates and sponsorship wording against your own records.",
+    "compensation": "Decide your own range after checking currency, period and base versus total pay.",
+    "demographic": "Read the disclosure options and decide what you want to share.",
+    "consent": "Read the terms and decide personally. A recorded answer does not establish consent.",
+    "certification": "Check the exact credential, issuer and expiry or review the attestation yourself.",
+    "sensitive": "Verify the request and decide personally. Keep sensitive details out of this checklist.",
+    "unknown": "Check the original wording, choices and conditions yourself. Do not guess.",
+}
+_STUDY_DATES = {
+    "start_date": "Check the first month and year of attendance on the transcript.",
+    "end_date": "Check the last month of attendance on the transcript, including any ongoing study.",
+}
+
+
+def form_guide(questions):
+    """Index each supplied field once, in first-seen page and group order."""
+    pages, groups = {}, {}
+    guide = {"missing_required": [], "changed": [], "unknown_fields": [], "manual": []}
+    for number, page, section, repeat, name, q in forms.guide_fields(questions):
+        if page not in pages:
+            pages[page] = dict(page=page, answered=0, missing=0, unknown=0, groups=[])
+        key = page, section, repeat
+        if key not in groups:
+            groups[key] = []
+            pages[page]["groups"].append(dict(section=section, repeat=repeat, fields=groups[key]))
+        answer = {True: "answered", False: "missing", None: "unknown"}[q.get("answered")]
+        pages[page][answer] += 1
+        requirement = {True: "required", False: "optional", None: "unspecified"}[q["required"]]
+        if requirement == "required" and answer == "missing":
+            guide["missing_required"].append(number)
+        if q.get("changed"):
+            guide["changed"].append(number)
+        if name == "unknown":
+            guide["unknown_fields"].append(number)
+        manual = (section in ("personal_decisions", "review", "screening")
+                  or requirement == "unspecified" or q.get("changed") is True)
+        if manual:
+            guide["manual"].append(number)
+        guidance = _GUIDANCE[name]
+        if section == "education":
+            guidance = _STUDY_DATES.get(name, guidance)
+        groups[key].append(dict(number=number, field=name, requirement=requirement, answer=answer,
+                                changed=q.get("changed"), manual=manual, guidance=guidance))
+    return dict(guide, pages=list(pages.values()))
+
+
+def _guide_checks(guide, count):
+    for key, action in (("missing_required", "Missing required answers"),
+                        ("changed", "Recheck changed fields"), ("manual", "Review personally")):
+        numbers = guide[key]
+        if (not isinstance(numbers, list) or len(numbers) > count
+                or any(type(n) is not int or not 1 <= n <= count for n in numbers)):
+            raise ValueError("Invalid form metadata.")
+        if numbers:
+            yield action + " | " + ", ".join(map(str, numbers))
 
 
 # Match short, explicit directions. A mention alone says nothing about obligation.
@@ -167,6 +248,8 @@ def prepare(report, resume_text, *, letter_text=None, job_text=None):
         if gaps:
             checks.append("Check which gaps matter. Add an example only if you can support it.")
         checks.append("Match a core duty to what you did and the result. Verify dates and figures.")
+        if "guide" in report["form"]:
+            checks.extend(_guide_checks(report["form"]["guide"], len(questions)))
         checks.extend(_checks(form, letter))
     result = {
         "state": state, "priority": decision["priority"], "effort": decision["effort"],

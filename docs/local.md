@@ -30,6 +30,7 @@ If it misses your role, a web-enabled assistant can search in your own words.
 | --- | --- |
 | Look across public job sites and employer pages | [`scout resume.docx`](platforms.md) |
 | See new web, remote and LinkedIn leads in one pass | [`watch resume.docx --once`](assistants.md#repeat-a-search) |
+| Check recent listings from one or two more sources | [`feeds resume.docx --source arbeitnow --max-age 7`](platforms.md#check-recent-listings) |
 | Focus on remote work and optional public alert links | [`discover resume.docx`](boards.md) |
 | Check specific employers you saved | [`search --config jobbird.toml`](boards.md#optional-employer-watchlist) |
 | Look for LinkedIn jobs and hiring posts | [`linkedin resume.docx`](review.md#linkedin-without-email) |
@@ -38,6 +39,16 @@ If it misses your role, a web-enabled assistant can search in your own words.
 Add `--help` to any command for its options. Read the coverage and errors
 before treating an empty result as meaningful. A web match still needs
 an employer check. For form review, [inspect a link](review.md#inspect-a-link).
+
+## Work offline
+
+Use [interview practice and pipeline review](next-steps.md) without a
+search connection. Try either with fictional data first.
+
+```sh
+python3 -m jobbird practice --demo
+python3 -m jobbird pipeline --demo
+```
 
 ## Optional installation
 
@@ -69,7 +80,8 @@ and [assisted applications](assisted-apply.md). Install only what you plan to us
   to Exa. The remote feed receives inferred role names. Public board
   requests use board identifiers and, when needed, a posting ID.
   Ordinary search never sends your resume file or follows a result link.
-- `scout` and `linkedin` write no history. `discover`, `search` and `watch`
+- To keep [a private timeline](next-steps.md#keep-a-private-timeline), import a saved report or record a stage yourself. This is separate from the application log.
+- `scout`, `feeds` and `linkedin` write no history. `discover`, `search` and `watch`
   store identifiers and public links for results you see. See the
   [history rules](boards.md). Use a private folder for each person's files.
 - An application can share your information as soon as a form is filled.

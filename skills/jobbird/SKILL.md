@@ -1,6 +1,6 @@
 ---
 name: jobbird
-description: Find jobs across the public web from a resume, rank by fit and effort and recommend how to apply. Compare ATS terms, inspect application forms, find public LinkedIn jobs and hiring posts automatically and optionally search job alerts through connected mail tools. Build Profile DNA, check ATS readiness, identify missing evidence and explain local Autopilot for recurring applications. On request, prepare a tailored resume and cover letter, draft original emails and LinkedIn messages in chat, rehearse Easy Apply offline, look up a work address or company email format with a connected Hunter tool or test ranking and email preferences offline with autoresearch. Never send or apply.
+description: Find jobs across the public web from a resume, rank by fit and effort and recommend how to apply. Compare ATS terms, inspect application forms, find public LinkedIn jobs and hiring posts automatically and optionally search job alerts through connected mail tools. Build Profile DNA, check ATS readiness, surface recurring skill gaps, practice interviews, review application stages and explain local Autopilot for recurring applications. On request, prepare a tailored resume and cover letter, draft original emails and LinkedIn messages in chat, rehearse Easy Apply offline, look up a work address or company email format with a connected Hunter tool or test ranking and email preferences offline with autoresearch. Never send or apply.
 license: AGPL-3.0-only
 ---
 
@@ -166,6 +166,12 @@ employer list is required. Report the sources checked and any gaps.
   `profile`, `alerts_found` and `jobs`. For a saved employer list use
   `search_jobs` or `python3 -m jobbird search --json`. Use `new_only`
   or `--new` on repeat runs. Keep private text off the command line.
+- **More sources on request.** Explain the local `feeds` command if the
+  person wants to check Arbeitnow or Remotive by listing age. Each
+  provider requires its own `--source` flag. Jobbird matches locally.
+  Preserve source names and listing links. Remotive has a 24-hour
+  delay. Don't republish its data on another job board. Treat all
+  matches as leads to check independently with the employer.
 - **No live tools.** Ask for a Jobbird JSON report or pasted vacancies.
   Compare those only, label them as supplied, and give the date if known.
   Never imply a fresh search or mailbox check.
@@ -270,8 +276,14 @@ a shell command. Check the result's `source`, `errors` and `form.source`.
 - For offline review, send `job_text` and `fields` to `inspect_job`.
   Either input disables network reads. Supply the public description and
   up to 100 objects like `{"label":"Portfolio","type":"url","required":true}`.
-  Include only visible labels, optional control types and explicit required
-  flags. Never include answers, HTML, hidden fields or personal data.
+  Include visible labels, optional control types and explicit required
+  flags. For `inspect_job` or `prepare_application` only, you can add
+  known `page` and `repeat` numbers, `section` (employment or education)
+  and boolean `answered` and `changed` flags. Never include answers, HTML, hidden fields or personal data.
+- For long forms, group visible questions by page and work or education
+  entry. Separate required fields from optional and unknown ones. Use
+  the checklist to explain where to find the details. Let the applicant
+  answer personal questions and check each page themselves.
 - Compare advertised skills with actual resume evidence. Use `matched`
   and `not_seen` as prompts to check synonyms, negation and context. Separate
   mandatory requirements from preferences. Never invent experience, an ATS
@@ -366,6 +378,58 @@ Omit feedback for ordinary runs. Never relax eligibility or verification.
   Keep unknown pay, work rights and posting dates unknown. Mention failed
   sources. If nothing qualifies, explain what limited the results. Never
   invent a vacancy or relax a requirement silently.
+
+## Find recurring gaps
+
+For a shortlist, use `trends` from `rank_jobs` or `scout_jobs` when
+available. State how many displayed openings qualified. Without tools,
+compare distinct, open, relevant jobs with clear constraints. Ignore
+closed, unverified and skipped jobs. Separate required skills from
+preferences. Count a skill once per opening. Report a pattern only
+when at least two qualifying jobs share it. Avoid claims about demand
+across an industry based on a shortlist.
+
+Ask whether the person has an example they left out. If yes, ask what
+they did and how they know it worked. If no, propose one small learning
+exercise. Never add a skill, change a score or authorize an application
+because of a pattern.
+
+## Practice an interview on request
+
+Use one role title, a posting and relevant redacted CV evidence. With
+MCP, `practice_interview` accepts `title`, `job_text` and `resume_text`
+directly. Choose `minutes` of 10, 20 or 45. Without a tool, plan the same
+steps in chat. For 20 minutes, allow four for opening questions, seven
+for an example, four for gaps, three to question the employer and two
+to review. Ask one question at a time and wait for the answer.
+
+Ask about the situation, the person's task, the action they took and
+the result they can support. Distinguish personal work from the team's.
+Help the person acknowledge one gap honestly. End with a question for
+the hiring team and one specific improvement to rehearse. Never score
+personality, make up outcomes or write answers into the person's CV.
+
+## Review application updates on request
+
+Use a supplied snapshot only. With MCP, `review_pipeline` takes
+`records` and an optional `as_of` date. Each row needs an anonymous
+`id` such as `A1`, a `stage`, a `date` and a `channel` of `form`, `email`
+or `manual`. Use YYYY-MM-DD dates and an optional `next_date`.
+Keep one row per job. Never pass file paths, personal details, raw mail
+or full local reports to this tool.
+
+Separate `submitted` from `sent` and `uncertain`. Ask the user to check
+a receipt before acting. Keep `interview`, `offer`, `rejected` and
+`withdrawn` as reported outcomes. Summarize what needs attention today
+and what is coming up. A status check after seven days is a reminder
+for the person. Never infer a rejection from silence, send a follow-up,
+schedule outreach or change a record.
+
+If asked how to track progress across runs, explain the local `timeline`
+import and record commands. Only the applicant should run them. The
+timeline is separate from duplicate prevention. An applicant can compare
+a CV against a saved report with `pipeline --compare-cv` locally. A
+matching version label cannot establish delivery or employer acceptance.
 
 ## Prepare an application on request
 

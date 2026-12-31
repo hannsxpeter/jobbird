@@ -89,10 +89,43 @@ def _form(source, questions):
     if not questions:
         return {"source": "unknown", "questions": [], "required": None, "optional": None,
                 "unspecified": None}
-    return {"source": source, "questions": questions,
-            "required": sum(q["required"] is True for q in questions),
-            "optional": sum(q["required"] is False for q in questions),
-            "unspecified": sum(q["required"] is None for q in questions)}
+    result = {"source": source, "questions": questions,
+              "required": sum(q["required"] is True for q in questions),
+              "optional": sum(q["required"] is False for q in questions),
+              "unspecified": sum(q["required"] is None for q in questions)}
+    if source == "supplied":
+        result["guide"] = preparation.form_guide(questions)
+    return result
+
+
+def render_guide(report) -> list[str]:
+    """Return label-free checklist lines for either offline review mode."""
+    form = report.get("form", {})
+    decision = report.get("decision", {})
+    if (form.get("source") != "supplied" or report.get("preparation", {}).get("state") == "stop"
+            or decision.get("status") == "closed" or decision.get("constraints") == "conflict"):
+        return []
+    # Derive all display text from the fixed vocabulary, never from supplied advice.
+    guide = preparation.form_guide(form["questions"])
+    lines = ["Form checklist | Supplied fields only. Verify every answer and check later pages."]
+    for page in guide["pages"]:
+        title = "Page unspecified" if page["page"] is None else f"Page {page['page']}"
+        lines.append(f"{title} | {page['answered']} answered, {page['missing']} missing, "
+                     f"{page['unknown']} unknown")
+        for group in page["groups"]:
+            title = group["section"].replace("_", " ").capitalize()
+            if group["repeat"] is not None:
+                title += f" {group['repeat']}"
+            lines.append(title)
+            for item in group["fields"]:
+                flags = [item["requirement"], item["answer"]]
+                if item["changed"]:
+                    flags.append("changed")
+                if item["manual"]:
+                    flags.append("manual review")
+                lines.append(f"  #{item['number']} {item['field'].replace('_', ' ')} | "
+                             + ", ".join(flags) + " | " + item["guidance"])
+    return lines
 
 
 def _validate_text(text):
@@ -113,7 +146,7 @@ def inspect_job(url, *, resume_text=None, job_text=None, fields=None, prepare=Fa
     supplied = job_text is not None or fields is not None
     report = {
         "mode": "inspect", "link": info, "source": "supplied" if supplied else "link_only",
-        "form": _form("supplied", forms.from_labels(fields) if fields is not None else []),
+        "form": _form("supplied", forms.from_labels(fields, for_review=True) if fields is not None else []),
         "skills": compare(job_text, skills), "errors": [],
     }
     def finish(text):

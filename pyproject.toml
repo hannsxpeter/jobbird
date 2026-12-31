@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "jobbird"
-version = "2.0.0"
-description = "Find jobs from a resume, research employers and apply to eligible openings by form or email on a schedule."
+version = "2.5.0"
+description = "Find jobs from a resume, apply by form or email on a schedule, review progress and practice for interviews."
 requires-python = ">=3.11"
 readme = "README.md"
 license = "AGPL-3.0-only"

@@ -2,10 +2,12 @@
 
 import argparse
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import json
+import os
 from pathlib import Path
 import sqlite3
+import stat
 import sys
 
 from . import alerts, boards, config, discovery, fit, links, preparation, priority, research
@@ -13,6 +15,16 @@ from . import resume, review, search, shortlist, watch
 
 
 _DEFAULT_LIMIT = object()
+_GUIDANCE_ERRORS = {
+    "practice": "Check the resume, title, posting and duration. Use 10, 20 or 45 minutes.",
+    "pipeline": "Check the pipeline records and dates. Use YYYY-MM-DD for dates.",
+    "feeds": "Check the resume, selected sources, age and result limit.",
+    "timeline": "Check the timeline action and its arguments.",
+}
+
+
+def guidance_error(mode):
+    return {"mode": mode, "errors": [_GUIDANCE_ERRORS[mode]]}
 
 
 def _limit(value):
@@ -37,15 +49,43 @@ def _interval(value):
 
 
 def _arguments(argv):
-    parser = argparse.ArgumentParser(prog="jobbird", allow_abbrev=False)
+    argv = sys.argv[1:] if argv is None else argv
+
+    class Parser(argparse.ArgumentParser):
+        def error(self, message):
+            # Even the root parser can quote paths after a misplaced flag.
+            mode = argv[0] if argv and argv[0] in commands.choices else next(
+                (arg for arg in argv if arg in _GUIDANCE_ERRORS), None)
+            if mode in _GUIDANCE_ERRORS:
+                if "--json" in argv:
+                    print(json.dumps(guidance_error(mode)))
+                    self.exit(2)
+                message = _GUIDANCE_ERRORS[mode]
+            super().error(message)
+
+    parser = Parser(prog="jobbird", allow_abbrev=False)
     commands = parser.add_subparsers(dest="mode", required=True)
-    from . import pilot
+    from . import feeds, pilot, timeline
     pilot.arguments(commands)
+    feeds.arguments(commands)
+    timeline.arguments(commands)
     demo = commands.add_parser("demo", help="show fictional jobs offline", allow_abbrev=False)
     lab = commands.add_parser("autoresearch", help="test ranking or email preferences offline", allow_abbrev=False)
     source = lab.add_mutually_exclusive_group(required=True)
     source.add_argument("dataset", nargs="?", type=Path, help="local JSON preference pairs")
     source.add_argument("--demo", action="store_true", help="run both fictional experiments")
+    practice = commands.add_parser("practice", help="practice an interview offline", allow_abbrev=False)
+    practice.add_argument("resume", nargs="?", type=Path, help="local resume")
+    practice.add_argument("--title", help="job title")
+    practice.add_argument("--text", type=Path, help="local UTF-8 posting text")
+    practice.add_argument("--minutes", choices=("10", "20", "45"), help="practice duration (default 20)")
+    pipeline = commands.add_parser("pipeline", help="review a supplied pipeline offline", allow_abbrev=False)
+    pipeline.add_argument("records", nargs="?", type=Path, help="anonymous snapshots or an Autopilot JSON report")
+    pipeline.add_argument("--as-of", metavar="YYYY-MM-DD", help="review date (default today)")
+    pipeline.add_argument("--compare-cv", type=Path, action="append", metavar="PATH",
+                          help="compare one local CV with short version labels in an Autopilot report")
+    for command in (practice, pipeline):
+        command.add_argument("--demo", action="store_true", help="use only a fictional offline example")
     rehearsal = commands.add_parser(
         "linkedin-lab", help="rehearse Easy Apply or draft a message offline", allow_abbrev=False,
         description="Experimental, educational use only. No LinkedIn access, submission or sending.")
@@ -120,7 +160,7 @@ def _arguments(argv):
     live.add_argument("--resume", type=Path, help="compare work examples as well as saved preferences")
     for command in (live, auto, monitor, rank):
         command.add_argument("--feedback", type=Path, help="test ranking preferences and use a validated winner")
-    for command in (demo, live, auto, inspect, prepare, linkedin, rank, lab):
+    for command in (demo, live, auto, inspect, prepare, linkedin, rank, lab, practice, pipeline):
         command.add_argument("--json", action="store_true", help="print one JSON document")
     live.add_argument("--config", type=Path, default=Path("jobbird.toml"), help="default jobbird.toml")
     for command in (live, auto):
@@ -153,20 +193,83 @@ def _read_input(path, *, json_list=False):
     return rows
 
 
-def _one_record(path):
-    def unique(pairs):
-        result = dict(pairs)
-        if len(result) != len(pairs):
-            raise ValueError
-        return result
+def _unique(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError
+    return result
 
+
+def _one_record(path):
     try:
-        data = json.loads(_read_input(path), object_pairs_hook=unique)
+        data = json.loads(_read_input(path), object_pairs_hook=_unique)
         if isinstance(data, dict):
             return data
     except (OSError, ValueError, RecursionError):
         pass
     raise ValueError("Use one UTF-8 JSON object up to 512 KiB with no duplicate keys.")
+
+
+def _guidance_text(path):
+    # As for resumes, verify the opened handle and avoid waiting for a pipe.
+    def opener(name, flags):
+        return os.open(name, flags | getattr(os, "O_NONBLOCK", 0))
+
+    with open(path, "rb", opener=opener) as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            raise ValueError
+        data = stream.read(512 * 1024 + 1)
+    if len(data) > 512 * 1024:
+        raise ValueError
+    return data.decode("utf-8-sig")
+
+
+def guidance_command(mode, output, *, demo=False, resume_path=None, text_path=None, records_path=None,
+                     resume_text=None, title=None, job_text=None, minutes=None, records=None, as_of=None):
+    """Only CLI arguments can select local files or a fictional example."""
+    try:
+        if demo:
+            if any(value is not None for value in (resume_path, text_path, records_path, resume_text,
+                                                   title, job_text, minutes, records, as_of)):
+                raise ValueError
+            from . import coach, pipeline
+            report = (coach if mode == "practice" else pipeline).demo()
+        elif mode == "practice":
+            if minutes is None:
+                minutes = 20
+            if type(minutes) is not int or minutes not in (10, 20, 45):
+                raise ValueError
+            if type(title) is not str or len(title) > 500 or not title.strip() or not title.isprintable():
+                raise ValueError
+            if resume_path is not None or text_path is not None:
+                if resume_path is None or text_path is None:
+                    raise ValueError
+                resume_text = resume.read_resume(resume_path)
+                job_text = _guidance_text(text_path)
+            if any(type(s) is not str or len(s) > 100000 or not s.strip() for s in (resume_text, job_text)):
+                raise ValueError
+            from . import coach
+            report = coach.practice(resume_text, title, job_text, minutes=minutes)
+        else:
+            if as_of is not None and (type(as_of) is not str or len(as_of) != 10
+                                      or date.fromisoformat(as_of).isoformat() != as_of):
+                raise ValueError
+            if records_path is not None:
+                records = json.loads(_guidance_text(records_path), object_pairs_hook=_unique)
+            if type(records) is list:
+                if len(records) > 500:
+                    raise ValueError
+            elif records_path is None or type(records) is not dict:
+                raise ValueError
+            from . import pipeline
+            report = pipeline.analyze(records, as_of=as_of)
+        if type(report) is not dict or report.get("mode") != mode or report.get("errors"):
+            raise ValueError
+    except (OSError, ValueError, TypeError, RecursionError):
+        output(guidance_error(mode))
+        return 2
+    output(report)
+    return 0
 
 
 def _outreach(args, on_report):
@@ -286,11 +389,13 @@ def _render_review(report):
             for field in form["questions"]:
                 state = {True: "Required", False: "Optional", None: "Unspecified"}[field["required"]]
                 lines.append(f"{state} | {field['kind']} | {field['label']} | {', '.join(field['types'])}")
+    if report["mode"] in ("inspect", "prepare"):
+        lines.extend(review.render_guide(report))
     return "\n".join(lines)
 
 
 def scout_command(output, *, resume_path=None, resume_text=None, index=None, hits=None, crawl=False, limit=10):
-    from . import hunt
+    from . import coach, hunt
 
     try:
         if resume_text is None:
@@ -305,6 +410,7 @@ def scout_command(output, *, resume_path=None, resume_text=None, index=None, hit
             except (ValueError, RecursionError):
                 raise ValueError("Use a UTF-8 JSON object of public search results up to 512 KiB.") from None
         report = hunt.report(resume_text, hits=hits, limit=limit, crawl=crawl)
+        report["trends"] = coach.trends(report["jobs"])
     except (ValueError, OSError) as exc:
         output({"mode": "scout", "errors": [str(exc) if isinstance(exc, ValueError) else "Cannot read input."]})
         return 2
@@ -323,12 +429,14 @@ def review_command(mode, output, *, resume_path=None, resume_text=None, url=None
             if resume_text is None:
                 raise ValueError("Pass resume_text or start Jobbird with --resume.")
             if mode == "rank":
+                from . import coach
                 if openings_path is not None:
                     openings = _read_input(openings_path, json_list=True)
                 report = {"mode": mode, "source": "supplied", "ranking": priority.RANKING,
                           "errors": []}
                 weight = research.configure(report, feedback_path, feedback)
                 report["jobs"] = shortlist.rank(resume_text, openings, weight=weight)
+                report["trends"] = coach.trends(report["jobs"])
             else:
                 if saved_path is not None:
                     saved = _read_input(saved_path, json_list=True)
@@ -357,6 +465,11 @@ def review_command(mode, output, *, resume_path=None, resume_text=None, url=None
 
 
 def _render(report):
+    if report["mode"] in ("practice", "pipeline"):
+        if report.get("errors"):
+            return "\n".join(report["errors"])
+        from . import coach, pipeline
+        return (coach if report["mode"] == "practice" else pipeline).render(report)
     if report["mode"] == "autoresearch":
         return research.render(report)
     if report["mode"] in ("inspect", "linkedin", "prepare"):
@@ -398,6 +511,9 @@ def _render(report):
     lines.extend(f"Error | {message}" for message in report["errors"])
     if "experiment" in report:
         lines.append(research.summary(report["experiment"]))
+    if "trends" in report:
+        from . import coach
+        lines.append(coach.render_trends(report["trends"]))
     checks = report.get("form_checks")
     if checks and checks["attempted"]:
         lines.append(f"Greenhouse forms | {checks['attempted']} checked, {checks['failed']} unavailable")
@@ -487,8 +603,23 @@ def main(argv=None, *, on_report=None) -> int:
     if args.mode in ("autopilot", "profile"):
         from . import pilot
         return 2 if on_report is not None else pilot.command(args)
+    if args.mode in ("feeds", "timeline"):
+        from . import feeds, timeline
+        if on_report is not None:
+            return 2
+        return (feeds if args.mode == "feeds" else timeline).command(args)
     if args.mode in ("linkedin-lab", "hunter"):
         return _outreach(args, on_report)
+    if args.mode == "practice":
+        return guidance_command("practice", on_report or output, demo=args.demo, resume_path=args.resume,
+                                title=args.title, text_path=args.text,
+                                minutes=int(args.minutes) if args.minutes is not None else None)
+    if args.mode == "pipeline":
+        if args.compare_cv is not None:
+            from . import receipts
+            return 2 if on_report is not None else receipts.command(args)
+        return guidance_command("pipeline", on_report or output, demo=args.demo,
+                                records_path=args.records, as_of=args.as_of)
     if args.mode == "scout":
         return scout_command(on_report or output, resume_path=args.resume, index=args.index,
                              limit=args.limit, crawl=args.crawlee)

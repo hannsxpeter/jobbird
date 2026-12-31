@@ -174,6 +174,27 @@ JSON. Choose a writable directory for local history.
 The server has no listening port. Tool calls cannot select a local file.
 Clients requiring hosted HTTPS connectors can use the web workflow instead.
 
+## Interview practice and application updates
+
+The additional feeds, CV file comparison and private timeline are available
+in the [local commands](local.md) only. These MCP tools cannot start a feed
+request, open CV files for comparison or read or write a timeline.
+
+A chat-only assistant can follow [the portable instructions](../skills/jobbird/SKILL.md)
+to rehearse an interview or review a list of stages. For repeatable local
+results, use [these examples](next-steps.md). A chat provider may keep
+the information you share.
+
+| MCP tool | What to supply | What to expect |
+| --- | --- | --- |
+| `practice_interview` | `resume_text`, `title`, `job_text` and optionally `minutes` (10, 20 or 45) | A time budget and practice questions, including gaps to address honestly. |
+| `review_pipeline` | `records` with anonymous IDs and stages, optionally `as_of` in YYYY-MM-DD format | Upcoming checks, uncertain attempts and a breakdown by stage and channel. |
+
+Neither tool uses a startup resume or reads a file path. Keep raw
+Autopilot reports on the local CLI. `rank_jobs` and `scout_jobs` return
+`trends` for their displayed lists. Explain the sample size and exclusions
+before recommending a skill to work on.
+
 ## Job and form review
 
 Use [LinkedIn searches and application review](review.md) without a mail

@@ -16,6 +16,7 @@ account setup in Jobbird.
   optional mail alerts, [recurring searches](assistants.md#repeat-a-search)
   and connecting Jobbird tools to a compatible assistant.
 - [Local setup](local.md) explains how to run Jobbird on your computer.
+- [Check recent listings](platforms.md#check-recent-listings) on Arbeitnow and Remotive.
 - [Search coverage](platforms.md) explains how general web searches and
   targeted board checks work together.
 - [Remote jobs and saved employer lists](boards.md) covers the remote feed,
@@ -29,6 +30,12 @@ account setup in Jobbird.
 - [Write one personal email](cold-email.md) or [practice LinkedIn and check a work email with Hunter](outreach.md).
 - [Apply and track submissions](assisted-apply.md) explains approval, optional automatic runs,
   duplicate checks, employer cooldowns and supported sites.
+
+## After your shortlist
+
+- [Try interview practice, review a CV version or check upcoming dates](next-steps.md).
+- [Keep a private timeline](next-steps.md#keep-a-private-timeline) of applications, interviews and offers.
+- [How Jobbird compares with other projects](project-comparison.md) separates the ideas in this release from possible improvements.
 
 ## Understand the project
 

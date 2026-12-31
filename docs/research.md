@@ -1,16 +1,22 @@
 # Why Jobbird works this way
 
 The question behind Jobbird is simple. Which openings are worth a closer
-look today?
+look today? For the 2.5 review of search, coaching, tracking and forms,
+see [the project comparison](project-comparison.md).
 
 | What we examined | What Jobbird takes from it |
 | --- | --- |
 | [Sellbird](https://github.com/ethanplusai/sellbird/tree/b9787e43dd06f75fb000b42aab8cd611fd93abb4) runs discovery locally and gives a person a review step before outreach. | A resume or a saved watchlist guides discovery. The review queue becomes a shortlist. The user can request [a cold email in chat](cold-email.md). |
 | [JobSpy](https://github.com/speedyapply/JobSpy) supports multi-board searches and [MCP](https://github.com/speedyapply/JobSpy/blob/main/mcp/README.md). | Keep the command line usable on its own. Use the same report in chat and in tools. |
-| [JobOps](https://github.com/DaKheera47/job-ops) combines discovery with resume editing, fit scoring and tracking. | Focus on discovery. Show the words that affected ranking. Leave interview odds and resume edits out. |
+| [JobOps](https://github.com/DaKheera47/job-ops) combines discovery with resume editing, fit scoring and tracking. | Explain what affected ranking. Keep a local CV draft separate from the approved document. Report evidence gaps without estimating a hiring probability. |
 
 ## What the sources can tell us
 
+- [Arbeitnow](https://www.arbeitnow.com/blog/job-board-api) and
+  [Remotive](https://github.com/remotive-com/remote-jobs-api) offer
+  public listings. [Use a date limit](platforms.md#check-recent-listings)
+  to narrow a batch. A recent feed date cannot confirm that an employer
+  still accepts applications. Remotive publishes with a 24-hour delay.
 - [Himalayas](https://himalayas.app/docs/remote-jobs-api) offers public
   remote job search across employers. Use generic role names, preserve its
   listing link and credit the source. Feeds can lag employer changes.
@@ -89,11 +95,16 @@ does not assign an interview probability or a universal ATS score.
 [Agent Reach](review.md#agent-reach) can provide public job listings and
 posts through its existing CLI. Its public route uses the same web index
 as Jobbird. We keep the original ranking, deduplication and employer checks.
-The applicant controls submission through the employer's own form.
+Applicants choose which sites or email recipients can receive their CV.
 Our [comparison of application tools](assisted-apply.md#what-we-learned-from-other-projects)
 explains how Jobbird handles approval and uncertain results across hosted forms.
 
 ## What can we learn from a shortlist?
+
+[Recurring gaps](next-steps.md#spot-repeated-gaps) count missing skill
+evidence across distinct qualifying openings. This gives you a place to
+start reviewing your experience. It never changes the ranking.
+
 
 [Karpathy's experiment loop](https://github.com/karpathy/autoresearch)
 gave us a way to compare a small change against a fixed baseline.

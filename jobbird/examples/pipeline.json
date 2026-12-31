@@ -1,0 +1,11 @@
+[
+  {"id": "A1", "stage": "submitted", "date": "2030-04-05", "channel": "form"},
+  {"id": "A2", "stage": "sent", "date": "2030-04-11", "channel": "email"},
+  {"id": "A3", "stage": "uncertain", "date": "2030-04-10", "channel": "form"},
+  {"id": "A4", "stage": "interview", "date": "2030-04-09", "next_date": "2030-04-14", "channel": "manual"},
+  {"id": "A5", "stage": "offer", "date": "2030-04-08", "next_date": "2030-04-11", "channel": "manual"},
+  {"id": "A6", "stage": "rejected", "date": "2030-04-10", "channel": "form"},
+  {"id": "A7", "stage": "withdrawn", "date": "2030-04-10", "channel": "email"},
+  {"id": "A8", "stage": "submitted", "date": "2030-04-01", "next_date": "2030-04-23", "channel": "form"},
+  {"id": "A9", "stage": "interview", "date": "2030-04-12", "next_date": "2030-04-12", "channel": "manual"}
+]

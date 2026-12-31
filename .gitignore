@@ -23,6 +23,11 @@ plan.json
 autopilot.json
 dna.json
 jobbird-report*
+jobbird-latest*.json
+timeline*.json
+feeds*.json
+pipeline*.json
+!jobbird/examples/pipeline.json
 *.xlsx
 *.csv
 private/

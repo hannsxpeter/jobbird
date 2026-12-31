@@ -36,6 +36,39 @@ link automatically. Use the employer's own hiring page for confirmation.
 For a mix of web results, remote jobs and LinkedIn hiring posts, use
 [`watch --once`](assistants.md#repeat-a-search).
 
+## Check recent listings
+
+Use the local `feeds` command to try two more sources. Choose either
+`--source` option or include both. In this example, keep listings dated
+within seven days.
+
+```sh
+python3 -m jobbird feeds "$HOME/Documents/resume.docx" --source arbeitnow --source remotive --max-age 7
+```
+
+- [Arbeitnow](https://www.arbeitnow.com/blog/job-board-api) collects
+  jobs from employer boards. Its creation date may differ from the date
+  on the employer's posting.
+- [Remotive](https://github.com/remotive-com/remote-jobs-api) lists remote
+  work. Its public results are delayed by 24 hours. Limit checks to
+  four per day. Keep the Remotive credit and original listing link.
+  Don't redistribute its listings to other job boards.
+
+This command makes one request per selected source. Each site sees
+your network request. Your role, search filters and resume stay on your
+computer. Jobbird checks the returned batch locally. With an age limit,
+listings without a usable date are left out. A missing match only tells
+you about that batch. Choose an age of 1 to 365 UTC calendar days.
+Jobbird alternates between the newest matches from each source and
+ranks up to 50. It shows 10 by default. Use `--limit` for 1 to 50.
+Check each source's status even when the other returns matches.
+
+Look up the vacancy on the employer's site and
+check location restrictions before you apply.
+
+These sources are separate from `scout`, `watch` and Autopilot.
+Running `feeds` never changes your schedule or submission permissions.
+
 ## Verify the shortlist with Crawlee
 
 ```sh

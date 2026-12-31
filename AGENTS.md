@@ -43,9 +43,17 @@ searches or schedules. Test Hunter with fictional, mocked calls only.
   Test only fictional employers with intercepted browser and API requests.
 - Keep discovery open to any public site. Limit direct network reads to
   the supported search services and public board APIs during discovery.
+  Only a local `feeds` request may read the selected Arbeitnow and Remotive
+  listings. Send no search terms. Never follow results or enroll these
+  sources in an existing search or plan.
   Only the applicant workflow can verify a canonical public Workday job
   on an approved tenant or access a supported hosted form. Mock network
   access in tests. Keep profiles, history and actual search results out of commits.
+- Practice and pipeline reports are offline and read-only. Never count
+  emailed CVs as confirmed applications. Skill trends cannot change fit
+  scores or application eligibility. Keep CV comparisons local. Only
+  explicit local `timeline` imports and records may save timeline
+  events. Never use these events to authorize, retry or block submissions.
 - Update the example, docs and tests when changing a command or config field.
 
 ## Checks
@@ -55,6 +63,8 @@ searches or schedules. Test Hunter with fictional, mocked calls only.
 ```sh
 python3 -m unittest discover -s tests -v
 python3 -m jobbird demo --json
+python3 -m jobbird practice --demo --json
+python3 -m jobbird pipeline --demo --json
 python3 -m jobbird autopilot demo --json
 python3 -m jobbird autoresearch --demo --json
 python3 -m jobbird linkedin-lab message --demo --json
@@ -70,6 +80,8 @@ python -m pip install '.[mcp,pdf,apply,crawl]'
 python -m playwright install chromium --only-shell
 python -m unittest discover -s tests -v
 jobbird demo --json
+jobbird practice --demo --json
+jobbird pipeline --demo --json
 jobbird autopilot demo --json
 jobbird profile --help
 jobbird autoresearch --demo --json
@@ -80,6 +92,8 @@ jobbird hunter pattern --demo --json
 jobbird apply --help
 jobbird applications --help
 jobbird scout --help
+jobbird feeds --help
+jobbird timeline --help
 jobbird-mcp --help
 git diff --check
 ```

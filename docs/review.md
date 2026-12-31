@@ -98,6 +98,31 @@ a single question. Jobbird counts that question once. Treat classifications
 as suggestions. Read the actual wording before making decisions about
 work authorization, compensation, consent and voluntary disclosures.
 
+### Work through a longer form
+
+For `inspect` and `prepare`, add the page and entry number when you
+know them. Two fields both called “Start date” can belong to different
+jobs. These fictional rows help Jobbird keep them apart.
+
+```json
+[
+  {"label": "Start date", "page": 2, "section": "employment", "repeat": 1, "required": true, "answered": true},
+  {"label": "Start date", "page": 2, "section": "employment", "repeat": 2, "required": true, "answered": false},
+  {"label": "Degree", "page": 3, "section": "education", "repeat": 1, "changed": true}
+]
+```
+
+Use `page` and `repeat` numbers from 1 to 100. Set `section` to
+`employment` or `education`. Mark a blank with `answered: false` and an
+edit since your last review with `changed: true`. Omit flags when you
+don't know. Never include the answer itself.
+
+Use the checklist to look up the second start date and review the changed
+degree field before you continue. Jobbird cannot see later pages, confirm
+that an answer is correct or automatically detect edits to a live form.
+Use only the basic labels, types and required flags for ranking jobs
+or rehearsing LinkedIn questions.
+
 ## LinkedIn without email
 
 ```sh

@@ -121,7 +121,17 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                     tools = {t.name: t for t in (await client.list_tools()).tools}
                     self.assertEqual(set(tools), {"search_jobs", "demo_jobs", "discover_jobs",
                                                   "inspect_job", "linkedin_scout", "rank_jobs", "watch_jobs", "autoresearch",
-                                                  "prepare_application", "scout_jobs", "profile_dna"})
+                                                  "prepare_application", "scout_jobs", "profile_dna",
+                                                  "practice_interview", "review_pipeline"})
+                    practice = tools["practice_interview"].input_schema
+                    self.assertEqual(set(practice["properties"]), {"resume_text", "title", "job_text", "minutes"})
+                    self.assertEqual(set(practice["required"]), {"resume_text", "title", "job_text"})
+                    self.assertEqual(practice["properties"]["minutes"]["default"], 20)
+                    pipeline = tools["review_pipeline"].input_schema
+                    self.assertEqual(set(pipeline["properties"]), {"records", "as_of"})
+                    self.assertEqual(pipeline["required"], ["records"])
+                    self.assertEqual(pipeline["properties"]["records"]["maxItems"], 500)
+                    self.assertIn("required channel", tools["review_pipeline"].description)
                     profile = await client.call_tool("profile_dna", {
                         "resume_text": "Systems Analyst\nSkills\nSQL", "roles": ["Project Manager"]})
                     self.assertFalse(profile.is_error)
@@ -135,6 +145,8 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                                                     "url": "https://www.linkedin.com/jobs/view/123/"}]}})
                     self.assertFalse(scouted.is_error)
                     self.assertEqual(scouted.structured_content["jobs"][0]["application"]["mode"], "verify")
+                    from jobbird import coach
+                    self.assertEqual(scouted.structured_content["trends"], coach.trends(scouted.structured_content["jobs"]))
                     prompts = {p.name: p for p in (await client.list_prompts()).prompts}
                     for name, rules in {
                         "hunter_contact": ("Email Finder", "Domain Search", "Email Verifier", "Email Count",
@@ -225,11 +237,13 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(decision["route"], "email")
                     self.assertEqual(decision["priority"], "opportunistic")
                     self.assertEqual(ranked.structured_content, json.loads(ranked.content[0].text))
+                    self.assertEqual(ranked.structured_content["trends"], coach.trends(ranked.structured_content["jobs"]))
                     self.assertNotIn("resume_path", tools["rank_jobs"].input_schema["properties"])
                     demo = await client.call_tool("demo_jobs", {})
                     self.assertFalse(demo.is_error)
                     self.assertTrue(demo.structured_content["sample"])
                     self.assertTrue(demo.structured_content["jobs"])
+                    self.assertNotIn("trends", demo.structured_content)
                     self.assertEqual(json.loads(demo.content[0].text), demo.structured_content)
                     failed = await client.call_tool("search_jobs", {"new_only": True, "limit": 1})
                     self.assertTrue(failed.is_error)

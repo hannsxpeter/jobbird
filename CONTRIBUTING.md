@@ -22,3 +22,15 @@ Use fictional browser and API fixtures with intercepted traffic. Show that
 cancellation, concurrent runs, changed answers and uncertain outcomes cannot
 cause an extra submission. Test the company cooldown across providers.
 Keep ordinary search, `watch` and MCP independent of browser actions.
+
+When changing interview practice, trends or pipeline review, compare
+the [offline examples](docs/next-steps.md) with the corresponding MCP
+reports. Verify that a local Autopilot report produces a read-only
+review, the email and form outcomes stay distinct, and new summaries
+leave the order of ranked jobs unchanged.
+
+For `feeds`, intercept both hosts and check that the selected source
+receives only the fixed request. For `timeline`, use a disposable home
+directory and reimport the same report after a later outcome. Check that
+the entry survives once and that the application ledger stays untouched.
+Keep long-form checklists independent of the automated form controls.

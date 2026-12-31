@@ -127,7 +127,7 @@ jobbird rank resume.txt openings.json --feedback feedback.json
 jobbird watch resume.txt --once --feedback feedback.json
 ```
 
-`rank` is offline. [Watch](README.md#run-automatically) checks public
+`rank` is offline. [Watch](docs/assistants.md#repeat-a-search) checks public
 sources. `search` and `discover` also accept `--feedback`. Each pass reads
 the file again and reports the experiment. Invalid feedback stops the pass
 before any provider query. Omit the flag to return to ordinary ordering.

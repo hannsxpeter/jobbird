@@ -15,6 +15,10 @@ flowchart TD
   P --> E
   E -->|Applicant confirms| W["New CV draft"]
   W -->|Review new version| U
+  CV -->|Local matching only| B["Extra leads ranked by fit and effort"]
+  U -->|One request per source| Z["Arbeitnow or Remotive listings"]
+  Z --> B
+  B --> Y["Applicant checks the employer and decides"]
   Q --> V["Check employer posting"]
   V --> T["Hiring company and current needs"]
   U -->|Approve exact employer queries| T
@@ -67,12 +71,63 @@ A search, assistant prompt or MCP call cannot grant permission. One-off
 | Compare supplied jobs offline | `rank` | `rank_jobs` |
 | Check a link and application form | `inspect` | `inspect_job` |
 | Review application materials | `prepare` | `prepare_application` |
+| Practice for an interview | `practice` | `practice_interview` uses supplied text |
+| Review application stages | `pipeline` | `review_pipeline` uses anonymous rows |
 | Test preferences offline | `autoresearch` | `autoresearch` |
 | Fictional shortlist | `demo` | `demo_jobs` |
 
 The four MCP prompts are `application_draft`, `cold_email`, `linkedin_lab`
 and `hunter_contact`. They guide the assistant. The local commands
-`autopilot`, `linkedin-lab`, `hunter`, `apply` and `applications` have no MCP tool.
+`autopilot`, `linkedin-lab`, `hunter`, `apply`, `applications`, `feeds`
+and `timeline` have no MCP tool. File comparisons also stay local.
+
+## From a shortlist to an interview
+
+The [offline tools](next-steps.md) reuse information the person already
+has. Running a report never schedules an action. The only link back to
+an application is a decision the applicant makes.
+
+```mermaid
+flowchart LR
+  A["Verified openings or saved list"] --> B["Scout or rank"]
+  B --> C["Fit and gaps for each job"]
+  C --> D["Repeated gaps on the displayed list"]
+  E["CV and one posting"] --> F["Practice interview"]
+  F --> G["Questions and examples to rehearse"]
+  D --> H["Applicant reviews evidence"]
+  G --> H
+  I["One local Autopilot report"] -->|CLI only| J["Pipeline review"]
+  K["Anonymous stage list"] --> J
+  J --> L["Check receipts, dates and next steps"]
+  I -->|Explicit import| M["Private timeline"]
+  N["Applicant records a change"] --> M
+  M --> O["Outcomes by channel and next checks"]
+  P["Selected CV"] -->|Compare version label| J
+  Q["Visible form fields"] --> R["Checklist for manual answers"]
+```
+
+- [CLI](../jobbird/cli.py) and [MCP](../jobbird/mcp.py) use the same
+  [coaching code](../jobbird/coach.py). `rank` and `scout` summarize the
+  displayed subset after ranking. The summary never changes eligibility,
+  scores, order or the list sent to the application runner.
+- `practice` uses [the same requirement checks](../jobbird/suitability.py)
+  on one supplied posting. The report uses recognized labels and questions.
+  It cannot confirm an applicant's experience or edit Profile DNA.
+- [Pipeline review](../jobbird/pipeline.py) accepts the applicant's
+  snapshot. The CLI can also read a saved Autopilot report. It never
+  opens the application ledger, sends reminders or schedules retries.
+  A sent email can still lack employer confirmation. The [optional CV comparison](../jobbird/receipts.py)
+  checks the version label from the report.
+- The [timeline](../jobbird/timeline.py) projects a saved run into anonymous
+  stages on explicit import. The applicant records later events. It uses
+  the same stage and due date rules as pipeline review.
+- [Form review](../jobbird/review.py) adds a checklist to `inspect` and
+  `prepare`. A group of questions cannot authorize an answer or a submission.
+- [Feed tests](../tests/test_feeds.py) intercept the two public endpoints.
+  [Timeline tests](../tests/test_timeline.py) use a temporary home, and
+  [checklist tests](../tests/test_form_guide.py) cover repeated entries.
+  [Integration tests](../tests/test_guidance.py) check CLI and MCP access. [Interview and trend tests](../tests/test_coach.py)
+  and [pipeline tests](../tests/test_pipeline.py) cover the individual reports.
 
 ## How the parts connect
 
@@ -140,6 +195,9 @@ and `hunter_contact`. They guide the assistant. The local commands
 
 | Boundary | What happens |
 | --- | --- |
+| Interview practice and pipeline | The new reports are computed on demand. They write no profile, settings or application records. MCP accepts inline inputs for these tools. The chat host can retain what it receives. |
+| Optional listings | [Feeds](../jobbird/feeds.py) fetches one batch per selected provider. Role matching and age filters run locally. No feed request carries a CV, a role or personal details. |
+| Timeline | The local [history command](next-steps.md#keep-a-private-timeline) stores anonymous stage changes separately. No background import. The application ledger and duplicate checks are independent. |
 | Search history | [Selection](../jobbird/search.py) stores keys for returned jobs in `.jobbird/history.sqlite3` beside the resume or configuration for `search`, `discover` and `watch`. A failed report write rolls back. `scout` and `rank` skip history. Supplemental chat results need the host's own history. |
 | Autopilot | Private settings, enrollment, pacing, Profile DNA, confirmed details and reports live in `~/.jobbird/autopilot/`. See [data and controls](autopilot.md#data-and-controls) for what leaves the device. |
 | Connected services | The host reads [mail alerts](assistants.md#job-alerts-and-recruiter-emails) only on request. [Hunter](outreach.md) requires separate permission for a lookup. LinkedIn practice runs offline. |
