@@ -1,6 +1,6 @@
 """Read-only posting checks and LinkedIn research. Result links are never fetched."""
 
-from . import boards, fit, forms, links, priority, resume, scout
+from . import boards, fit, forms, links, preparation, priority, resume, scout
 from .config import Board
 
 
@@ -82,7 +82,12 @@ def _validate_text(text):
         raise ValueError("Use 1 to 100000 characters of public posting text.")
 
 
-def inspect_job(url, *, resume_text=None, job_text=None, fields=None):
+def inspect_job(url, *, resume_text=None, job_text=None, fields=None, prepare=False, letter_text=None):
+    if prepare and (not isinstance(resume_text, str) or not resume_text.strip()):
+        raise ValueError("Pass resume_text or start Jobbird with --resume.")
+    if letter_text is not None and (not isinstance(letter_text, str) or not letter_text.strip()
+                                    or len(letter_text) > 100000):
+        raise ValueError("Use 1 to 100000 characters for the cover letter.")
     info = links.identify(url)
     skills = resume.resume_skills(resume_text) if resume_text is not None else None
     if job_text is not None:
@@ -99,6 +104,11 @@ def inspect_job(url, *, resume_text=None, job_text=None, fields=None):
             report.get("title", ""), text, provider=info["provider"], location=report.get("location", ""),
             status="open" if report["source"] == "public_board" else "unverified",
             skills=report["skills"], questions=report["form"]["questions"] or None)
+        if prepare:
+            report["mode"] = "prepare"
+            # Only the canonical employer board page may be offered for handoff.
+            report.pop("posting_url", None)
+            report["preparation"] = preparation.prepare(report, resume_text, letter_text=letter_text, job_text=text)
         return report
 
     if supplied or info["kind"] != "job" or info["provider"] not in ("greenhouse", "lever", "ashby"):
@@ -119,14 +129,16 @@ def inspect_job(url, *, resume_text=None, job_text=None, fields=None):
     return finish(job.description)
 
 
-def linkedin(resume_text, saved=None, *, offline=False, limit=5, index_hits=None):
+def linkedin(resume_text, saved=None, *, offline=False, limit=5, index_hits=None, use_reach=False):
     """Use public search by default. Explicit inputs and offline mode never call a provider."""
+    if use_reach and (offline or saved is not None or index_hits is not None):
+        raise ValueError("Choose Agent Reach or an offline source.")
     if index_hits is not None and (saved is not None or offline):
         raise ValueError("Choose either assistant search results or offline review.")
     if saved is None and not offline:
         profile = resume.infer(resume_text)
         return scout.find(profile, resume.resume_skills(resume_text), person=fit.profile(resume_text),
-                          limit=limit, index_hits=index_hits)
+                          limit=limit, index_hits=index_hits, use_reach=use_reach)
     if saved is None:
         saved = []
     if not isinstance(saved, list) or len(saved) > 25:

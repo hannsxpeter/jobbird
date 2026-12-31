@@ -39,6 +39,24 @@ def _priority(preference, minutes):
 
 
 _RESUME = r"(?:r[ée]sum[ée]s?|cv|curriculum vitae)"
+_LETTER_VERB = r"(?:include|upload|attach|provide|submit|send)"
+_LETTER_PHRASE = re.compile(
+    r"\b(?:no\s+|"
+    r"(?:(?:do\s+not|don't|never|not|may|can|must|please)(?:\s+(?:need|have)\s+to)?\s+|"
+    rf"to[ \t]*\r?\n[ \t]*|^){_LETTER_VERB}\s+)?"
+    rf"(?:(?:a|your)\s+)?(?:{_RESUME}\s+(?:and|or)\s+(?:(?:a|your)\s+)?)?"
+    r"(?:(?:brief|short)\s+)?(?:cover(?:\s+|-)?letters?|letter\s+of\s+(?:interest|motivation))"
+    r"(?:\s+(?:(?:is|are)\s+)?(?:not\s+)?(?:required|mandatory|optional|needed|accepted))?\b",
+    re.M)
+
+
+def _letter_lines(text):
+    # Join only within a letter instruction. A heading ending in "submit"
+    # must not swallow the separate instruction on the next line.
+    text = text.casefold().replace("\u2019", "'")
+    return _LETTER_PHRASE.sub(lambda match: " ".join(match[0].split()), text)
+
+
 _EMAIL = re.compile(
     r"\b(?:apply (?:by|via|through) e-?mail(?:ing)?|"
     r"applications? (?:(?:must be |are )?(?:submitted|accepted) )?(?:by|via) e-?mail|"
@@ -191,7 +209,7 @@ def _clauses(text):
 def _posting(description):
     # Keep route-specific work separate. Unqualified requirements apply to all.
     evidence = defaultdict(_Evidence)
-    text = re.sub(r"(?<!\S)[^@\s]+@[\w.-]+\b", "@address", description.casefold())
+    text = re.sub(r"(?<!\S)[^@\s]+@[\w.-]+\b", "@address", _letter_lines(description))
     for part, alternative in _clauses(text):
         methods = list(_routes(part))
         route = methods[0] if methods else None
@@ -237,7 +255,9 @@ def _form(questions):
         else:
             default = ("portfolio" if kind == "portfolio" else
                        "written answer" if q["types"] == ["textarea"] else "short answer")
-            task = next((key for key, pattern in _TASKS.items() if pattern.search(label)), default)
+            # Only the form's classified letter field can require a letter.
+            task = next((key for key, pattern in _TASKS.items()
+                         if key != "cover letter" and pattern.search(label)), default)
         data.steps[task] += 1
         if task == "assessment":
             data.assessments.extend(span for name, span in _times(label) if name == "assessment")

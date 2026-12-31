@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from time import sleep
 
-from . import boards, links, priority, resume, signals, webindex
+from . import boards, links, priority, reach, resume, signals, webindex
 
 
 _KINDS = ("job", "post")
@@ -50,40 +50,49 @@ def _rank(rows, title, kind, skills, today, excluded, person):
     return sorted(dated, key=lambda lead: (priority.key(lead["decision"]), -lead["matches"]))
 
 
-def find(profile, skills, *, person=None, limit=5, index_hits=None):
+def find(profile, skills, *, person=None, limit=5, index_hits=None, use_reach=False):
     """Check the two sources independently for the primary inferred role."""
     if type(limit) is not int or not 1 <= limit <= 100:
         raise ValueError("Use an integer limit from 1 to 100.")
+    if type(use_reach) is not bool:
+        raise ValueError("Use a boolean for use_reach.")
+    if use_reach and index_hits is not None:
+        raise ValueError("Choose either Agent Reach or supplied public search results.")
     title = profile.titles[0]
     if title not in resume.ROLE_TITLES:
         raise ValueError("Use a supported role.")
     today = datetime.now(timezone.utc).date()
     supplied = _validate_hits(index_hits) if index_hits is not None else None
+    if use_reach:
+        source, name, lookup = "agent_reach", "Agent Reach", reach.lookup
+    else:
+        source, name, lookup = "exa", "Exa", webindex.lookup
     report = {
-        "mode": "linkedin", "role": title, "source": "assistant_index" if supplied is not None else "exa",
+        "mode": "linkedin", "role": title, "source": "assistant_index" if supplied is not None else source,
         "searches": links.searches(profile.titles), "verified": False, "coverage": {},
         "leads": [], "errors": [],
     }
     batches = {}
-    limited = False
+    stopped = False
     for kind in _KINDS:
         coverage = report["coverage"][kind] = {"status": "skipped", "accepted": 0}
-        if limited:
+        if stopped:
             continue
         if kind == "post" and supplied is None:
             # Space the two searches on Exa's shared free service. Never retry.
             sleep(7)
         try:
-            batches[kind] = supplied if supplied is not None else webindex.lookup(title, kind)
+            batches[kind] = supplied if supplied is not None else lookup(title, kind)
         except webindex.RateLimited:
-            report["errors"].append(f"Exa rate limit during {kind} search. Stopped public index requests.")
+            report["errors"].append(f"{name} rate limit during {kind} search. Stopped public index requests.")
             coverage["status"] = "rate_limited"
-            limited = True
+            stopped = True
             continue
         except (boards.BoardError, OSError) as exc:
             reason = str(exc) if isinstance(exc, boards.BoardError) else "Search unavailable"
-            report["errors"].append(f"Exa {kind} search | {reason}")
+            report["errors"].append(f"{name} {kind} search | {reason}")
             coverage["status"] = "failed"
+            stopped = isinstance(exc, reach.Stopped)
             continue
 
     # One query can surface a copy of a listing from the other. A closure

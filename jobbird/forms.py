@@ -23,6 +23,13 @@ _NAMES = {
     "first_name": "contact", "last_name": "contact", "preferred_name": "contact",
     "email": "contact", "phone": "contact", "location": "contact",
 }
+_LETTER = r"(?:cover[ -]?letters?|letter of (?:interest|motivation))"
+_ANNOTATION = r"(?:required|mandatory|optional|\.?(?:pdf|docx?|rtf|txt|odt)(?: only)?)"
+_LETTER_FIELD = re.compile(
+    r"(?:(?:please )?(?:upload|attach|provide|submit|paste|include) )?"
+    rf"(?:your |a )?(?:brief |short )?{_LETTER}(?: here)?"
+    rf"(?: ?\({_ANNOTATION}(?:(?:, ?| ?/ ?| or ){_ANNOTATION}){{0,4}}\)){{0,2}}")
+_GENERIC_FIELD = re.compile(r"(?:additional |supporting )?(?:file|document|attachment|text)")
 
 
 def _rows(value, limit=_MAX_QUESTIONS):
@@ -61,7 +68,7 @@ def _kind(label, types):
         return "work_authorization"
     if re.search(r"\b(salary|compensation|pay|hourly rate|remuneration)\b", text):
         return "compensation"
-    if re.search(r"\b(cover[ -]?letter|letter of (?:interest|motivation))\b", text):
+    if re.search(rf"\b{_LETTER}\b", text):
         return "cover_letter"
     if re.search(r"\b(r[ée]sum[ée](?! work)|cv|curriculum vitae)\b", text):
         return "resume"
@@ -81,8 +88,23 @@ def _kind(label, types):
     return "other"
 
 
+def _letter_kind(label, types):
+    # A question about a letter or a choice of uploads is not a letter field.
+    if all(control in ("file", "textarea") for control in types):
+        text = label.casefold().strip(" *:.")
+        if _LETTER_FIELD.fullmatch(text):
+            return "cover_letter"
+        # A named Greenhouse control can supply the kind behind a generic label.
+        if types and _GENERIC_FIELD.fullmatch(text):
+            return "cover_letter"
+    return "document" if "file" in types else "screening"
+
+
 def _item(label, required, types, kind=None):
-    return {"label": label, "kind": kind or _kind(label, types),
+    kind = kind or _kind(label, types)
+    if kind == "cover_letter":
+        kind = _letter_kind(label, types)
+    return {"label": label, "kind": kind,
             "required": _flag(required), "types": types}
 
 

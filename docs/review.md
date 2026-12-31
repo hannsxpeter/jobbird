@@ -120,6 +120,50 @@ when the published date is missing. An unknown date stays unknown.
 miss private or recent posts and include expired jobs. Use the chat skill
 to check employer pages and search other titles or regions.
 
+### Agent Reach
+
+If [Agent Reach](https://github.com/Panniantong/Agent-Reach) is already
+installed, you can choose it for public search. Jobbird also works without
+it. Run `agent-reach channels` to check that your version offers LinkedIn
+`jobs` with the `public-web` backend and `web search` with `exa`. We
+tested the local CLI format in version 1.6.1.
+
+```sh
+python3 -m jobbird linkedin resume.txt --agent-reach
+python3 -m jobbird watch resume.txt --agent-reach --once
+jobbird-mcp --resume resume.txt --agent-reach
+```
+
+Jobbird uses the `agent-reach` executable on your PATH. Use a trusted local
+installation. For a data analyst, the two fixed searches are equivalent to
+the following commands. Jobbird supplies the inferred role automatically.
+
+```sh
+agent-reach linkedin jobs "Data Analyst" --backend public-web --limit 10
+agent-reach web search 'site:linkedin.com/posts "Data Analyst" "hiring"' --backend exa --limit 10
+```
+
+The [job channel](https://github.com/Panniantong/Agent-Reach/blob/6b0b283ef90c6078ba1e49d84bfd8b1b24b05722/agent_reach/channels/linkedin.py)
+covers listings. The separate web query looks for hiring posts.
+[Public search](https://github.com/Panniantong/Agent-Reach/blob/6b0b283ef90c6078ba1e49d84bfd8b1b24b05722/agent_reach/runtime/public_web.py)
+routes through the [web channel](https://github.com/Panniantong/Agent-Reach/blob/6b0b283ef90c6078ba1e49d84bfd8b1b24b05722/agent_reach/channels/web.py).
+Both paths rely on Exa. They share its coverage limits. Never use Agent
+Reach to retry a throttled search. Jobbird does not ask for a login,
+visit a result, use a browser session, install tools or contact anyone.
+
+Only a generic role goes into the search. Jobbird reads version 1 JSON,
+uses titles, URLs, snippets and dates for local filtering and ignores raw
+metadata. Results remain unverified. The CLI reports `source: agent_reach`
+for `linkedin` and `linkedin_source: agent_reach` for `watch`. A missing
+executable, rate limit or incompatible response can leave a search failed
+or skipped. Check both coverage entries. Watch can still return jobs from
+other sources. Remove the flag to restore the default on your next run.
+
+With MCP the server owner controls the option at startup. Supplied
+`index_hits`, `saved` or `offline` requests stay offline. On the CLI, choose
+either `--agent-reach` or an offline mode. Use the employer's verified
+posting to [prepare the application](applications.md#try-the-review).
+
 ### Read a partial search
 
 With `--json`, `coverage.job` and `coverage.post` each show a `status` and

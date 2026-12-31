@@ -12,6 +12,11 @@ results*.json
 fields*.json
 saved*.json
 posting*.txt
+[Ll]etter*.txt
+[Ll]etter*.md
+[Cc]over*.txt
+[Cc]over*.md
+application*.json
 private/
 .jobbird/
 shortlist*.json

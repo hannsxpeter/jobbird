@@ -29,9 +29,11 @@ class Candidates:
                 yield row
 
 
-def combine(report, candidates, profile, terms, person):
+def combine(report, candidates, profile, terms, person, *, use_reach=False):
     # Leave the display limit to search.select after the shared history check.
-    indexed = scout.find(profile, terms, person=person, limit=100)
+    indexed = scout.find(profile, terms, person=person, limit=100, use_reach=use_reach)
+    if use_reach:
+        report["linkedin_source"] = indexed["source"]
     report["coverage"] = indexed["coverage"]
     report["errors"].extend(indexed["errors"])
     for lead in indexed["leads"]:

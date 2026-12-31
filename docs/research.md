@@ -78,6 +78,18 @@ send hits to Jobbird for [offline ranking](review.md#use-local-mcp).
 No sign-in, LinkedIn session, automated feed reading or browser extension
 is involved.
 
+## Resume and cover letter screening
+
+[The application evidence review](applications.md) separates a randomized
+resume study from observational findings about letters and from ATS vendor
+documentation. These sources inform editing and form checks. Jobbird
+does not assign an interview probability or a universal ATS score.
+
+[Agent Reach](review.md#agent-reach) can provide public job listings and
+posts through its existing CLI. Its public route uses the same web index
+as Jobbird. We keep the original ranking, deduplication and employer checks.
+The applicant makes the final submission through the employer's own form.
+
 ## What can we learn from a shortlist?
 
 [Karpathy's experiment loop](https://github.com/karpathy/autoresearch)

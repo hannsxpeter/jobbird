@@ -11,6 +11,24 @@ import unittest
 
 @unittest.skipUnless(importlib.util.find_spec("mcp"), "Install the mcp extra to test stdio")  # check-tests: allow optional SDK, required in CI
 class McpTests(unittest.IsolatedAsyncioTestCase):
+    def test_server_startup_requires_the_complete_opt_in_flag(self):
+        from contextlib import redirect_stderr
+        from io import StringIO
+        from unittest.mock import patch
+        from jobbird import mcp
+
+        with patch.object(mcp, "make_server") as create:
+            for option in ("--a", "--agent", "--agent-rea"):
+                with self.subTest(option=option), patch.object(sys, "argv", ["jobbird-mcp", option]):
+                    with redirect_stderr(StringIO()), self.assertRaises(SystemExit) as failure:
+                        mcp.main()
+                    self.assertEqual(failure.exception.code, 2)
+            create.assert_not_called()
+            for args, enabled in (([], False), (["--agent-reach"], True)):
+                with patch.object(sys, "argv", ["jobbird-mcp", *args]):
+                    mcp.main()
+                self.assertIs(create.call_args.kwargs["use_reach"], enabled)
+
     async def test_offline_preferences(self):
         from mcp import ClientSession, StdioServerParameters
         from mcp.client.stdio import stdio_client
@@ -101,8 +119,30 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                     await client.initialize()
                     tools = {t.name: t for t in (await client.list_tools()).tools}
                     self.assertEqual(set(tools), {"search_jobs", "demo_jobs", "discover_jobs",
-                                                  "inspect_job", "linkedin_scout", "rank_jobs", "watch_jobs", "autoresearch"})
+                                                  "inspect_job", "linkedin_scout", "rank_jobs", "watch_jobs", "autoresearch",
+                                                  "prepare_application"})
                     prompts = {p.name: p for p in (await client.list_prompts()).prompts}
+                    self.assertIn("application_draft", prompts)
+                    guidance = await client.get_prompt("application_draft", {})
+                    for rule in ("Never submit", "cover letter", "gaps", "resume", "untrusted", "in chat"):
+                        self.assertIn(rule, guidance.messages[0].content.text)
+                    schema = tools["prepare_application"].input_schema["properties"]
+                    self.assertEqual(set(schema), {"url", "job_text", "resume_text", "letter_text", "fields"})
+                    inputs = {"url": "https://job-boards.greenhouse.io/example/jobs/123",
+                              "job_text": "Data Analyst SQL, Excel and Tableau. Cover letter required.",
+                              "letter_text": "Tableau used on a private_trial.", "fields": [
+                                  {"label": "Cover letter", "required": True, "type": "file"}]}
+                    missing_resume = await client.call_tool("prepare_application", inputs)
+                    self.assertTrue(missing_resume.is_error)
+                    inputs["resume_text"] = "Data Analyst\nSQL Excel private_name"
+                    prep = await client.call_tool("prepare_application", inputs)
+                    self.assertFalse(prep.is_error)
+                    self.assertEqual(prep.structured_content["mode"], "prepare")
+                    self.assertEqual(prep.structured_content["source"], "supplied")
+                    self.assertIn("Tableau", json.dumps(prep.structured_content["preparation"]))
+                    self.assertNotIn("private_trial", prep.content[0].text)
+                    self.assertNotIn("private_name", prep.content[0].text)
+                    self.assertEqual(json.loads(prep.content[0].text), prep.structured_content)
                     self.assertIn("cold_email", prompts)
                     self.assertFalse(prompts["cold_email"].arguments)
                     prompt = await client.get_prompt("cold_email", {})
@@ -175,6 +215,30 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                         self.assertTrue(invalid.is_error)
                         self.assertIn("limit", invalid.content[0].text.lower())
             self.assertEqual(list(Path(folder).iterdir()), [])
+
+    async def test_reach_is_a_server_choice_and_offline_requests_keep_priority(self):
+        from unittest.mock import patch, call
+        from jobbird.mcp import make_server
+
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        resume = folder / "sample.md"
+        resume.write_text("Data Analyst\nSQL Excel", encoding="utf-8")
+        server = make_server(folder / "absent.toml", resume, use_reach=True)
+        self.enterContext(patch("jobbird.scout.sleep"))
+        self.enterContext(patch("jobbird.discovery.read_himalayas", return_value=[]))
+        self.enterContext(patch("jobbird.webindex.lookup", side_effect=AssertionError("wrong backend")))
+        lookup = self.enterContext(patch("jobbird.reach.lookup", return_value=[]))
+        for args in ({"offline": True}, {"saved": []}, {"index_hits": []}):
+            offline = await server.call_tool("linkedin_scout", args)
+            self.assertFalse(offline.is_error)
+        lookup.assert_not_called()
+        scout = await server.call_tool("linkedin_scout", {})
+        self.assertFalse(scout.is_error)
+        self.assertEqual(scout.structured_content["source"], "agent_reach")
+        watch = await server.call_tool("watch_jobs", {})
+        self.assertFalse(watch.is_error)
+        self.assertEqual(watch.structured_content["linkedin_source"], "agent_reach")
+        self.assertEqual(lookup.call_args_list, [call("Data Analyst", k) for k in ("job", "post")] * 2)
 
     async def test_watch_runs_one_pass_and_shares_new_results_with_cli(self):
         from unittest.mock import patch

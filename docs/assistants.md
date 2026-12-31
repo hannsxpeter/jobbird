@@ -161,6 +161,23 @@ directly if local MCP is unavailable. Use `inspect_job` for public ATS
 listings, form questions and resume terms. In web chat, follow the same
 procedure in the portable skill with public search or supplied text.
 
+## Prepare an application
+
+For a selected role, call `prepare_application` with the public employer
+URL and the startup resume or redacted `resume_text`. Optional `letter_text`
+checks an existing draft. Supplying `job_text` or `fields` makes the check
+offline. Never pass answers, a file path or a private application link.
+The tool reports evidence, gaps and [what to check before submitting](applications.md).
+The `application_draft` prompt takes no arguments. It asks the host to use
+the evidence in chat to write resume edits and a letter when appropriate.
+A local resume configured at startup is not returned to the assistant.
+
+To use [Agent Reach](review.md#agent-reach), add `--agent-reach` to the
+server startup arguments. This affects the public searches in
+`linkedin_scout` and `watch_jobs`. A chat client cannot switch it on with
+tool arguments. Without a local CLI, keep using the host's public search.
+No Agent Reach connection is needed for drafting.
+
 ## Cold email drafts
 
 Ask for one [original draft](cold-email.md) after choosing a verified

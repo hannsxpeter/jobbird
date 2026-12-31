@@ -8,7 +8,8 @@ from pathlib import Path
 import sqlite3
 import sys
 
-from . import alerts, boards, config, discovery, fit, links, priority, research, resume, review, search, shortlist, watch
+from . import alerts, boards, config, discovery, fit, links, preparation, priority, research
+from . import resume, review, search, shortlist, watch
 
 
 _DEFAULT_LIMIT = object()
@@ -49,22 +50,29 @@ def _arguments(argv):
     monitor.add_argument("--limit", type=_limit, default=5, help="show 1 to 100 new jobs per check (default 5)")
     monitor.add_argument("--json", action="store_true", help="print one JSON line per check")
     inspect = commands.add_parser("inspect", help="check a posting and its form", allow_abbrev=False)
-    inspect.add_argument("url", help="public posting URL")
+    prepare = commands.add_parser("prepare", help="review materials for one job without submitting", allow_abbrev=False)
+    prepare.add_argument("resume", type=Path)
+    prepare.add_argument("--letter", type=Path, help="optional local cover letter, same formats as resume")
     inspect.add_argument("--resume", type=Path, help="optional resume to compare")
-    inspect.add_argument("--text", type=Path, help="local UTF-8 posting text, disables network")
-    inspect.add_argument("--fields", type=Path, help="JSON list of visible form labels, disables network")
+    for command in (inspect, prepare):
+        command.add_argument("url", help="public posting URL")
+        command.add_argument("--text", type=Path, help="local UTF-8 posting text, disables network")
+        command.add_argument("--fields", type=Path, help="JSON list of visible form labels, disables network")
     linkedin = commands.add_parser("linkedin", help="find public LinkedIn jobs and hiring posts", allow_abbrev=False)
     linkedin.add_argument("resume", type=Path)
     linkedin.add_argument("--offline", action="store_true", help="build manual searches without any web requests")
     linkedin.add_argument("--limit", type=_limit, default=5, help="maximum indexed leads per kind (default 5)")
     linkedin.add_argument("--saved", type=Path, help="review a JSON list of shared leads offline")
+    for command in (linkedin, monitor):
+        command.add_argument("--agent-reach", action="store_true",
+                             help="use an installed Agent Reach CLI for public index searches")
     rank = commands.add_parser("rank", help="rank supplied openings offline from a resume", allow_abbrev=False)
     rank.add_argument("resume", type=Path)
     rank.add_argument("openings", type=Path, help="JSON array of public openings")
     live.add_argument("--resume", type=Path, help="compare work examples as well as saved preferences")
     for command in (live, auto, monitor, rank):
         command.add_argument("--feedback", type=Path, help="test ranking preferences and use a validated winner")
-    for command in (demo, live, auto, inspect, linkedin, rank, lab):
+    for command in (demo, live, auto, inspect, prepare, linkedin, rank, lab):
         command.add_argument("--json", action="store_true", help="print one JSON document")
     live.add_argument("--config", type=Path, default=Path("jobbird.toml"), help="default jobbird.toml")
     for command in (live, auto):
@@ -110,7 +118,8 @@ def _render_review(report):
     lines = ["Jobbird | " + report["mode"]]
     lines.extend("Error | " + message for message in report["errors"])
     if "coverage" in report:
-        source = "Exa web search" if report["source"] == "exa" else "Assistant web results"
+        source = {"exa": "Exa web search", "agent_reach": "Agent Reach via Exa",
+                  "assistant_index": "Assistant web results"}[report["source"]]
         lines.append(f"{report['role']} | {source} | Unverified. Check the employer posting.")
         for kind, section in report["coverage"].items():
             label = "Jobs" if kind == "job" else "Hiring posts"
@@ -132,7 +141,16 @@ def _render_review(report):
         for lead in report["leads"]:
             lines.extend(["", f"#{lead['rank']} {lead['kind']} | {lead['url']}",
                           *_terms(lead["skills"]), *priority.describe(lead["decision"])])
-    if "link" in report:
+    if "preparation" in report:
+        plan, decision = report["preparation"], report["decision"]
+        lines.append("Application review | Nothing submitted")
+        if "title" in report:
+            lines.append(" | ".join(filter(None, [report["title"], report["location"]])))
+        lines.append(f"Fit | {decision['fit'].capitalize()} | {decision['fit_reason']}")
+        if plan["state"] != "stop" and decision["route"] != "unknown":
+            lines.append("Route | " + decision["route"].replace("_", " "))
+        lines.extend(preparation.describe(plan))
+    elif "link" in report:
         info, form = report["link"], report["form"]
         lines.extend([info["provider"] + " | " + report["source"], info["url"]])
         if "title" in report:
@@ -155,7 +173,7 @@ def _render_review(report):
 def review_command(mode, output, *, resume_path=None, resume_text=None, url=None,
                    job_text=None, fields=None, saved=None, text_path=None, fields_path=None, saved_path=None,
                    offline=False, limit=5, index_hits=None, openings_path=None, openings=None,
-                   feedback_path=None, feedback=None):
+                   feedback_path=None, feedback=None, letter_path=None, letter_text=None, use_reach=False):
     try:
         if resume_text is None and resume_path is not None:
             resume_text = resume.read_resume(resume_path)
@@ -172,13 +190,20 @@ def review_command(mode, output, *, resume_path=None, resume_text=None, url=None
             else:
                 if saved_path is not None:
                     saved = _read_input(saved_path, json_list=True)
-                report = review.linkedin(resume_text, saved, offline=offline, limit=limit, index_hits=index_hits)
+                report = review.linkedin(resume_text, saved, offline=offline, limit=limit,
+                                         index_hits=index_hits, use_reach=use_reach)
         else:
             if text_path is not None:
                 job_text = _read_input(text_path)
             if fields_path is not None:
                 fields = _read_input(fields_path, json_list=True)
-            report = review.inspect_job(url, resume_text=resume_text, job_text=job_text, fields=fields)
+            if letter_path is not None:
+                try:
+                    letter_text = resume.read_resume(letter_path)
+                except ValueError:
+                    raise ValueError("Cannot read the letter. Use a text, Markdown, DOCX or text PDF file.") from None
+            report = review.inspect_job(url, resume_text=resume_text, job_text=job_text, fields=fields,
+                                        prepare=mode == "prepare", letter_text=letter_text)
     except (ValueError, OSError) as exc:
         message = str(exc) if isinstance(exc, ValueError) else "Cannot read an input file."
         output({"mode": mode, "errors": [message]})
@@ -192,7 +217,7 @@ def review_command(mode, output, *, resume_path=None, resume_text=None, url=None
 def _render(report):
     if report["mode"] == "autoresearch":
         return research.render(report)
-    if report["mode"] in ("inspect", "linkedin"):
+    if report["mode"] in ("inspect", "linkedin", "prepare"):
         return _render_review(report)
     if report["mode"] == "rank":
         lines = ["Jobbird | Offline comparison of supplied evidence"]
@@ -205,7 +230,8 @@ def _render(report):
         lines = [f"Jobbird watch | {checked} | "
                  f"{report['boards_succeeded']}/{report['boards_total']} boards read"]
         if coverage := report["coverage"]:
-            lines.append(f"LinkedIn via Exa | Jobs {coverage['job']['status']} | "
+            source = "Agent Reach via Exa" if report.get("linkedin_source") == "agent_reach" else "Exa"
+            lines.append(f"LinkedIn via {source} | Jobs {coverage['job']['status']} | "
                          f"Hiring posts {coverage['post']['status']}")
     else:
         lines = [f"Jobbird search | {report['boards_succeeded']}/{report['boards_total']} boards read"]
@@ -303,10 +329,11 @@ def main(argv=None, *, on_report=None) -> int:
     if args.mode == "watch":
         return watch.repeat(run, on_report or output, once=args.once, interval_hours=args.interval_hours or 24,
                             resume_path=args.resume, alerts_path=args.alerts, limit=args.limit,
-                            feedback_path=args.feedback)
-    if args.mode in ("inspect", "linkedin", "rank"):
+                            feedback_path=args.feedback, use_reach=args.agent_reach)
+    if args.mode in ("inspect", "prepare", "linkedin", "rank"):
         return review_command(args.mode, on_report or output, resume_path=args.resume,
                               openings_path=getattr(args, "openings", None), feedback_path=getattr(args, "feedback", None),
+                              letter_path=getattr(args, "letter", None), use_reach=getattr(args, "agent_reach", False),
                               offline=getattr(args, "offline", False), limit=getattr(args, "limit", 5),
                               url=getattr(args, "url", None), text_path=getattr(args, "text", None),
                               fields_path=getattr(args, "fields", None), saved_path=getattr(args, "saved", None))
@@ -318,7 +345,7 @@ def main(argv=None, *, on_report=None) -> int:
 
 def run(mode, output, *, config_path=None, resume_path=None, alerts_path=None,
         resume_text=None, alert_links=None, new=False, limit=_DEFAULT_LIMIT, terminal=False,
-        feedback_path=None, feedback=None):
+        feedback_path=None, feedback=None, use_reach=False):
     """Shared command and local MCP entry point. File paths come from startup arguments."""
     if limit is _DEFAULT_LIMIT:
         limit = 5 if mode == "watch" else 20
@@ -397,7 +424,7 @@ def run(mode, output, *, config_path=None, resume_path=None, alerts_path=None,
         return emit(2)
     candidates = _find(report, settings, groups, terms, person)
     if mode == "watch":
-        candidates = watch.combine(report, candidates, profile, terms, person)
+        candidates = watch.combine(report, candidates, profile, terms, person, use_reach=use_reach)
     if not watch.available(report):
         return emit(1)
 

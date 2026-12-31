@@ -1,6 +1,6 @@
 ---
 name: jobbird
-description: Find jobs from a resume, rank by fit and effort and recommend how to apply. Compare ATS terms, inspect application forms, find public LinkedIn jobs and hiring posts automatically and optionally search job alerts through connected mail tools. Use for job hunting, autonomous searches and daily shortlists. On request, write original cold emails in chat or test ranking and email preferences offline with autoresearch. Never send or apply.
+description: Find jobs from a resume, rank by fit and effort and recommend how to apply. Compare ATS terms, inspect application forms, find public LinkedIn jobs and hiring posts automatically and optionally search job alerts through connected mail tools. Use for job hunting, autonomous searches and daily shortlists. On request, prepare a tailored resume and cover letter, write original cold emails in chat or test ranking and email preferences offline with autoresearch. Never send or apply.
 license: AGPL-3.0-only
 ---
 
@@ -135,6 +135,16 @@ pick companies, connect a mailbox or supply links. Search results are leads.
    resume or pass the same redacted `resume_text`. With shell access
    run `python3 -m jobbird linkedin "/path/to/resume.docx" --json`.
    These routes search Exa's public index with a generic role only.
+   When asked to use an installed Agent Reach CLI, add `--agent-reach`
+   to Jobbird's `linkedin` or `watch` command. For local MCP this is
+   a server startup option. Both searches still use Exa. Never retry
+   a rate limit with another tool. No login, browser or site automation.
+   Only use standalone Agent Reach when the person explicitly requests it.
+   In that case, use `linkedin jobs` with
+   `--backend public-web` for listings and `web search` with `--backend exa`
+   for the public hiring post query. Use only a generic role and pass
+   arguments separately, never through shell interpolation. Agent Reach
+   is read-only. Do not use a result as the application page.
    A `linkedin_searches` list in `discover_jobs` only contains query links.
    Run a search for actual results.
 3. Inspect `coverage.job`, `coverage.post` and `errors`. Keep partial results.
@@ -268,6 +278,48 @@ Omit feedback for ordinary runs. Never relax eligibility or verification.
   Keep unknown pay, work rights and posting dates unknown. Mention failed
   sources. If nothing qualifies, explain what limited the results. Never
   invent a vacancy or relax a requirement silently.
+
+## Prepare an application on request
+
+Work on one verified vacancy at a time. A recurring search alone does
+not authorize drafting. Leave submission to the person.
+
+1. Match the exact role, location and requisition ID on the employer's
+   current page. Check the deadline, allowed assistance, required files
+   and application route. A LinkedIn post or Agent Reach hit needs
+   independent confirmation. Return the fit, evidence, gaps, constraints,
+   effort and route before drafting. Stop on closure or a firm conflict.
+   Clarify contradictory eligibility requirements. If the employer
+   prohibits AI writing, respect that instruction and do not draft.
+2. Call `prepare_application` with the employer posting or use
+   `python3 -m jobbird prepare resume.txt "https://example.org/jobs/analyst" --json`.
+   Replace the example URL with the verified posting. Use a local
+   `--letter` file or redacted `letter_text` for an existing letter.
+   Passing public `job_text` or `fields` (CLI `--text` or `--fields`)
+   keeps the review offline. Without these tools, compare the documents
+   against verified requirements in chat. Never assume a tool ran.
+3. Pick the two most important duties. For each, show the supporting
+   experience and one precise edit. Check the surrounding text of each
+   line reference. A word can appear in a negation. Ask about missing
+   evidence. Leave unsupported terms out. Preserve actual employers,
+   titles, dates, tools and results. Never invent a metric to strengthen
+   a bullet. Use an action, method and outcome when the facts support it.
+4. Follow the employer's file and length instructions. Use clear headings
+   and a simple reading order. Keep contact details in the main text.
+   Check the exported text when available. Never claim a universal ATS
+   score or guarantee an interview.
+5. If required or requested and permitted, draft a cover letter in chat.
+   For an optional letter, explain what it adds. Connect a specific duty
+   to one decision the person made and why it mattered. Follow the
+   employer's questions, keep the person's voice and do not repeat a list
+   of bullets. A required yes or no question about a letter does not require
+   a letter by itself. If a name swap leaves the letter intact, find a stronger
+   connection. Check names, spelling, dates, placeholders and claims.
+6. For requested written screening answers, respect limits and use only
+   confirmed work examples. Leave eligibility, availability, compensation,
+   demographic answers, consent, declarations and signatures to the
+   applicant. List final checks and give the verified employer page.
+   Never fill a form, upload a file, log in, message or submit.
 
 ## Write an original cold email on request
 

@@ -85,6 +85,13 @@ Jobbird checks up to five public Greenhouse forms per search. For other
 roles it relies on posting instructions or supplied evidence. A platform
 name alone never sets the time. A check can miss later or conditional steps.
 
+A required yes or no question about a cover letter counts as a short
+answer. A required letter upload counts as writing a letter. With a
+ready resume and no other steps, Jobbird estimates seven minutes for
+the first form and 25 for the second. These are planning estimates.
+Check [letter instructions and conflicting signals](applications.md#decide-whether-to-write-a-letter)
+before preparing documents.
+
 ## 3. Set the priority
 
 ```mermaid

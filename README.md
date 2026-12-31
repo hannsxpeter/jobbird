@@ -16,7 +16,7 @@ ranks openings by fit and application effort. Each result recommends a
 next step. You can start without a company list, a
 target title or a configuration file. You decide where to apply.
 
-[Start in chat](#start-in-chat) · [Run locally](#run-a-local-search) · [Run automatically](#run-automatically) · [Check an application](docs/review.md) · [LinkedIn](docs/review.md#linkedin-without-email) · [Alerts](docs/assistants.md#job-alerts-and-recruiter-emails) · [Cold emails](docs/cold-email.md) · [Autoresearch](#test-your-preferences) · [Use MCP](docs/assistants.md#local-mcp-clients)
+[Start in chat](#start-in-chat) · [Run locally](#run-a-local-search) · [Run automatically](#run-automatically) · [Check an application](docs/review.md) · [LinkedIn](docs/review.md#linkedin-without-email) · [Alerts](docs/assistants.md#job-alerts-and-recruiter-emails) · [Applications](docs/applications.md) · [Cold emails](docs/cold-email.md) · [Autoresearch](#test-your-preferences) · [Use MCP](docs/assistants.md#local-mcp-clients)
 
 ## Start in chat
 
@@ -75,6 +75,20 @@ The [writing pack](docs/assistants.md#companion-skills) includes Voiceprint,
 which combines Authenticity Check and Humanizer. It can edit the reasons for
 a match while leaving the job details, your resume and the ranking intact.
 
+### Prepare an application
+
+```text
+Prepare my application for the best verified match. Show which duties my
+resume supports, what needs checking and which lines to revise. Draft a
+cover letter if the employer wants one. Leave submission to me.
+```
+
+Jobbird checks required questions, points to resume lines and flags claims
+in a letter that need confirmation. Your assistant writes the drafts in
+chat. You review and submit on the employer's site.
+
+[What gets a resume and letter noticed?](docs/applications.md) · [See an example](docs/applications.md#one-vacancy-two-documents)
+
 ### Write a cold email for one opening
 
 Ask your assistant after reviewing the shortlist.
@@ -122,6 +136,17 @@ python3 -m jobbird inspect "https://job-boards.greenhouse.io/example/jobs/123" -
 ```
 
 The MCP equivalents are [`linkedin_scout` and `inspect_job`](docs/review.md#use-local-mcp).
+
+To review materials for a role, replace the example URL with the employer
+link from your shortlist. Omit `--letter` if you haven't written one.
+
+```sh
+python3 -m jobbird prepare resume.txt "https://example.org/jobs/analyst" --letter letter.md
+```
+
+[Review a posting offline](docs/applications.md#try-the-review) or use
+[Agent Reach](docs/review.md#agent-reach) for LinkedIn listings and hiring
+posts with `python3 -m jobbird linkedin resume.txt --agent-reach`.
 
 ## Run automatically
 
@@ -172,7 +197,7 @@ and leaves the default search alone. [Collect five choices and try it](program.m
 | --- | --- |
 | [Web-enabled assistant](docs/assistants.md) | Employer career pages, public job boards and indexed LinkedIn jobs and posts. Includes on-site, hybrid and remote roles. Optional connected mail provides leads. |
 | `jobbird discover` or `discover_jobs` over [MCP](docs/assistants.md#local-mcp-clients) | Remote openings across employers from [Himalayas](https://himalayas.app), plus any supported [public links from alerts](docs/assistants.md#job-alerts-and-recruiter-emails). |
-| [`jobbird linkedin` or `linkedin_scout`](docs/review.md#linkedin-without-email) | LinkedIn jobs and hiring posts via Exa public search. Free access is rate limited. |
+| [`jobbird linkedin` or `linkedin_scout`](docs/review.md#linkedin-without-email) | LinkedIn jobs and hiring posts via Exa, directly or through [Agent Reach](docs/review.md#agent-reach). Public search is rate limited. |
 | `jobbird watch` or `watch_jobs` | One ranked list of unseen remote openings, LinkedIn job listings, hiring posts and optional public alert links. |
 | `jobbird search` or `search_jobs` | [Your saved employer boards](docs/boards.md) on Greenhouse, Lever and Ashby. |
 | Chat without tools | Compare a report from `python3 -m jobbird discover resume.txt --json` or pasted postings. Live searches require a source of current listings. |
