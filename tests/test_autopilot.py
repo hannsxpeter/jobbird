@@ -1,5 +1,6 @@
 """Fictional enrollment and run tests. No public requests or real messages."""
 from contextlib import redirect_stdout
+from importlib.util import find_spec
 from io import StringIO
 import json
 from pathlib import Path
@@ -7,7 +8,8 @@ import tempfile
 import unittest
 from unittest.mock import ANY, patch
 
-from jobhawk import cli, pilot, plans
+from jobhawk import boards, cli, pilot, plans, webindex
+from jobhawk.hunt import report as discover
 
 
 TEXT = "Systems Analyst\nBuilt SQL dashboards. Led release planning and managed risks."
@@ -42,7 +44,7 @@ class PilotTests(unittest.TestCase):
         self.enterContext(patch("jobhawk.ats.assess", return_value=HIT["ats"]))
         self.enterContext(patch("jobhawk.suitability.assess", return_value=HIT["suitability"]))
         self.search = self.enterContext(patch("jobhawk.hunt.report", return_value={
-            "jobs": [HIT], "errors": [], "coverage": {"web": {"status": "ok"}}
+            "source": "exa", "jobs": [HIT], "errors": [], "coverage": {"web": {"status": "ok"}}
         }))
         self.submit = self.enterContext(patch("jobhawk.engine.submit", return_value=("submitted", "Receipt.")))
         self.email = self.enterContext(patch("jobhawk.reports.email", return_value=True))
@@ -78,6 +80,57 @@ class PilotTests(unittest.TestCase):
         self.assertEqual(cli.main(["autopilot", "stop"]), 0)
         self.assertFalse(self.submit.call_args.kwargs["allowed"]())
         self.assertNotEqual(cli.main(["autopilot", "run"]), 0)
+
+    @unittest.skipUnless(find_spec("crawlee"), "Optional Crawlee")  # check-tests: allow crawl installed in full suite
+    def test_rate_limits_fall_through_to_one_verified_application(self):
+        self.search.side_effect = discover
+        self.assertEqual(self.setup_plan(apply=True, search_providers=["exa", "himalayas", "boards"],
+                                         fallback_boards=["greenhouse:press", "lever:museum"]), 0)
+        posting = dict(id=URL.rsplit("/", 1)[1], hostedUrl=URL, text="Systems Analyst",
+                       categories={"location": "Remote"}, descriptionPlain=TEXT.splitlines()[1])
+
+        def fixed_feed(host, path):
+            if host in ("himalayas.app", "boards-api.greenhouse.io"):
+                raise boards.BoardError("HTTP 429")
+            self.assertEqual((host, path), ("api.lever.co", "/v0/postings/museum?mode=json"))
+            return [posting]
+
+        with patch("jobhawk.webindex.lookup", side_effect=webindex.RateLimited) as exa, \
+                patch("jobhawk.webindex.lookup_provider", side_effect=AssertionError("Exa paused")), \
+                patch("jobhawk.boards._fetch_json", side_effect=fixed_feed) as feeds:
+            report = pilot.once()
+            self.assertEqual(pilot.once()["jobs"], [])
+        exa.assert_called_once()
+        self.assertEqual([call.args[0] for call in feeds.call_args_list],
+                         ["himalayas.app", "boards-api.greenhouse.io", "api.lever.co"])
+        for name in ("exa", "himalayas"):
+            self.assertEqual(report["coverage"][name]["status"], "rate_limited")
+        self.assertEqual([(row["url"], row["status"]) for row in report["jobs"]], [(URL, "submitted")])
+        self.submit.assert_called_once()
+        self.email.assert_not_called()
+
+    def test_no_exa_resumes_next_pass_with_manual_leads_only(self):
+        self.search.side_effect = discover
+        self.assertEqual(self.setup_plan(apply=True, search_providers=["himalayas", "boards"],
+                                         fallback_boards=["lever:museum"]), 0)
+        url = "https://himalayas.app/companies/museum/jobs/analyst?utm_source=api"
+        lead = dict(companySlug="museum", companyName="Paper Museum", applicationLink=url,
+                    title="Systems Analyst", description=TEXT.splitlines()[1], expiryDate=4_000_000_000,
+                    locationRestrictions=[], timezoneRestrictions=[])
+        replies = [boards.BoardError("HTTP 429"), TimeoutError(), {"jobs": [lead]}, []]
+        with patch("jobhawk.webindex._search", side_effect=AssertionError("Exa disabled")), \
+                patch("jobhawk.boards._fetch_json", side_effect=replies) as feeds:
+            outage = pilot.once()
+            self.assertEqual(outage["jobs"], [])
+            self.assertEqual(outage["coverage"]["himalayas"]["status"], "rate_limited")
+            self.assertEqual(outage["coverage"]["boards"]["status"], "failed")
+            with patch("time.time", return_value=outage["next_check"] + 1):
+                recovered = pilot.once()
+        self.assertEqual([call.args[0] for call in feeds.call_args_list], ["himalayas.app", "api.lever.co"] * 2)
+        self.assertEqual([(r["url"], r["status"]) for r in recovered["jobs"]], [(url, "manual")])
+        self.assertEqual(recovered["research"], {"past": "local-only", "prospective": "local-only"})
+        self.submit.assert_not_called()
+        self.email.assert_not_called()
 
     def test_replaced_resume_and_unapproved_changes_stop_before_search(self):
         self.assertEqual(self.setup_plan(apply=True), 0)

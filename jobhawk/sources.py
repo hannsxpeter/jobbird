@@ -218,7 +218,7 @@ def web_openings(rows: list[dict], role: str, *, person=None) -> list[dict]:
     return find(role, hits={"web": rows}, person=person)["openings"]
 
 
-def find(role: str, *, hits=None, person=None, _check_reasons=None) -> dict:
+def find(role: str, *, hits=None, person=None, _check_reasons=None, _closed=None, _active=None) -> dict:
     """Search once per provider. Supplying even an empty mapping stays offline."""
     if type(role) is not str or role not in resume.ROLE_TITLES:
         raise ValueError("Use a supported role.")
@@ -226,7 +226,7 @@ def find(role: str, *, hits=None, person=None, _check_reasons=None) -> dict:
         _validate(hits)
     coverage = {p: {"status": "skipped", "accepted": 0} for p in PROVIDERS}
     groups, errors = {}, []
-    seen, closed = set(), set()
+    seen, closed = set(), set() if _closed is None else _closed
     evidence = {}
     for i, provider in enumerate(PROVIDERS):
         if hits is not None:
@@ -236,6 +236,8 @@ def find(role: str, *, hits=None, person=None, _check_reasons=None) -> dict:
         else:
             if i:
                 sleep(7)  # Match the existing spacing on Exa's shared public service.
+                if _active is not None and not _active():
+                    break
             try:
                 if provider == "web":
                     rows = webindex.lookup(role, "web")

@@ -28,7 +28,17 @@ Chat helps you search, draft and practice. Only you can turn on automatic applic
 
 ## Run automatically
 
-**Manual review is the default.** To apply while you’re away, [set up Autopilot](docs/autopilot.md) on a computer that stays on. Choose a role, location, CV and the actions you approve.
+**Manual review is the default.** [Set up Autopilot](docs/autopilot.md) on a computer that stays on. Choose a role, location, CV, search sources and the actions you approve.
+
+**Search without Exa.** Run this in the downloaded folder to review a plan that checks [Himalayas](https://himalayas.app) for remote leads, then a small set of public employer boards. You don’t need a company list or search key.
+
+```sh
+python3 -m jobhawk autopilot setup --cv "$HOME/Documents/resume.docx" --no-exa
+```
+
+[Preview the sources once](docs/platforms.md#preview-search-sources) before setup. You can also [search local SearXNG first or change the boards](docs/autopilot.md#choose-search-sources). Older plans stay on Exa until you approve new sources in setup.
+
+To allow applications, approve each route separately in setup.
 
 - **By form.** JobHawk supports eligible Lever applications. Simple guest forms on Greenhouse, Ashby, Workable and Workday are experimental. Sign-in, extra questions, verification and LinkedIn applications need you. [Check site limits](docs/platforms.md).
 - **By email.** Approve a work address, message and CV for a matching opening. Choose an invited application or a cold pitch. You can also approve an introduction without a CV. [Set up email](docs/autopilot.md#apply-by-email).
@@ -56,11 +66,17 @@ Read the [report](docs/autopilot.md#reports) locally, share it in chat or choose
 
 ## Run a local search
 
-With Python 3.11 or later, unzip the [download](https://github.com/hannsxpeter/jobhawk/archive/refs/heads/main.zip) and open a terminal in that folder. The first command runs an offline demo. The second searches using your own resume.
+With Python 3.11 or later, unzip the [download](https://github.com/hannsxpeter/jobhawk/archive/refs/heads/main.zip) and open a terminal in that folder. The first command runs an offline demo. The second searches with Exa by default.
 
 ```sh
 python3 -m jobhawk autopilot demo
 python3 -m jobhawk scout "$HOME/Documents/resume.docx"
+```
+
+For one read-only search without Exa, try [Himalayas](https://himalayas.app) and six starter boards. This saves no history and leaves Autopilot unchanged.
+
+```sh
+python3 -m jobhawk scout "$HOME/Documents/resume.docx" --no-exa
 ```
 
 - [Installation and PDF support](docs/local.md)

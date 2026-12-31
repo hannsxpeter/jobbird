@@ -11,7 +11,7 @@ import stat
 import sys
 
 from . import alerts, boards, config, discovery, fit, links, preparation, priority, research
-from . import resume, review, search, shortlist, storage, watch
+from . import resume, review, routing, search, shortlist, storage, watch
 
 
 _DEFAULT_LIMIT = object()
@@ -102,9 +102,19 @@ def _arguments(argv):
         command.add_argument("--json", action="store_true", help="print one JSON document")
     live = commands.add_parser("search", help="read configured public boards", allow_abbrev=False)
     auto = commands.add_parser("discover", help="find remote jobs and public alert matches from a resume", allow_abbrev=False)
-    scout = commands.add_parser("scout", help="find openings across the public web and major hiring platforms", allow_abbrev=False)
+    scout = commands.add_parser(
+        "scout", help="find openings across the public web and major hiring platforms", allow_abbrev=False,
+        description="One read-only search using a generic role. Exa is the default. "
+                    "Local SearXNG at http://127.0.0.1:8080/search needs JSON enabled and forwards queries "
+                    "to its configured engines. Check those engines if you want to exclude Exa.",
+        epilog="Starter boards | " + ", ".join(routing.DEFAULT_BOARDS))
     scout.add_argument("resume", type=Path)
-    scout.add_argument("--index", type=Path, help="use saved public results keyed by web or platform instead of Exa")
+    preview = scout.add_mutually_exclusive_group()
+    preview.add_argument("--index", type=Path, help="use saved public results keyed by web or platform instead of Exa")
+    preview.add_argument("--no-exa", dest="providers", action="store_const", const=["himalayas", "boards"],
+                         help="search Himalayas then the starter boards without Exa")
+    preview.add_argument("--provider", dest="providers", choices=routing.PROVIDERS, action="append",
+                         help="select each source once in search order, boards last. Omit exa to skip it")
     scout.add_argument("--crawlee", action="store_true", help="also check up to six public ATS board feeds")
     scout.add_argument("--json", action="store_true")
     scout.add_argument("--limit", type=_limit, default=10)
@@ -394,10 +404,22 @@ def _render_review(report):
     return "\n".join(lines)
 
 
-def scout_command(output, *, resume_path=None, resume_text=None, index=None, hits=None, crawl=False, limit=10):
+def _preview_available(report):
+    return bool(report["jobs"]) or any(row["status"] in ("ok", "empty") for row in report["coverage"].values())
+
+
+def scout_command(output, *, resume_path=None, resume_text=None, index=None, hits=None, crawl=False, limit=10,
+                  providers=None):
     from . import coach, hunt
 
     try:
+        preview = {}
+        if providers is not None:
+            if index is not None or hits is not None:
+                raise ValueError("Choose saved results or a live preview.")
+            board_ids = list(routing.DEFAULT_BOARDS) if "boards" in providers else []
+            routing.validate(providers, board_ids)
+            preview = dict(providers=providers, board_ids=board_ids)
         if resume_text is None:
             if not resume_path:
                 raise ValueError("Pass a resume or start JobHawk with --resume.")
@@ -409,12 +431,19 @@ def scout_command(output, *, resume_path=None, resume_text=None, index=None, hit
                     raise ValueError
             except (ValueError, RecursionError):
                 raise ValueError("Use a UTF-8 JSON object of public search results up to 512 KiB.") from None
-        report = hunt.report(resume_text, hits=hits, limit=limit, crawl=crawl)
-        report["trends"] = coach.trends(report["jobs"])
+        report = hunt.report(resume_text, hits=hits, limit=limit, crawl=crawl, **preview)
+        jobs = report["jobs"]
+        if preview and "himalayas" in providers:
+            # Compare the same listing paths as discovery, preserving full attribution links in the report.
+            jobs = [dict(job, url=job["url"].partition("?")[0]) if job["provider"] == "himalayas" else job
+                    for job in jobs]
+        report["trends"] = coach.trends(jobs)
     except (ValueError, OSError) as exc:
         output({"mode": "scout", "errors": [str(exc) if isinstance(exc, ValueError) else "Cannot read input."]})
         return 2
     output(report)
+    if preview:
+        return int(not _preview_available(report))
     return int(not any(row["status"] == "ok" for row in report["coverage"].values()))
 
 
@@ -477,10 +506,15 @@ def _render(report):
     if report["mode"] == "scout":
         if "coverage" not in report:
             return "\n".join(report["errors"])
-        lines = [f"JobHawk | {report['role']} | {report['source']}"]
+        preview = report["source"] == "fallback"
+        label = "Read-only preview" if preview else report["source"]
+        lines = [f"JobHawk | {report['role']} | {label}"]
         for provider, data in report["coverage"].items():
             name = "Open web" if provider == "web" else provider
-            lines.append(f"{name} | {data['status']} | {data['accepted']} leads")
+            unit = "lead" if preview and data["accepted"] == 1 else "leads"
+            lines.append(f"{name} | {data['status']} | {data['accepted']} {unit}")
+        if credit := report.get("attribution"):
+            lines.append(credit)
         if summary := report.get("boards"):
             lines.append(f"Public boards | {summary['checked']} checked, {summary['failed']} unavailable, "
                          f"{summary['verified']} matching postings")
@@ -536,6 +570,8 @@ def _render(report):
                 lines.append(f"Application | {step['mode']} | {step['instructions']}")
             if job.get("review_url"):
                 lines.append("Review link | " + job["review_url"])
+    elif report["mode"] == "scout" and report["source"] == "fallback":
+        lines.append("No matches." if _preview_available(report) else "All selected sources unavailable.")
     elif report["mode"] == "scout":
         lines.append("No usable leads. Check the source statuses above.")
     elif watch.available(report):
@@ -622,7 +658,7 @@ def main(argv=None, *, on_report=None) -> int:
                                 records_path=args.records, as_of=args.as_of)
     if args.mode == "scout":
         return scout_command(on_report or output, resume_path=args.resume, index=args.index,
-                             limit=args.limit, crawl=args.crawlee)
+                             limit=args.limit, crawl=args.crawlee, providers=args.providers)
     if args.mode in ("apply", "applications"):
         if on_report is not None:
             return 2

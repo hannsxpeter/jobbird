@@ -1,5 +1,10 @@
 {
   "apply": false,
+  "search_providers": ["himalayas", "boards"],
+  "fallback_boards": [
+    "greenhouse:gitlab", "ashby:linear", "lever:waabi",
+    "greenhouse:reddit", "ashby:notion", "lever:veeva"
+  ],
   "prospect_boards": [],
   "hours": 1,
   "days": 7,

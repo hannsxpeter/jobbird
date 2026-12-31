@@ -11,7 +11,8 @@ import sqlite3
 import stat
 import time
 
-from . import apply, approval, companies, dna, engine, mailapply, platforms, reports, resume, storage
+from . import apply, approval, companies, dna, engine, mailapply, platforms, reports, resume, routing, storage
+from .config import ENDPOINTS
 
 
 def private(path):
@@ -148,11 +149,28 @@ def _destinations(raw, plan):
         mailapply.enroll(raw["email_applications"], plan)
 
 
-def configure(raw, base):
+def _search(raw):
+    if "search_providers" not in raw:
+        if "fallback_boards" in raw:
+            raise ValueError("Set search_providers before selecting fallback boards.")
+        return {}
+    providers = raw["search_providers"]
+    defaults = routing.DEFAULT_BOARDS if type(providers) is list and "boards" in providers else ()
+    ids = raw.get("fallback_boards", list(defaults))
+    routing.validate(providers, ids)
+    return dict(search_providers=providers.copy(), fallback_boards=ids.copy())
+
+
+def configure(raw, base, *, offer_research=False):
     _fields(raw, ("tracks",), ("apply", "platforms", "research", "hours", "days", "files", "mail",
-                               "sheet", "outreach", "email_applications", "prospect_boards"))
+                               "sheet", "outreach", "email_applications", "prospect_boards",
+                               "search_providers", "fallback_boards"))
+    search = _search(raw)
+    exa = "exa" in search.get("search_providers", ["exa"])
+    auto, research = raw.get("apply", False), raw.get("research", offer_research and exa)
+    if not exa and (research or raw.get("prospect_boards")):
+        raise ValueError("Online research requires Exa.")
     proposed = companies.queries(raw.get("prospect_boards", []))
-    auto, research = raw.get("apply", False), raw.get("research", False)
     if type(auto) is not bool or type(research) is not bool or (auto and not apply.available()):
         raise ValueError
     if "platforms" in raw and not auto:
@@ -173,7 +191,7 @@ def configure(raw, base):
     if len({(t["title"].casefold(), t["location"].casefold()) for t in tracks}) != len(tracks):
         raise ValueError
     plan = dict(apply=auto, platforms=destinations, research=research, tracks=tracks, files=files,
-                prospect_queries=proposed,
+                prospect_queries=proposed, **search,
                 hours=_bounded(raw.get("hours", 1), 1, 168), days=_bounded(raw.get("days", 7), 7, 365))
     _destinations(raw, plan)
     return plan
@@ -191,6 +209,11 @@ def _offer(action):
 
 
 def _research(plan):
+    if "exa" not in plan.get("search_providers", ["exa"]):
+        plan.pop("prospect_queries")
+        plan["prospects"] = None
+        print("Both research passes stay local.")
+        return
     print("Both research passes run locally. Optional Exa searches recur until stopped. "
           "Results stay in your private profile and never count as your experience.")
     if plan["research"] and any(t["queries"] for t in plan["tracks"]):
@@ -220,6 +243,25 @@ def _research(plan):
           "| Prospective", "approved" if plan["prospects"] else "local-only")
 
 
+def _disclose_search(plan):
+    print("Recurring discovery runs in this order until stopped. Each pass uses one generic role.")
+    print("Generic roles |", ", ".join(dict.fromkeys(t["search"] for t in plan["tracks"])))
+    for provider in plan["search_providers"]:
+        if provider == "exa":
+            print("Exa | Send the generic role to https://mcp.exa.ai for public searches.")
+        elif provider == "searxng":
+            print("SearXNG | Send the generic role to http://127.0.0.1:8080/search. "
+                  "Enable JSON locally. The operator chooses which upstream engines receive the search.")
+        elif provider == "himalayas":
+            print("Himalayas | Send the generic role to https://himalayas.app for manual leads.")
+        elif provider == "boards":
+            print("Public boards | Request listings by board ID only. Match the role locally.")
+            for item in plan["fallback_boards"]:
+                print(item, "|", ENDPOINTS[item.partition(":")[0]][0])
+    print("Separate checks can verify individual listings on supported employer sites. "
+          "Discovery does not send your CV or contact details.")
+
+
 @contextmanager
 def _state(*, create=False):
     folder = root()
@@ -245,25 +287,31 @@ def setup(args):
     if not apply._terminal():
         raise ValueError("Use your own interactive terminal.")
     storage.directory(Path.home().resolve())
+    cv = args.cv or args.cv_path
+    defaults = not (args.plan or args.no_exa or args.provider)
     if args.plan:
-        if args.cv or args.apply or args.platform or args.research or args.title or args.location:
+        if cv or args.apply or args.platform or args.research or args.title or args.location:
             raise ValueError
         raw = read_json(args.plan)
-        if type(raw) is not dict:
-            raise ValueError
-        plan = configure({"research": True, **raw}, args.plan.resolve().parent)
+        plan = configure(raw, args.plan.resolve().parent, offer_research=True)
     else:
-        if not args.cv or (args.platform and not args.apply):
+        providers = args.provider or (["himalayas", "boards"] if args.no_exa else ["exa", "himalayas", "boards"])
+        if not cv or (args.platform and not args.apply) or (args.research and "exa" not in providers):
             raise ValueError
         location = args.location or ""
         if args.apply and not location:
             location = input("Exact job location to allow, such as Remote: ").strip()
-        plan = configure({"tracks": [{"cv": str(args.cv), "title": args.title, "location": location}],
-                          "apply": args.apply, "research": True,
-                          **({"platforms": args.platform} if args.platform else {})}, Path.cwd())
+        plan = configure({"tracks": [{"cv": str(cv), "title": args.title, "location": location}],
+                          "apply": args.apply, "search_providers": providers,
+                          **({"platforms": args.platform} if args.platform else {})}, Path.cwd(), offer_research=True)
     print("Proposed recurring plan. The runner can act until stopped. Local files include private information.")
     print(json.dumps(plan, indent=2, ensure_ascii=True))
-    print("This replaces any active local plan. Searches send a generic role to the public index.")
+    print("This replaces any active local plan.")
+    if "search_providers" not in plan:
+        print("Searches send a generic role to the public index.")
+    elif not defaults:
+        _disclose_search(plan)
+        confirm("SEARCH")
     print("Run 'jobhawk autopilot stop' to revoke. Data already shared cannot be recalled.")
     if plan["apply"]:
         names = ", ".join(platforms.BROWSER[p] for p in plan["platforms"])
@@ -287,6 +335,9 @@ def setup(args):
     if plan["sheet"]:
         print("Append each report to the specified spreadsheet. Other people may have access.")
         confirm("SHEET")
+    if defaults:
+        _disclose_search(plan)
+        print("ENABLE approves these recurring searches and the plan above.")
     confirm("ENABLE")
     from . import profiles
     for track in plan["tracks"]:
@@ -345,6 +396,8 @@ def claim(expected=None):
                 or token[33:] != sha256((token[:32] + data).encode()).hexdigest()):
             raise ValueError("Inactive or changed plan.")
         plan = json.loads(data)
+        if "search_providers" in plan or "fallback_boards" in plan:
+            routing.validate(plan.get("search_providers"), plan.get("fallback_boards"))
         now = int(time.time())
         if now < due:
             return token, plan, None, due

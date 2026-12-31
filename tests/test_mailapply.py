@@ -105,7 +105,7 @@ class MailApply(unittest.TestCase):
                 if job["provider"] == "workday":
                     platforms.verified_workday(job["decision"], row["description"])
             job["application"] = platforms.handoff(job["provider"], job["decision"])
-        return dict(jobs=jobs, errors=[], coverage={})
+        return dict(source="exa", jobs=jobs, errors=[], coverage={})
 
     def fresh(self, info):
         return posting(next(row for row in self.rows if row["url"] == info["url"]))

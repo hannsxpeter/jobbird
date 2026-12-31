@@ -15,7 +15,7 @@ the following from a [local checkout](local.md).
 python3 -m jobhawk scout "$HOME/Documents/resume.docx" --limit 10
 ```
 
-The local scout sends one generic role to [Exa](https://exa.ai/docs/get-started/exa-mcp).
+By default, `scout` sends one generic role to [Exa](https://exa.ai/docs/get-started/exa-mcp).
 It starts with a web query without a site filter, then makes targeted
 searches for Greenhouse, Ashby, Lever, Workable, Workday and LinkedIn.
 A full pass makes seven queries spaced seven seconds apart. Allow at
@@ -35,6 +35,41 @@ An indexed lead starts unverified. Ordinary search never opens a result
 link automatically. Use the employer's own hiring page for confirmation.
 For a mix of web results, remote jobs and LinkedIn hiring posts, use
 [`watch --once`](assistants.md#repeat-a-search).
+
+## Preview search sources
+
+Try one read-only search before [setting up Autopilot](autopilot.md#choose-search-sources).
+The local CLI uses only the sources you select for this run. It saves
+no history, changes no plan and never applies. MCP and `watch` keep
+their existing sources.
+
+```sh
+python3 -m jobhawk scout "$HOME/Documents/resume.docx" --no-exa
+```
+
+`--no-exa` searches [Himalayas](https://himalayas.app) for remote leads,
+then checks up to six public employer boards. See `jobhawk scout --help`
+for the starter list. It covers only those employers. Keep the original Himalayas
+links and credit when sharing its leads. Check each one manually.
+
+To try a broader search first, enable JSON in your local SearXNG at
+`http://127.0.0.1:8080/search`. It forwards your generic role query to
+other engines. Review the upstreams and exclude Exa if you want to avoid it.
+
+```sh
+python3 -m jobhawk scout "$HOME/Documents/resume.docx" \
+  --provider searxng --provider himalayas --provider boards --json
+```
+
+Repeat `--provider` in the order you want. Choose each of `exa`, `searxng`,
+`himalayas` and `boards` at most once. Put `boards` last if selected.
+Keep `--provider`, `--no-exa` and `--index` mutually exclusive. Add `--crawlee`
+for separate employer checks. Without it, treat results as unverified.
+
+Check `coverage` and `errors` for each source. The preview keeps leads
+even if a source fails or hits a rate limit. It exits successfully with
+leads or a completed search with no matches. If no source completes and
+there are no leads, it exits with code 1. Invalid input returns 2.
 
 ## Check recent listings
 

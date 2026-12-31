@@ -39,6 +39,20 @@ additional sources. The
 [portable skill](../skills/jobhawk/SKILL.md) can find additional employers. Browser coverage, source access and search quality vary by client.
 A zero-result run only describes the sources that responded.
 
+## Search without Exa
+
+The [local preview](platforms.md#preview-search-sources) tries a search order
+once. [Autopilot setup](autopilot.md#choose-search-sources) requires
+approval for recurring searches. Open source describes
+the software license. Free access describes the cost of a request.
+
+| Option | Coverage and tradeoff |
+| --- | --- |
+| [SearXNG](https://github.com/searxng/searxng) | Open-source metasearch under the AGPL. The local [search API](https://docs.searxng.org/dev/search_api.html) takes `q` at `/search`. Enable JSON in `settings.yml` for `format=json`. The operator chooses which upstream engines receive queries. |
+| [Himalayas API](https://himalayas.app/api) | Free, keyless access to remote leads. Preserve original links, credit [Himalayas](https://himalayas.app) and check each opening manually. |
+| [Greenhouse](https://docs.greenhouse.io/job-board.html), [Ashby](https://developers.ashbyhq.com/docs/public-job-posting-api) and [Lever](https://github.com/lever/postings-api) | Fixed public APIs provide employer listings directly. A starter list can miss entire industries or regions. |
+| [DDGS](https://github.com/deedy5/ddgs) and [JobSpy](https://github.com/speedyapply/JobSpy) | Alternatives considered. DDGS defaults to automatic backend selection, making destinations harder to predict. JobSpy scrapes job boards and can encounter rate limits. Neither runs in Autopilot. |
+
 ## ATS, forms and LinkedIn research
 
 We compared source code and public documentation for the following

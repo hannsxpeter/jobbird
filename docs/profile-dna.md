@@ -101,8 +101,9 @@ A new employer might want someone to coordinate testing. If you organized
 the sessions, that is an example to highlight. If you attended them, say
 what you checked and how you reported problems.
 
-Both passes start locally. Public searches go to Exa only with separate
-permission in setup. For history, review the exact queries. They can
+Both passes stay local when you [set up Autopilot without Exa](autopilot.md#choose-search-sources).
+With Exa, each pass needs separate permission for online research.
+For history, review the exact queries in setup. They can
 reveal past employers, schools, training or volunteer organizations.
 For hiring companies, [choose public board names](autopilot.md#research-a-hiring-company-online)
 and review each exact query in setup. JobHawk checks the name against

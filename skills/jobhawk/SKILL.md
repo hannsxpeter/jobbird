@@ -72,6 +72,21 @@ check the revised CV again. Include the CV and letter version to use.
 Share [Autopilot setup](https://github.com/hannsxpeter/jobhawk/blob/main/docs/autopilot.md).
 Only the applicant can configure and start the local runner. Never run
 setup or an outbound pass, answer prompts or send anything yourself.
+
+Explain that setup with a CV proposes Exa, Himalayas and public employer
+boards in order. The applicant must approve new destinations. Older plans
+stay on Exa until setup is repeated with new sources. For recurring search
+without Exa, suggest `--no-exa` for Himalayas then boards, or
+`--provider searxng --provider himalayas --provider boards` to try local
+SearXNG first. Ask the applicant to check that its upstream engines exclude
+Exa. Without Exa, both company research passes stay local.
+
+For a [one-time preview](https://github.com/hannsxpeter/jobhawk/blob/main/docs/platforms.md#preview-search-sources),
+show the applicant `jobhawk scout "/path/to/resume.docx" --no-exa`
+or the same `--provider` options above. The preview uses the starter
+boards if selected, saves no history and never enables Autopilot.
+Default `scout` and live MCP `scout_jobs` still use Exa.
+
 Explain the separate choices for supported applicant forms, emailed CVs,
 cold pitches, text-only outreach, both kinds of company research, report
 email and Google Sheets. A computer must keep running.
@@ -80,7 +95,9 @@ employer cooldown by default. Leave unsupported steps to the applicant.
 
 For a completed report the user shares, list confirmed form submissions,
 emailed applications, cold pitches, outreach, uncertain results, remaining manual steps, document versions
-and missed requirements. Flag failures and recommend the next eligible
+and missed requirements. Flag failures and incomplete coverage. The starter boards
+cover only a few employers. Keep [Himalayas](https://himalayas.app) credit
+and the original links for its manual leads. Recommend the next eligible
 jobs. Never retry an uncertain action or treat outreach as an application.
 
 ## Run on a schedule when requested

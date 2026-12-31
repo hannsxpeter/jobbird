@@ -21,12 +21,20 @@ def account(url):
     return result[1] if result else None
 
 
-def matches(slug, wanted):
+def snapshot(slug):
     payload = boards._fetch_json(*endpoint(slug))
     jobs = payload.get("jobs") if isinstance(payload, dict) else None
     if not isinstance(jobs, list) or len(jobs) > boards.MAX_JOBS:
         raise boards.BoardError("Invalid public Workable board.")
-    company = boards._text(payload.get("name"))
+    return slug, boards._text(payload.get("name")), jobs
+
+
+def matches(slug, wanted):
+    return match_snapshot(snapshot(slug), wanted)
+
+
+def match_snapshot(board, wanted):
+    slug, company, jobs = board
     codes = {url.rstrip("/").rsplit("/", 1)[1]: url for url in wanted if account(url) == slug}
     found, locations, ambiguous = {}, {}, set()
     for row in jobs:

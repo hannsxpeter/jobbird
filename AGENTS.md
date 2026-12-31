@@ -13,8 +13,13 @@ mail, private URLs or contact details to a job provider.
 
 Search the open web without a site filter. Add targeted board queries
 and public LinkedIn job listings and hiring posts.
-Send only a generic role to Exa for discovery. Profile research requires
-separate approval of the exact public queries in local setup. Never visit LinkedIn or follow index
+Send only a generic role to Exa, SearXNG or Himalayas for discovery.
+Keep [scout previews](docs/platforms.md#preview-search-sources) local to
+the CLI, read-only and limited to the explicitly selected sources.
+Only the applicant can approve new [Autopilot search sources](docs/autopilot.md#choose-search-sources)
+in interactive setup. Keep plans without `search_providers` on Exa alone.
+Online profile research requires Exa and separate approval of the exact
+public queries in local setup. Never visit LinkedIn or follow index
 result URLs automatically. Verify openings independently with employers.
 Use Agent Reach for public search only on explicit opt-in. Keep the public
 backend fixed. Never pass a private document or profile text to it. Prepare

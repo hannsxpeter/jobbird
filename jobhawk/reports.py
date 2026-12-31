@@ -11,9 +11,12 @@ from xml.sax.saxutils import escape
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from .delivery import _append, email, validate_email, validate_sheet
+from .routing import PROVIDERS
 
 
 __all__ = ["rows", "export", "render", "email", "sheet", "validate_email", "validate_sheet"]
+
+HIMALAYAS = "Remote job data from Himalayas | https://himalayas.app"
 
 _COLUMNS = (
     ("status", "Status", 18), ("company", "Company", 26), ("title", "Title", 36),
@@ -97,7 +100,7 @@ def _details(job):
                                       _short(job["location"], 40))))]
     facts = [f"{name} {_short(job[key], 28)}" for name, key in (("Fit", "fit"), ("Effort", "effort"))
              if job[key]]
-    if job["approach"] and job["approach"] != job["next_step"]:
+    if job["approach"] and job["approach"] not in (job["next_step"], HIMALAYAS):
         facts.append(_short(job["approach"], 72))
     if facts:
         lines.append(" | ".join(facts))
@@ -115,12 +118,19 @@ def _details(job):
     return "\n".join(lines)
 
 
+def used_himalayas(parts):
+    part = parts.get("himalayas")
+    return type(part) is dict and part.get("status") not in (None, "skipped")
+
+
 def _coverage(parts):
     if type(parts) is not dict or len(parts) > 100:
         raise ValueError("Use up to 100 coverage entries.")
     labels = []
     for name, part in parts.copy().items():
+        accepted = None
         if type(part) is dict:
+            accepted = part.get("accepted")
             part = part.get("status")
         if type(part) is str:
             value = _short(_text(part).replace("_", " "), 24)
@@ -128,6 +138,8 @@ def _coverage(parts):
             value = str(part)
         else:
             continue
+        if name in PROVIDERS and type(accepted) is int and 0 <= accepted <= 10**9:
+            value += f" ({accepted} accepted)"
         labels.append(f"{_short(_text(name), 30)} {value}")
     if len(labels) > 4:
         labels = labels[:4] + [f"{len(labels) - 4} more sources"]
@@ -143,6 +155,8 @@ def render(report: dict, *, local=True) -> str:
                         [f"{counts[s]} {s}" for s in _NEXT if counts[s] or s in ("submitted", "sent")])]
     if coverage := _coverage(report.get("coverage", {})):
         lines.append("Coverage | " + coverage)
+        if used_himalayas(report["coverage"]):
+            lines.append(HIMALAYAS)
     if local and (research := report.get("research")):
         states = ("local-only", "pending", "done", "unavailable")
         if type(research) is not dict or any(research.get(k) not in states for k in ("past", "prospective")):

@@ -14,7 +14,7 @@ from tempfile import NamedTemporaryFile
 import time
 
 from . import (apply, ats, boards, engine, fit, hunt, ledger, mailapply, plans, platforms, priority,
-               profiles, reports, storage, suitability)
+               profiles, reports, routing, storage, suitability)
 
 _NO_CONTACT = re.compile(
     r"\b(?:no|do not|don['’]t|refrain from|without|avoid|not accept|discourage|prohibit)"
@@ -58,6 +58,8 @@ def _row(job, track, file_check=None):
         row.update(status="recommended", next_step=f"Check the {name} form for automatic eligibility. CV only.")
     if row["status"] == "manual":
         row["next_step"] += " Review the listed CV and include a letter only if requested."
+    if job["url"].startswith("https://himalayas.app/"):
+        row["approach"] = reports.HIMALAYAS
     check, parse = job["suitability"], job["ats"]
     if file_check and file_check["status"] != "ready":
         parse = dict(parse, status=file_check["status"], fixes=file_check["fixes"] + parse["fixes"])
@@ -229,6 +231,24 @@ def _deliver(report, token, plan, active, *, local_only=False):
     _save(folder, report)
 
 
+def _coverage(result, providers):
+    """Check the discovery source and pause online research only for Exa outages or limits."""
+    if result.get("source") != ("fallback" if providers is not None else "exa"):
+        raise ValueError
+    coverage = result.get("coverage")
+    if type(coverage) is not dict:
+        raise ValueError
+    if providers is None:
+        # Legacy coverage has one entry per Exa query.
+        statuses = {part["status"] for part in coverage.values()}
+        return coverage, "rate_limited" in statuses or "ok" not in statuses
+    allowed = ("ok", "failed", "rate_limited", "skipped", "empty", "partial")
+    if (list(coverage) != providers
+            or any(type(part) is not dict or part.get("status") not in allowed for part in coverage.values())):
+        raise ValueError
+    return coverage, coverage.get("exa", {}).get("status") not in ("ok", "empty", "partial")
+
+
 def once(expected=None):
     token, plan, slot, due = plans.claim(expected)
     if slot is None:
@@ -265,24 +285,36 @@ def once(expected=None):
         def verify_workday(tenant, url):
             return ("workday" in enrolled or tenant in workday_tenants) and active()
 
+        search = {}
+        if "search_providers" in plan:
+            search = dict(providers=plan["search_providers"], board_ids=plan["fallback_boards"], active=active)
+        workday = verify_workday if "workday" in enrolled or workday_tenants else None
         result = hunt.report(text, role=track["search"], crawl=crawl,
                              limit=50, evidence=evidence, confirmed=profiles.confirmed(track),
-                             verify_workday=verify_workday if "workday" in enrolled or workday_tenants else None)
-        report["coverage"] = result["coverage"]
+                             verify_workday=workday, **search)
+        report["coverage"], limited = _coverage(result, plan.get("search_providers"))
+        if reports.used_himalayas(report["coverage"]):
+            report["attribution"] = reports.HIMALAYAS
         report["errors"].extend(result["errors"])
         file_check = ats.assess(text, attachment=attachment)
         rows = [_row(job, display, file_check) for job in result["jobs"]]
+        if not crawl:
+            evidence = []
         emails = mailapply.prepare(rules, track, result["jobs"], rows, evidence)
         report["jobs"] = rows
-        if crawl and result.get("source") == "exa":
+        if crawl:
             verified = result["jobs"]
+        else:
+            for row in rows:
+                if row["status"] == "recommended":
+                    row.update(status="held", next_step="Restore the crawl extra before automatic actions.")
         gaps = [(gap, row["url"]) for row in report["jobs"] if row["status"] == "held"
                 for gap in row["suitability"]["gaps"] if gap["blocking"]][:8]
         if file_check["fixes"]:
             report["recommendations"].append("ATS check | " + file_check["fixes"][0])
     except (boards.BoardError, ValueError, OSError):
+        limited = True
         report["errors"].append("Could not complete discovery. Check your network and installation.")
-    limited = any(c["status"] == "rate_limited" for c in report["coverage"].values())
     profile = profiles.refresh(text, track, active=active, limited=limited, jobs=verified,
                                prospects=plan.get("prospects"), guard=partial(plans.dispatch, token, plan, due),
                                postings=evidence, gaps=gaps, errors=report["errors"])
@@ -341,17 +373,26 @@ def arguments(commands):
     profile.add_argument("--json", action="store_true")
     parser = commands.add_parser("autopilot", help="configure a private local runner", allow_abbrev=False)
     sub = parser.add_subparsers(dest="action", required=True)
-    setup = sub.add_parser("setup", allow_abbrev=False)
-    setup.add_argument("cv", type=Path, nargs="?")
+    setup = sub.add_parser("setup", allow_abbrev=False,
+                           description="With a CV, review recurring discovery through Exa, Himalayas, "
+                                       "then public boards by default. Only a generic role goes to indexes.")
+    document = setup.add_mutually_exclusive_group()
+    document.add_argument("cv", type=Path, nargs="?")
+    document.add_argument("--cv", dest="cv_path", type=Path, metavar="FILE", help="local CV for setup")
     setup.add_argument("--title")
     setup.add_argument("--location")
-    setup.add_argument("--plan", type=Path)
+    search = setup.add_mutually_exclusive_group()
+    search.add_argument("--plan", type=Path, help="JSON plan with optional search_providers and fallback_boards. "
+                        "Omitting search_providers keeps Exa only")
+    search.add_argument("--no-exa", action="store_true", help="use Himalayas then boards and keep research local")
+    search.add_argument("--provider", choices=routing.PROVIDERS, action="append",
+                        help="repeat in search order, boards last. SearXNG requires local JSON on port 8080")
     setup.add_argument("--apply", action="store_true")
     setup.add_argument("--platform", choices=tuple(platforms.BROWSER), action="append",
                        help="repeat for the exact --apply allowlist (default Lever only)")
     setup.add_argument("--research", action="store_true",
-                       help="legacy option, setup offers past employer queries by default. "
-                            "Add prospect_boards for hiring companies")
+                       help="review past employer queries (default with Exa). "
+                            "Add prospect_boards to a JSON plan for hiring companies")
     for name in ("run", "demo", "report", "status", "stop"):
         item = sub.add_parser(name, allow_abbrev=False)
         if name == "run":

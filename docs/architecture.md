@@ -7,8 +7,8 @@ against each opening. The applicant controls what can leave the computer.
 ```mermaid
 flowchart TD
   CV["CV or profile export"] --> P["Profile DNA by role"]
-  CV --> Q["Search across the web"]
-  U["Applicant setup"] -->|Choose role and files| Q
+  CV --> Q["Search approved sources"]
+  U["Applicant setup"] -->|Choose role, files and sources| Q
   P --> X["Past employers and responsibilities"]
   U -->|Approve exact history queries| X
   X --> E["Questions about missing experience"]
@@ -30,6 +30,7 @@ flowchart TD
   F --> A["Screening outlook and ATS checks"]
   A -->|Evidence gap| E
   A --> M["Manual review or hold"]
+  Q -->|Himalayas leads| M
   A -->|Eligible| G["Check consent and history"]
   U -->|Separate permissions| G
   G --> H["Reserve one shared hourly slot"]
@@ -135,7 +136,7 @@ flowchart LR
    skills locally. The [public index client](../jobhawk/webindex.py)
    builds queries from a supported title and fixed terms. It never sends
    the resume or follows a search result.
-2. For `scout`, [hunt.report](../jobhawk/hunt.py) calls
+2. For default `scout` and MCP, [hunt.report](../jobhawk/hunt.py) calls
    [sources.find](../jobhawk/sources.py) for a general web query plus six
    targeted queries. Supplied index results replace those queries. The
    optional Crawlee step checks matching records on four public board APIs.
@@ -158,6 +159,33 @@ flowchart LR
    [Preparation](../jobhawk/preparation.py) helps check the applicant's
    evidence. See the [decision tree](decision-tree.md).
 
+## Preview and Autopilot search order
+
+The [one-time CLI preview](platforms.md#preview-search-sources) passes
+the selected providers and starter board IDs to `hunt.report` only for
+`scout --no-exa` or `scout --provider`. It validates the selection before
+reading the CV. It cannot combine those flags with `--index`.
+
+Only [local Autopilot setup](autopilot.md#choose-search-sources) can enroll
+an ordered `search_providers` list and pin direct board IDs in
+`fallback_boards`. Older plans without the list keep the Exa search path.
+`scout`, `watch`, chat and MCP do not inherit the plan.
+
+For a plan with that list, [the runner](../jobhawk/pilot.py) passes
+`providers`, `board_ids` and an `active` callback to [hunt.report](../jobhawk/hunt.py).
+It calls `routing.validate` before any I/O. The internal result uses
+`source="fallback"` and records `coverage` by provider. An Exa HTTP 429
+marks Exa as `rate_limited` even if it returned some leads. Supplied hits
+never trigger fallback, online research or applications.
+
+Exa and local SearXNG search by generic role. SearXNG forwards queries
+to the engines its operator selects. [Himalayas](https://himalayas.app) links stay
+manual. Incomplete searches and searches without verified matches retain
+their leads and continue in order. The final optional `boards` step reads
+the approved public feeds directly, even without Crawlee. Verifying
+indexed leads on canonical boards and approved Workday tenants is separate.
+Neither a lead nor a provider choice authorizes an application or research.
+
 ## From a profile to an outcome
 
 1. [Local setup](../jobhawk/plans.py) validates the plan and files and obtains
@@ -167,13 +195,14 @@ flowchart LR
    [Context](../jobhawk/context.py) proposes public topics. [Profile updates](../jobhawk/profiles.py)
    use [separate company research](../jobhawk/companies.py) to ask about
    previous responsibilities and identify the hiring team's needs. Each pass
-   uses local information first. Public research can run only for exact
-   queries reviewed during setup. Public information never fills an evidence gap by itself. Only confirmed
-   details can enter a [new draft](../jobhawk/draft.py).
+   uses local information first. Public research requires Exa and separate
+   approval of the exact queries during setup. Public information never
+   fills an evidence gap by itself. Only confirmed details can enter a
+   [new draft](../jobhawk/draft.py).
 3. [Suitability](../jobhawk/suitability.py) and [ATS checks](../jobhawk/ats.py)
    compare the posting to the CV. A blocking gap holds the application.
    New facts can explain a gap. Changing the authorized document requires setup.
-4. [Autopilot](../jobhawk/pilot.py) runs the broad search, then checks the
+4. [Autopilot](../jobhawk/pilot.py) runs the approved search, then checks the
    plan, role, location, route and application log. [The engine](../jobhawk/engine.py)
    reserves a durable shared slot before any employer action. The
    [approval workflow](../jobhawk/approval.py) rechecks a one-use authorization
@@ -211,8 +240,9 @@ never combines the two directories.
 ## Check a change
 
 Run the [project checks](../AGENTS.md#checks) with fictional data.
-[Interface tests](../tests/test_open_search.py) compare CLI, MCP and
-review results. [Source tests](../tests/test_sources.py) cover filtering
+[Preview tests](../tests/test_scout_preview.py) check source selection,
+status handling and feed credit. [Interface tests](../tests/test_open_search.py)
+compare CLI, MCP and review results. [Source tests](../tests/test_sources.py) cover filtering
 and limits. [Watch tests](../tests/test_watch.py) cover repeated searches
 and outages. Update this map and the [chat instructions](../skills/jobhawk/SKILL.md)
 when a tool, source or permission changes.

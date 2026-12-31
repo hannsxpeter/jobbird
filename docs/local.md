@@ -133,9 +133,11 @@ and [assisted applications](assisted-apply.md). Install only what you plan to us
 
 ## What leaves your computer
 
-- A local web search sends a generic job title with standard search terms
-  to Exa. The remote feed receives inferred role names. Public board
-  requests use board identifiers and, when needed, a posting ID.
+- By default, `scout`, `linkedin` and `watch` send a generic job title
+  with standard search terms to Exa. For [one local scout preview](platforms.md#preview-search-sources),
+  use `--no-exa` for Himalayas and the starter boards or choose each
+  `--provider` yourself. The Himalayas feed receives role names.
+  Public board requests use board identifiers and, when needed, a posting ID.
   Ordinary search never sends your resume file or follows a result link.
 - To keep [a private timeline](next-steps.md#keep-a-private-timeline), import a saved report or record a stage yourself. This is separate from the application log.
 - `scout`, `feeds` and `linkedin` write no history. `discover`, `search` and `watch`
@@ -144,9 +146,11 @@ and [assisted applications](assisted-apply.md). Install only what you plan to us
 - An application can share your information as soon as a form is filled.
   Read the [approval steps](assisted-apply.md#two-separate-approvals-by-default)
   first. Application history is separate from search history.
-- [Autopilot](autopilot.md) asks separately about public research for
-  your work history and the companies hiring now. An approved email
-  application shares the selected CV with the connector, mail service
+- [Autopilot search sources](autopilot.md#choose-search-sources) can
+  include Exa, local SearXNG, Himalayas and specific employer boards.
+  SearXNG forwards queries to its configured engines. Public research on
+  past and prospective employers requires Exa and separate approval.
+  An approved email application shares the selected CV with the connector, mail service
   and recipient. A text-only introduction has no attachment.
 - [Hunter lookups](outreach.md#hunter-from-a-terminal) can spend credits
   and change contact records. Each requires separate permission.
