@@ -2,12 +2,16 @@
 
 import argparse
 from dataclasses import replace
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import sqlite3
 import sys
 
-from . import alerts, boards, config, discovery, fit, links, priority, resume, review, search, shortlist
+from . import alerts, boards, config, discovery, fit, links, priority, resume, review, search, shortlist, watch
+
+
+_DEFAULT_LIMIT = object()
 
 
 def _limit(value):
@@ -17,14 +21,29 @@ def _limit(value):
     return number
 
 
+def _interval(value):
+    hours = int(value)
+    if not 1 <= hours <= 168:
+        raise argparse.ArgumentTypeError("interval must be between 1 and 168 hours")
+    return hours
+
+
 def _arguments(argv):
     parser = argparse.ArgumentParser(prog="jobbird", allow_abbrev=False)
     commands = parser.add_subparsers(dest="mode", required=True)
     demo = commands.add_parser("demo", help="show fictional jobs offline", allow_abbrev=False)
     live = commands.add_parser("search", help="read configured public boards", allow_abbrev=False)
     auto = commands.add_parser("discover", help="find jobs from a resume", allow_abbrev=False)
-    auto.add_argument("resume", type=Path, help="path to a TXT, MD, DOCX or text PDF resume")
-    auto.add_argument("--alerts", type=Path, help="JSON file of public job links from alerts")
+    monitor = commands.add_parser("watch", help="check for new jobs from a resume", allow_abbrev=False)
+    for command in (auto, monitor):
+        command.add_argument("resume", type=Path, help="path to a TXT, MD, DOCX or text PDF resume")
+        command.add_argument("--alerts", type=Path, help="JSON file of public job links from alerts")
+    schedule = monitor.add_mutually_exclusive_group()
+    schedule.add_argument("--once", action="store_true", help="check once and exit")
+    schedule.add_argument("--interval-hours", type=_interval, metavar="N",
+                          help="wait 1 to 168 hours after each check (default 24)")
+    monitor.add_argument("--limit", type=_limit, default=5, help="show 1 to 100 new jobs per check (default 5)")
+    monitor.add_argument("--json", action="store_true", help="print one JSON line per check")
     inspect = commands.add_parser("inspect", help="check a posting and its form", allow_abbrev=False)
     inspect.add_argument("url", help="public posting URL")
     inspect.add_argument("--resume", type=Path, help="optional resume to compare")
@@ -170,6 +189,13 @@ def _render(report):
             return "\n".join(lines + report["errors"])
     elif report["sample"]:
         lines = ["Jobbird demo | Offline sample data with fictional jobs and links"]
+    elif report["mode"] == "watch":
+        checked = report["checked_at"].replace("T", " ").replace("+00:00", " UTC")
+        lines = [f"Jobbird watch | {checked} | "
+                 f"{report['boards_succeeded']}/{report['boards_total']} boards read"]
+        if coverage := report["coverage"]:
+            lines.append(f"LinkedIn via Exa | Jobs {coverage['job']['status']} | "
+                         f"Hiring posts {coverage['post']['status']}")
     else:
         lines = [f"Jobbird search | {report['boards_succeeded']}/{report['boards_total']} boards read"]
     if "profile" in report:
@@ -188,7 +214,8 @@ def _render(report):
             source = job["provider"] + ("/" + job["slug"] if "slug" in job else "")
             if source == "unknown":
                 source = "supplied"
-            lines.extend(["", f"#{job['rank']} {job['title']} at {job['company']} | {source}",
+            separator = " | " if report["mode"] == "watch" and job["provider"] == "linkedin" else " at "
+            lines.extend(["", f"#{job['rank']} {job['title']}{separator}{job['company']} | {source}",
                           _show_location(job), job["url"], *priority.describe(job["decision"])])
             if "slug" in job:
                 lines.append(f"Score {job['score']} | " + " | ".join(job["reasons"]))
@@ -196,8 +223,11 @@ def _render(report):
                 lines.extend(_terms(job["skills"]))
             if job.get("review_url"):
                 lines.append("Review link | " + job["review_url"])
-    elif report["boards_succeeded"]:
-        lines.append("No new matches." if report["new_only"] else "No matches.")
+    elif watch.available(report):
+        if not report.get("history_error"):
+            lines.append("No new matches." if report["new_only"] else "No matches.")
+    elif report["mode"] == "watch" and report["coverage"]:
+        lines.append("All sources unavailable.")
     return "\n".join(lines)
 
 
@@ -255,6 +285,9 @@ def main(argv=None, *, on_report=None) -> int:
     def output(report):
         print(json.dumps(report) if args.json else _render(report), flush=True)
 
+    if args.mode == "watch":
+        return watch.repeat(run, on_report or output, once=args.once, interval_hours=args.interval_hours or 24,
+                            resume_path=args.resume, alerts_path=args.alerts, limit=args.limit)
     if args.mode in ("inspect", "linkedin", "rank"):
         return review_command(args.mode, on_report or output, resume_path=args.resume,
                               openings_path=getattr(args, "openings", None),
@@ -268,8 +301,12 @@ def main(argv=None, *, on_report=None) -> int:
 
 
 def run(mode, output, *, config_path=None, resume_path=None, alerts_path=None,
-        resume_text=None, alert_links=None, new=False, limit=20, terminal=False):
+        resume_text=None, alert_links=None, new=False, limit=_DEFAULT_LIMIT, terminal=False):
     """Shared command and local MCP entry point. File paths come from startup arguments."""
+    if limit is _DEFAULT_LIMIT:
+        limit = 5 if mode == "watch" else 20
+    if mode == "watch":
+        new = True
     report = {
         "mode": mode, "sample": mode == "demo", "new_only": new,
         "ranking": priority.RANKING, "boards_total": 0, "boards_succeeded": 0,
@@ -285,7 +322,13 @@ def run(mode, output, *, config_path=None, resume_path=None, alerts_path=None,
         return emit(0)
     groups = {}
     history_at = config_path
-    if mode == "discover":
+    if mode == "watch":
+        report.update(checked_at=datetime.now(timezone.utc).isoformat(timespec="seconds"), coverage={})
+        history_at = config_path or resume_path or Path("jobbird.toml")
+        if type(limit) is not int or not 1 <= limit <= 100:
+            report["errors"].append("Use an integer limit from 1 to 100.")
+            return emit(2)
+    if mode in ("discover", "watch"):
         try:
             if resume_text is None:
                 if resume_path is None:
@@ -331,7 +374,9 @@ def run(mode, output, *, config_path=None, resume_path=None, alerts_path=None,
         report["errors"].append(str(exc))
         return emit(2)
     candidates = _find(report, settings, groups, terms, person)
-    if not report["boards_succeeded"]:
+    if mode == "watch":
+        candidates = watch.combine(report, candidates, profile, terms, person)
+    if not watch.available(report):
         return emit(1)
 
     output_started = False
@@ -351,6 +396,8 @@ def run(mode, output, *, config_path=None, resume_path=None, alerts_path=None,
                 report["errors"].append(message)
                 return emit(1)
             return 1
+        if mode == "watch":
+            report["history_error"] = True
         report["errors"].append("Could not access local .jobbird history.")
         return emit(1)
     return 0

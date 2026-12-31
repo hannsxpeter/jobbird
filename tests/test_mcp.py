@@ -25,7 +25,24 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                     await client.initialize()
                     tools = {t.name: t for t in (await client.list_tools()).tools}
                     self.assertEqual(set(tools), {"search_jobs", "demo_jobs", "discover_jobs",
-                                                  "inspect_job", "linkedin_scout", "rank_jobs"})
+                                                  "inspect_job", "linkedin_scout", "rank_jobs", "watch_jobs"})
+                    prompts = {p.name: p for p in (await client.list_prompts()).prompts}
+                    self.assertIn("cold_email", prompts)
+                    self.assertFalse(prompts["cold_email"].arguments)
+                    prompt = await client.get_prompt("cold_email", {})
+                    self.assertEqual(len(prompt.messages), 1)
+                    content = prompt.messages[0].content.text
+                    for rule in ("in chat", "Never send", "source", "another employer", "one question"):
+                        self.assertIn(rule, content)
+                    watch_fields = tools["watch_jobs"].input_schema["properties"]
+                    self.assertEqual(set(watch_fields), {"limit", "resume_text", "alert_links"})
+                    for value in (True, 0, 101):
+                        invalid_watch = await client.call_tool("watch_jobs", {"limit": value})
+                        self.assertTrue(invalid_watch.is_error)
+                        self.assertIn("limit", invalid_watch.content[0].text.lower())
+                    empty_watch = await client.call_tool("watch_jobs", {})
+                    self.assertTrue(empty_watch.is_error)
+                    self.assertIn("resume_text", empty_watch.structured_content["errors"][0])
                     self.assertEqual(set(tools["search_jobs"].input_schema["properties"]),
                                      {"limit", "new_only", "resume_text"})
                     fields = tools["discover_jobs"].input_schema["properties"]
@@ -82,6 +99,42 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                         self.assertTrue(invalid.is_error)
                         self.assertIn("limit", invalid.content[0].text.lower())
             self.assertEqual(list(Path(folder).iterdir()), [])
+
+    async def test_watch_runs_one_pass_and_shares_new_results_with_cli(self):
+        from unittest.mock import patch
+        from jobbird import cli
+        from jobbird.mcp import make_server
+
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        resume = folder / "private.md"
+        resume.write_text("Data Analyst\nSQL Excel\npat@example.test", encoding="utf-8")
+        server = make_server(folder / "absent.toml", resume)
+        self.enterContext(patch("jobbird.discovery.read_himalayas", return_value=[]))
+        self.enterContext(patch("jobbird.scout.sleep"))
+        lookup = self.enterContext(patch("jobbird.webindex.lookup"))
+        hit = {"url": "https://www.linkedin.com/jobs/view/123/", "title": "Data Analyst",
+               "snippet": "Excel and SQL", "published": ""}
+        lookup.side_effect = [[hit], [], [hit], [], [], []]
+        async with asyncio.timeout(10):
+            bad = await server.call_tool("watch_jobs", {"alert_links": ["https://example.org/private"]})
+            self.assertTrue(bad.is_error)
+            lookup.assert_not_called()
+            report = await server.call_tool("watch_jobs", {})
+            self.assertFalse(report.is_error)
+            data = report.structured_content
+            self.assertEqual(json.loads(report.content[0].text), data)
+            self.assertNotIn("pat@example.test", report.content[0].text)
+            self.assertEqual(data["mode"], "watch")
+            self.assertTrue(data["new_only"])
+            self.assertEqual([j["url"] for j in data["jobs"]], [hit["url"]])
+            self.assertEqual(data["jobs"][0]["decision"]["priority"], "verify_opening")
+            again = {}
+            self.assertEqual(cli.main(["watch", str(resume), "--once"], on_report=again.update), 0)
+            self.assertEqual(again["jobs"], [])
+            inline = await server.call_tool("watch_jobs", {"resume_text": "Data Analyst\nExcel"})
+            self.assertFalse(inline.is_error)
+            self.assertEqual(inline.structured_content["jobs"], [])
+            self.assertEqual(lookup.call_count, 6)
 
     async def test_search_and_history_match_cli(self):
         from unittest.mock import patch

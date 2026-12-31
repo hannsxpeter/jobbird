@@ -5,7 +5,7 @@ look today?
 
 | What we examined | What Jobbird takes from it |
 | --- | --- |
-| [Sellbird](https://github.com/ethanplusai/sellbird/tree/b9787e43dd06f75fb000b42aab8cd611fd93abb4) runs discovery locally and gives a person a review step before outreach. | A resume or a saved watchlist guides discovery. The review queue becomes a shortlist. That is where the workflow ends. |
+| [Sellbird](https://github.com/ethanplusai/sellbird/tree/b9787e43dd06f75fb000b42aab8cd611fd93abb4) runs discovery locally and gives a person a review step before outreach. | A resume or a saved watchlist guides discovery. The review queue becomes a shortlist. The user can request [a cold email in chat](cold-email.md). |
 | [JobSpy](https://github.com/speedyapply/JobSpy) supports multi-board searches and [MCP](https://github.com/speedyapply/JobSpy/blob/main/mcp/README.md). | Keep the command line usable on its own. Use the same report in chat and in tools. |
 | [JobOps](https://github.com/DaKheera47/job-ops) combines discovery with resume editing, fit scoring and tracking. | Focus on discovery. Show the words that affected ranking. Leave interview odds and resume edits out. |
 

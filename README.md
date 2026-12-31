@@ -16,7 +16,7 @@ ranks openings by fit and application effort. Each result recommends a
 next step. You can start without a company list, a
 target title or a configuration file. You decide where to apply.
 
-[Start in chat](#start-in-chat) · [Run locally](#run-a-local-search) · [Check an application](docs/review.md) · [LinkedIn](docs/review.md#linkedin-without-email) · [Email](docs/assistants.md#job-alerts-and-recruiter-emails) · [Use MCP](docs/assistants.md#local-mcp-clients)
+[Start in chat](#start-in-chat) · [Run locally](#run-a-local-search) · [Run automatically](#run-automatically) · [Check an application](docs/review.md) · [LinkedIn](docs/review.md#linkedin-without-email) · [Alerts](docs/assistants.md#job-alerts-and-recruiter-emails) · [Cold emails](docs/cold-email.md) · [Use MCP](docs/assistants.md#local-mcp-clients)
 
 ## Start in chat
 
@@ -75,6 +75,21 @@ The [writing pack](docs/assistants.md#companion-skills) includes Voiceprint,
 which combines Authenticity Check and Humanizer. It can edit the reasons for
 a match while leaving the job details, your resume and the ranking intact.
 
+### Write a cold email for one opening
+
+Ask your assistant after reviewing the shortlist.
+
+```text
+Draft a cold email for the strongest verified opening. Find one detail
+about the team's work, connect it to something I've done, and ask one
+question that person can answer. Show the sources below the draft.
+```
+
+Jobbird asks the assistant to rewrite a note if another employer could
+receive it after a name swap. Missing evidence or a request for no contact
+stops the draft. See [two examples and the research](docs/cold-email.md).
+Drafts stay in chat. The CLI finds jobs and never writes or sends emails.
+
 ## Run a local search
 
 Use Python 3.11 or later. No model account or API key is required.
@@ -108,6 +123,34 @@ python3 -m jobbird inspect "https://job-boards.greenhouse.io/example/jobs/123" -
 
 The MCP equivalents are [`linkedin_scout` and `inspect_job`](docs/review.md#use-local-mcp).
 
+## Run automatically
+
+Give a scheduling assistant the [Jobbird skill](skills/jobbird/SKILL.md)
+and a resume it can still access on future runs. Try this request.
+
+```text
+Every morning at 8 AM local time, find up to five new openings that fit
+my resume. Include public LinkedIn jobs and hiring posts. Verify openings
+with employers, rank by fit and effort, and tell me what to do next.
+Flag incomplete searches. Never apply or contact anyone.
+```
+
+For a local search that repeats without a chat assistant, run this from
+the checkout.
+
+```sh
+python3 -m jobbird watch ~/Documents/resume.docx
+```
+
+The first check starts immediately. Jobbird waits 24 hours after each pass
+and rereads the resume on the next one. Keep the process running. Press
+Ctrl+C to stop. Results go to the terminal. No one receives an email.
+
+Use [`watch --once` or `watch_jobs`](docs/assistants.md#repeat-a-search)
+for a fixed time of day, delivery through a host or runs after a restart.
+The host sets the schedule. Watch returns up to five unseen results by
+default and reports unavailable sources even when there are no matches.
+
 ## Choose your coverage
 
 | Where you run it | What it searches |
@@ -115,6 +158,7 @@ The MCP equivalents are [`linkedin_scout` and `inspect_job`](docs/review.md#use-
 | [Web-enabled assistant](docs/assistants.md) | Employer career pages, public job boards and indexed LinkedIn jobs and posts. Includes on-site, hybrid and remote roles. Optional connected mail provides leads. |
 | `jobbird discover` or `discover_jobs` over [MCP](docs/assistants.md#local-mcp-clients) | Remote openings across employers from [Himalayas](https://himalayas.app), plus any supported [public links from alerts](docs/assistants.md#job-alerts-and-recruiter-emails). |
 | [`jobbird linkedin` or `linkedin_scout`](docs/review.md#linkedin-without-email) | LinkedIn jobs and hiring posts via Exa public search. Free access is rate limited. |
+| `jobbird watch` or `watch_jobs` | One ranked list of unseen remote openings, LinkedIn job listings, hiring posts and optional public alert links. |
 | `jobbird search` or `search_jobs` | [Your saved employer boards](docs/boards.md) on Greenhouse, Lever and Ashby. |
 | Chat without tools | Compare a report from `python3 -m jobbird discover resume.txt --json` or pasted postings. Live searches require a source of current listings. |
 
@@ -142,7 +186,9 @@ this checkout. Files shared with a chat follow that service's data policies.
 
 The `linkedin` command sends one inferred job title to [Exa](https://exa.ai/docs/get-started/exa-mcp)
 in two public searches. The resume and skill comparison stay local. These
-searches write no history. Use `--offline` to generate search links only.
+searches write no history in `linkedin`. Use `--offline` to generate
+search links only. Watch uses both discovery and Exa, and remembers the
+links it returns in the same local history as discovery.
 Jobbird never submits applications, sends mail or contacts employers.
 
 ## About the project

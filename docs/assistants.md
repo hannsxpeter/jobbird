@@ -155,6 +155,22 @@ directly if local MCP is unavailable. Use `inspect_job` for public ATS
 listings, form questions and resume terms. In web chat, follow the same
 procedure in the portable skill with public search or supplied text.
 
+## Cold email drafts
+
+Ask for one [original draft](cold-email.md) after choosing a verified
+opening. In clients that support MCP prompts, select `cold_email` in the
+conversation containing the posting and the candidate's work examples.
+The prompt takes no arguments. It gives the host writing instructions.
+The host writes the draft in chat. It needs relevant facts in context
+even if Jobbird has a startup resume. The server never returns that file.
+
+Reading alerts, drafting text and scheduling searches are separate
+choices. A request for a recurring shortlist alone enables neither
+mailbox access nor drafting. To include a note, add "Draft one email in
+each report for the best verified match, only when contact is welcome.
+Leave it here for my review." No mailbox draft or outbound message is
+created.
+
 ## Companion skills
 
 The [writing pack](https://github.com/hannsxpeter/jobbird/releases/latest/download/jobbird-writing-pack.zip)
@@ -172,14 +188,82 @@ If you already have Voiceprint, install only Jobbird.
 | "Which reasons sound generic?" | [Authenticity Check](https://github.com/hannsxpeter/authenticity-check) identifies issues and leaves the wording alone. |
 
 The assistant uses the standalone skills when installed, or their versions
-inside Voiceprint. The writing pass covers generated commentary only.
-Jobbird compares it to the source evidence before showing it. CLI and MCP
+inside Voiceprint. The writing pass covers generated commentary and requested draft wording.
+Keep source documents and personal details out of it. The assistant checks
+edited wording against the evidence before showing it. CLI and MCP
 reports keep their original deterministic reasons. Hosts without skill
 support can use the plain-language instructions directly.
 
 ## Repeat a search
 
-Jobbird runs once per invocation. To schedule a check in a tool you already
-use, run `python3 -m jobbird discover "/path/to/resume.docx" --new --json`
-from the checkout. Surface source failures as well as new matches. No
-scheduler ships enabled.
+For a daily shortlist in chat, give a host with scheduling support the
+[skill](../skills/jobbird/SKILL.md) and a resume it can access privately
+on each run. Specify when to check, where to show results, and any limits.
+For example, ask it to run at 8 AM local time, find up to five new roles,
+verify the employer's posting and flag failed sources. Check that the host
+created the schedule. Pause or remove it in that same host. File access,
+web tools and delivery depend on the host.
+
+### Use a scheduler you already have
+
+Run one pass at each scheduled time. Use absolute paths to the installed
+command and your resume. Here is an example from an activated environment.
+
+```sh
+jobbird watch "$HOME/Documents/resume.docx" --once --json
+```
+
+For MCP, schedule one `watch_jobs` call per run. Pass `{}` for a startup
+resume or supply redacted `resume_text`. Optionally include `limit` and
+approved `alert_links` as in `discover_jobs`. The MCP server returns after
+one check. It never installs a background service or chooses a schedule.
+In web chat, use the host's search to verify promising leads, look for
+on-site and hybrid work, and fill gaps in coverage.
+
+### Keep a local process running
+
+```sh
+python3 -m jobbird watch ~/Documents/resume.docx
+python3 -m jobbird watch ~/Documents/resume.docx --interval-hours 12 --limit 10 --json
+```
+
+Choose one command. Each starts immediately and rereads the resume on
+every check. The default wait is 24 hours after a completed pass. Use
+`--interval-hours` with a whole number from 1 to 168, or `--once` for a
+single pass. Press Ctrl+C to stop. Closing the terminal, shutting down
+or sleeping the machine can interrupt checks. Use an external scheduler
+for a fixed time of day or automatic restarts. Running a loop inside
+another schedule can start multiple searches.
+
+### Read the results
+
+- Watch checks the Himalayas remote feed for inferred roles and public
+  LinkedIn job listings and hiring posts via Exa for the primary role.
+  Only generic role names go to those services. Use `--alerts` with a
+  [private JSON list](#check-alert-links-locally) of public posting links
+  to also check supported employer boards. Refresh that file separately.
+  The CLI never reads a mailbox.
+- Each pass ranks up to five unseen results by default. Use `--limit`
+  for 1 to 100. Jobbird filters closed openings, firm conflicts, weak
+  matches and deferred roles. It can show unverified leads with a specific
+  check as the next step. Confirm the employer, deadline and eligibility
+  independently.
+- Watch shares [local history](boards.md) with discovery. A link is new
+  when it has not been returned from that history. This can include older
+  postings. A listing and a hiring post with different links can describe
+  the same vacancy. Combine them after verification. Use a separate
+  private folder per person. Standalone `linkedin` searches stay stateless.
+  For supplemental web searches, the host must also check its own private
+  history and remember the public links and requisition IDs it reports.
+  Without persistent host history, web results can repeat.
+- Results go to standard output. Use `--json` for one JSON object per
+  line, including `checked_at`, `jobs`, `errors` and LinkedIn `coverage`.
+  Preserve the Himalayas attribution. Keep output outside public checkouts
+  and public CI logs. Nothing is sent automatically.
+- A single pass exits `0` if any source succeeds. Check errors even on
+  success. Code `1` means a failed pass, and `2` indicates invalid input.
+  An interrupted `--once` check exits `130`. Stopping the interactive loop
+  with Ctrl+C exits cleanly. A partial or failed search cannot establish
+  that no openings exist.
+  The continuous command waits for the next interval after a source
+  outage. Correct invalid input before restarting.
