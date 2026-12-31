@@ -28,7 +28,7 @@ class DiscoverySetupTests(unittest.TestCase):
         self.home = Path(self.enterContext(TemporaryDirectory())).resolve()
         self.enterContext(patch.object(Path, "home", return_value=self.home))
         self.cv = self.home / "fiction.txt"
-        self.cv.write_text(TEXT, encoding="utf-8")
+        self.cv.write_bytes(TEXT.encode("utf-8"))
         self.path = self.home / "plan.json"
         self.track = dict(cv=self.cv.name, title="Systems Analyst")
         for name in ("socket.getaddrinfo", "socket.socket.connect", "subprocess.Popen",
