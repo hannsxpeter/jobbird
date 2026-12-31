@@ -42,6 +42,8 @@ unless you ask for a search.
 
 ### Check the job before you apply
 
+- **Is it worth your time?** Follow the [decision tree](docs/decision-tree.md)
+  to compare application routes and decide which openings to prioritize.
 - **ATS and skills.** Compare your resume with the posting. See which skills
   appear in both and which terms deserve a second look.
 - **Forms.** Preview required documents, screening questions and consent
