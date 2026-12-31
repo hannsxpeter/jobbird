@@ -39,6 +39,8 @@ def _interval(value):
 def _arguments(argv):
     parser = argparse.ArgumentParser(prog="jobbird", allow_abbrev=False)
     commands = parser.add_subparsers(dest="mode", required=True)
+    from . import pilot
+    pilot.arguments(commands)
     demo = commands.add_parser("demo", help="show fictional jobs offline", allow_abbrev=False)
     lab = commands.add_parser("autoresearch", help="test ranking or email preferences offline", allow_abbrev=False)
     source = lab.add_mutually_exclusive_group(required=True)
@@ -219,6 +221,15 @@ def _terms(evidence):
             "Not seen in resume | " + (", ".join(evidence["not_seen"]) or "None recognized")]
 
 
+def _readiness(item):
+    if result := item.get("suitability"):
+        yield f"Screening outlook | {result['outlook']} | {result['explanation']}"
+        for gap in result["gaps"][:4]:
+            yield f"Gap | {gap['requirement']} | {gap['action']}"
+    if ats := item.get("ats"):
+        yield "ATS | " + ats["status"] + " | " + " ".join(ats["fixes"][:2])
+
+
 def _render_review(report):
     lines = ["Jobbird | " + report["mode"]]
     lines.extend("Error | " + message for message in report["errors"])
@@ -246,6 +257,7 @@ def _render_review(report):
         for lead in report["leads"]:
             lines.extend(["", f"#{lead['rank']} {lead['kind']} | {lead['url']}",
                           *_terms(lead["skills"]), *priority.describe(lead["decision"])])
+    lines.extend(_readiness(report))
     if "preparation" in report:
         plan, decision = report["preparation"], report["decision"]
         lines.append("Application review | Nothing submitted")
@@ -403,6 +415,7 @@ def _render(report):
                 lines.append(f"Score {job['score']} | " + " | ".join(job["reasons"]))
             if "skills" in job:
                 lines.extend(_terms(job["skills"]))
+            lines.extend(_readiness(job))
             if step := job.get("application"):
                 lines.append(f"Application | {step['mode']} | {step['instructions']}")
             if job.get("review_url"):
@@ -471,6 +484,9 @@ def main(argv=None, *, on_report=None) -> int:
     def output(report):
         print(json.dumps(report) if args.json else _render(report), flush=True)
 
+    if args.mode in ("autopilot", "profile"):
+        from . import pilot
+        return 2 if on_report is not None else pilot.command(args)
     if args.mode in ("linkedin-lab", "hunter"):
         return _outreach(args, on_report)
     if args.mode == "scout":

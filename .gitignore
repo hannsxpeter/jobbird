@@ -19,6 +19,12 @@ posting*.txt
 application*.json
 hunter*.json
 linkedin-lab*.json
+plan.json
+autopilot.json
+dna.json
+jobbird-report*
+*.xlsx
+*.csv
 private/
 .jobbird/
 shortlist*.json

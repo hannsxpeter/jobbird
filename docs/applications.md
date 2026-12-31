@@ -149,6 +149,8 @@ own form and checks any extra questions before submitting.
 On supported Lever pages, [assisted apply](assisted-apply.md) can enter
 contact details and attach the approved file. The applicant approves
 each submission by default or explicitly authorizes one automatic run in
-a local terminal. [Employer integrations](assisted-apply.md#employer-integrations)
+a local terminal. For a recurring search that can submit, see [Autopilot](autopilot.md).
+Check the [screening outlook and ATS readiness](profile-dna.md) before choosing a version.
+[Employer integrations](assisted-apply.md#employer-integrations)
 require separate access. Record applications made elsewhere in the
 [local log](assisted-apply.md#application-log) to avoid repeats.

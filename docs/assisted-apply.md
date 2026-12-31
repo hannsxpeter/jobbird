@@ -3,12 +3,17 @@
 **The default asks before every submission.** To authorize several
 applications in advance, choose [an automatic run](#automatic-runs). You
 can also [check or record applications](#application-log) without opening a
-browser. Search, chat, mail, MCP and scheduled runs never submit.
+browser. Search, chat, MCP and `watch` never submit. For recurring
+applications, use the separate [Autopilot setup](autopilot.md).
+Automatic applications require an additional [CV and requirements check](profile-dna.md).
+Both manual and automatic checks show the screening outlook, requirements
+and ATS feedback before the contact prompt for a compatible posting.
+A held role needs review before proceeding.
 
 | Where you found the job | Available route |
 | --- | --- |
 | Other public sites | Check the employer instructions and apply yourself. The local application log requires a supported posting ID. |
-| Lever global | Review one supported hosted form or authorize one automatic run. |
+| Lever global | Review one supported hosted form or authorize one automatic run. Recurring submission requires Autopilot. |
 | Greenhouse, Ashby, Workable | Apply on the site yourself. Authorized operators can use [employer integrations](#employer-integrations) on compatible forms. |
 | Workday | Follow the employer's instructions personally. Check and record the application locally. |
 | LinkedIn Easy Apply | [Rehearse offline](outreach.md#linkedin-lab). Submit personally and record the application locally. |

@@ -4,6 +4,11 @@
 For your first search, you can skip installation, email connections and
 account setup in Jobbird.
 
+## Apply while you’re away
+
+- [Autopilot](autopilot.md) covers setup, hourly limits, results, email, Sheets and stopping.
+- [Profile DNA](profile-dna.md) explains the screening outlook, ATS checks, missing evidence and new CV drafts.
+
 ## Find openings
 
 - [ChatGPT, Claude and other assistants](assistants.md) covers web search,

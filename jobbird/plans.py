@@ -1,0 +1,301 @@
+"""Local, interactive enrollment. Search results and prompts cannot edit a plan."""
+
+from contextlib import contextmanager
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import sqlite3
+import stat
+import time
+
+from . import apply, approval, dna, engine, reports, resume
+
+
+def private(path):
+    path.mkdir(mode=0o700, exist_ok=True)
+    info = path.lstat()
+    if (not stat.S_ISDIR(info.st_mode) or path.resolve() != path.absolute()
+            or (os.name == "posix" and (info.st_uid != os.getuid() or info.st_mode & 0o077))):
+        raise ValueError("Choose a private local directory.")
+    return path
+
+
+def root():
+    base = Path.home().resolve() / ".jobbird"
+    base.mkdir(mode=0o700, exist_ok=True)
+    info = base.lstat()
+    if (not stat.S_ISDIR(info.st_mode) or (os.name == "posix"
+            and (info.st_uid != os.getuid() or info.st_mode & 0o022))):
+        raise ValueError
+    return private(base / "autopilot")
+
+
+def _unique(items):
+    obj = dict(items)
+    if len(items) != len(obj):
+        raise ValueError
+    return obj
+
+
+def read_json(path):
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > 128 * 1024:
+        raise ValueError
+    return json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=_unique)
+
+
+def _fields(obj, required, optional=()):
+    if type(obj) is not dict or not set(required) <= obj.keys() <= set(required) | set(optional):
+        raise ValueError
+
+
+def _line(s, limit=120):
+    if type(s) is not str or not 1 <= len(s) <= limit or not s.isprintable() or s.strip() != s:
+        raise ValueError
+    return s
+
+
+def _bounded(n, low, high):
+    if type(n) is not int or not low <= n <= high:
+        raise ValueError
+    return n
+
+
+def _file(path, attach=False):
+    path = path.expanduser().resolve(strict=True)
+    _line(path.name)
+    if "\\" in path.name or (attach and path.suffix.lower() not in apply._TYPES):
+        raise ValueError
+    data, text = resume.read_document(path)
+    return {"path": str(path), "sha256": sha256(data).hexdigest()}, text
+
+
+def read_cv(track):
+    item = track["cv"]
+    path = Path(item["path"])
+    data, text = resume.read_document(path)
+    if sha256(data).hexdigest() != item["sha256"]:
+        raise ValueError("CV changed. Review the new file in setup.")
+    if track["letter"] and _file(Path(track["letter"]["path"]))[0] != track["letter"]:
+        raise ValueError("Letter changed. Review the new file in setup.")
+    return text, {"name": path.name, "mimeType": apply._TYPES.get(path.suffix.lower()), "buffer": data}
+
+
+def version(item):
+    return Path(item["path"]).name + " [" + item["sha256"][:10] + "]"
+
+
+def _track(raw, base, auto, acting, research):
+    _fields(raw, ("cv",), ("title", "location", "letter", "search"))
+    cv, text = _file(base / _line(raw["cv"], 1024), auto)
+    default = resume.infer(text, require_title=False).titles
+    title = _line(raw.get("title") or (default[0] if default else ""))
+    search = raw.get("search") or resume._TITLE.get(title.casefold())
+    if search not in resume.ROLE_TITLES:
+        raise ValueError("Choose a known search role.")
+    location = raw.get("location", "")
+    if acting or location:
+        _line(location, 240)
+    letter = _file(base / _line(raw["letter"], 1024))[0] if "letter" in raw else None
+    result = dict(cv=cv, title=title, location=location, search=search, letter=letter)
+    profile = dna.build(text, roles=[title])
+    result["queries"] = list(dna.queries(profile)) if research else []
+    if auto:
+        result["contacts"] = apply.contacts(text)
+        current_city = apply._contact_field("Current location if asked (Enter skips forms needing it): ",
+                                            optional=True)
+        if current_city:
+            result["contacts"]["location"] = current_city
+    return result
+
+
+def _destinations(raw, plan):
+    mail = raw.get("mail")
+    sheet = raw.get("sheet")
+    outreach = raw.get("outreach", [])
+    if mail is not None:
+        _fields(mail, ("service", "account"), ("report_to",))
+        if "report_to" in mail:
+            reports.validate_email(mail["account"], mail["service"], mail["report_to"])
+        elif not outreach:
+            raise ValueError
+    if sheet is not None:
+        _fields(sheet, ("account", "spreadsheet_id", "tab"))
+        reports.validate_sheet(sheet["account"], sheet["spreadsheet_id"], sheet["tab"])
+    if type(outreach) is not list or len(outreach) > 30 or (outreach and not mail):
+        raise ValueError
+    seen = set()
+    for item in outreach:
+        _fields(item, ("company", "title", "to", "subject", "body"))
+        reports.validate_email(mail["account"], mail["service"], item["to"])
+        if item["to"].casefold() == mail.get("report_to", "").casefold():
+            raise ValueError("Use a separate personal report inbox.")
+        if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,99}", item["company"])
+                or item["title"] not in {track["title"] for track in plan["tracks"]}):
+            raise ValueError
+        key = item["company"].casefold(), item["title"].casefold()
+        if key in seen:
+            raise ValueError("Choose one message per employer and role.")
+        seen.add(key)
+        _line(item["subject"], 150)
+        _line(item["body"].replace("\n", " "), 2000)
+    plan.update(mail=mail, sheet=sheet, outreach=outreach)
+
+
+def configure(raw, base):
+    _fields(raw, ("tracks",), ("apply", "research", "hours", "days", "files", "mail", "sheet", "outreach"))
+    auto, research = raw.get("apply", False), raw.get("research", False)
+    if type(auto) is not bool or type(research) is not bool or (auto and not apply.available()):
+        raise ValueError
+    files = raw.get("files", ["csv"])
+    if (type(files) is not list or len(files) > 2 or len(set(files)) != len(files)
+            or set(files) - {"csv", "xlsx"}):
+        raise ValueError
+    if auto or raw.get("outreach"):
+        from .hunt import find_spec
+        if find_spec("crawlee") is None:
+            raise ValueError("Install the crawl extra.")
+    if type(raw["tracks"]) is not list or not 1 <= len(raw["tracks"]) <= 8:
+        raise ValueError
+    tracks = [_track(t, base, auto, auto or raw.get("outreach"), research) for t in raw["tracks"]]
+    if len({(t["title"].casefold(), t["location"].casefold()) for t in tracks}) != len(tracks):
+        raise ValueError
+    plan = dict(apply=auto, research=research, tracks=tracks, files=files,
+                hours=_bounded(raw.get("hours", 1), 1, 168), days=_bounded(raw.get("days", 7), 7, 365))
+    _destinations(raw, plan)
+    return plan
+
+
+def confirm(action):
+    token = action + " " + secrets.token_hex(5)
+    if not approval._ask(f"To approve, type {token}", token):
+        raise ValueError("Cancelled.")
+
+
+@contextmanager
+def _state(*, create=False):
+    folder = root()
+    path = folder / "settings.sqlite3"
+    if create and not path.exists():
+        path.touch(mode=0o600, exist_ok=False)
+    if (not path.is_file() or path.is_symlink() or path.stat().st_size > 2_000_000
+            or (os.name == "posix" and path.stat().st_mode & 0o077)):
+        raise ValueError
+    db = sqlite3.connect(str(path), timeout=45)
+    try:
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            if create:
+                db.execute("CREATE TABLE IF NOT EXISTS plan (id INTEGER PRIMARY KEY, token TEXT, "
+                           "settings TEXT, slot INTEGER, next_run INTEGER, last TEXT)")
+            yield db
+    finally:
+        db.close()
+
+
+def setup(args):
+    if not apply._terminal():
+        raise ValueError("Use your own interactive terminal.")
+    if args.plan:
+        if args.cv or args.apply or args.research or args.title or args.location:
+            raise ValueError
+        plan = configure(read_json(args.plan), args.plan.resolve().parent)
+    else:
+        if not args.cv:
+            raise ValueError
+        location = args.location or ""
+        if args.apply and not location:
+            location = input("Exact job location to allow, such as Remote: ").strip()
+        plan = configure({"tracks": [{"cv": str(args.cv), "title": args.title, "location": location}],
+                          "apply": args.apply, "research": args.research}, Path.cwd())
+    print("Recurring plan. The runner can act until stopped. Local files include private information.")
+    print(json.dumps(plan, indent=2, ensure_ascii=True))
+    print("This replaces any active local plan. Searches send a generic role to the public index.")
+    print("Run 'jobbird autopilot stop' to revoke. Data already shared cannot be recalled.")
+    if plan["apply"]:
+        print("Any employer matching these titles and locations on verified Lever forms can receive your "
+              "approved CV and contact data without further prompts. Filling can share data immediately.")
+        confirm("APPLY")
+    if plan["outreach"]:
+        print("Send these exact messages once to these recipients on matching Lever postings.")
+        confirm("OUTREACH")
+    if plan["research"]:
+        print("Send the listed public research queries to Exa. They may reveal your work and education history.")
+        confirm("RESEARCH")
+    if plan["mail"] and plan["mail"].get("report_to"):
+        print("Send every run report including job links and document version names to the address above.")
+        confirm("EMAIL")
+    if plan["sheet"]:
+        print("Append each report to the specified spreadsheet. Other people may have access.")
+        confirm("SHEET")
+    confirm("ENABLE")
+    from . import profiles
+    for track in plan["tracks"]:
+        text, _ = read_cv(track)
+        profiles.refresh(text, track)
+    folder = root()
+    if plan["apply"] or plan["outreach"]:
+        engine.initialize(private(folder / "pacing"))
+    nonce = secrets.token_hex(16)
+    token = nonce + "." + sha256((nonce + json.dumps(plan)).encode()).hexdigest()
+    with _state(create=True) as db:
+        db.execute("INSERT INTO plan VALUES(1,?,?,0,0,NULL) ON CONFLICT(id) DO UPDATE SET "
+                   "token=excluded.token, settings=excluded.settings, slot=0",
+                   (token, json.dumps(plan)))
+    print("Configured. Run jobbird autopilot run --loop to keep checking, or schedule jobbird autopilot run.")
+    return 0
+
+
+def stop():
+    with _state() as db:
+        db.execute("UPDATE plan SET token=NULL, settings=NULL WHERE id=1")
+    print("Stopped. Saved reports and duplicate history remain local.")
+    return 0
+
+
+def current():
+    with _state() as db:
+        row = db.execute("SELECT token, settings, slot, next_run, last FROM plan WHERE id=1").fetchone()
+    if row is None:
+        raise ValueError
+    return row
+
+
+def allowed(token, plan):
+    try:
+        active, stored, *_ = current()
+        return bool(token and token == active and stored == json.dumps(plan))
+    except (sqlite3.Error, ValueError, OSError):
+        return False
+
+
+@contextmanager
+def dispatch(token, plan, due):
+    """Serialize a bounded connector exchange with replacement or revocation."""
+    with _state() as db:
+        row = db.execute("SELECT token, settings, next_run FROM plan WHERE id=1").fetchone()
+        yield bool(token and row == (token, json.dumps(plan), due) and time.time() < due)
+
+
+def claim(expected=None):
+    """Reserve a whole pass before searching so two schedulers cannot duplicate delivery."""
+    with _state() as db:
+        token, data, slot, due = db.execute("SELECT token, settings, slot, next_run FROM plan WHERE id=1").fetchone()
+        if (not token or not data or (expected and token != expected)
+                or not re.fullmatch("[0-9a-f]{32}[.][0-9a-f]{64}", token)
+                or token[33:] != sha256((token[:32] + data).encode()).hexdigest()):
+            raise ValueError("Inactive or changed plan.")
+        plan = json.loads(data)
+        now = int(time.time())
+        if now < due:
+            return token, plan, None, due
+        due = now + 1 + plan["hours"] * 3600
+        db.execute("UPDATE plan SET slot=slot+1, next_run=? WHERE id=1", (due,))
+        return token, plan, slot % len(plan["tracks"]), due
+
+
+def remember(token, run_id):
+    with _state() as db:
+        db.execute("UPDATE plan SET last=? WHERE id=1 AND token=?", (run_id, token))

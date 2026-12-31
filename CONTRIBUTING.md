@@ -16,8 +16,9 @@ identify a posting, and cover empty, malformed and unavailable responses.
 
 Changes to [assisted applications](docs/assisted-apply.md) must preserve
 separate permission to fill and per-application approval by default. Keep
-automatic runs limited to the exact jobs and file the applicant authorized.
+a single batch limited to approved jobs and files. For [Autopilot](docs/autopilot.md)
+verify the exact recurring scope, file versions, pacing and separate permissions.
 Use fictional browser and API fixtures with intercepted traffic. Show that
 cancellation, concurrent runs, changed answers and uncertain outcomes cannot
 cause an extra submission. Test the company cooldown across providers.
-Keep search, schedules and MCP independent of browser actions.
+Keep ordinary search, `watch` and MCP independent of browser actions.

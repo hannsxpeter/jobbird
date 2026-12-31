@@ -1,91 +1,74 @@
 <p align="center">
-  <img src="docs/brand/banner.png" alt="Jobbird. A job scout for any AI assistant." width="100%">
+  <img src="docs/brand/autopilot.webp" alt="Jobbird. Find jobs. Apply on autopilot." width="100%">
 </p>
 
 <p align="center">
   <a href="https://github.com/hannsxpeter/jobbird/releases/latest"><img src="https://img.shields.io/github/v/release/hannsxpeter/jobbird?label=release&amp;color=0078BF" alt="Latest release"></a>
   <a href="https://github.com/hannsxpeter/jobbird/actions/workflows/tests.yml"><img src="https://github.com/hannsxpeter/jobbird/actions/workflows/tests.yml/badge.svg?branch=main" alt="Linux and Windows tests"></a>
-  <a href="docs/assistants.md"><img src="https://img.shields.io/badge/chat-no_install-0078BF" alt="Use in chat without installing software"></a>
+  <a href="docs/autopilot.md"><img src="https://img.shields.io/badge/auto_apply-opt_in-0078BF" alt="Automatic applications are optional"></a>
+  <a href="docs/profile-dna.md"><img src="https://img.shields.io/badge/Profile_DNA-local-106752" alt="Profile DNA on your computer"></a>
   <a href="#run-a-local-search"><img src="https://img.shields.io/badge/local-Python_3.11%2B-24242C" alt="Local version needs Python 3.11 or later"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL_3.0-24242C" alt="AGPL version 3 only"></a>
 </p>
 
-**Give Jobbird your resume. Get a shortlist of jobs worth your time.**
+**Give Jobbird your resume. It finds jobs, ranks them and can apply for you while you’re away.**
 
-Jobbird helps your AI assistant find openings across the public web, explain
-why each one fits and estimate how much work it takes to apply. You can
-start without a list of companies, job titles or links.
+No company list or job links needed. Jobbird searches across the public web, including career pages, job boards and public LinkedIn results.
 
-## Start in chat
-
-1. **[Download the Jobbird instructions](https://github.com/hannsxpeter/jobbird/releases/latest/download/SKILL.md)** or [copy the text](skills/jobbird/SKILL.md).
-2. Attach the instructions and your resume to ChatGPT, Claude or another assistant with web search. You can remove your name and contact details first.
-3. Paste this request.
-
-> Find up to five jobs that fit my resume. Search across employers and job
-> sites. Check each opening on the employer's website. Tell me why it
-> fits, what I might be missing, how long applying could take and where
-> to apply. Keep unverified leads separate. Don't contact anyone.
-
-That's all you need for a first search. With web search turned off,
-Jobbird can compare listings you provide.
-
-![From your resume through a public web search to your shortlist](docs/brand/how-it-works.webp)
-
-### What you'll get
-
-**Data Analyst at Example Works** · Fictional example · Remote within Canada
-
-| Your question | Jobbird's answer |
-| --- | --- |
-| Why this job? | You built weekly SQL reports for store managers. This team needs someone to explain sales trends to regional leads. |
-| What should I check? | They ask for Power BI. Your resume mentions Tableau. Check whether they accept similar tools. |
-| How much time? | About 25 minutes for the required form and a short cover letter. |
-| What's next? | Apply through the employer's form. The hiring manager's email is for questions. |
-
-Real results include links. Jobbird looks on company career pages, job
-boards, public sector sites and other public sources. It also looks for
-LinkedIn jobs and hiring posts. Search indexes can miss openings or show
-old ones. [See how Jobbird checks a listing](docs/platforms.md).
-
-## What else can I ask?
-
-| Try saying | Learn more |
-| --- | --- |
-| "Include the job alerts in my Gmail or Outlook." | [Connect your email](docs/assistants.md#job-alerts-and-recruiter-emails) |
-| "Help me tailor my resume and cover letter for the first job." | [Prepare an application](docs/applications.md) |
-| "Draft a short note to the hiring manager in my voice." | [Write a personal email](docs/cold-email.md) |
-| "Check a work email with Hunter" or "Help me practice LinkedIn Easy Apply." | [Hunter and LinkedIn](docs/outreach.md) |
-| "Prioritize jobs I can apply to quickly." | [How ranking works](docs/decision-tree.md) |
-
-**You control what gets sent.** Searching and drafting never submit an
-application or send a message. Connected services need your permission.
-The separate [local application tool](docs/assisted-apply.md) asks for
-approval by default. You can opt into one automatic run on eligible
-forms. LinkedIn messages and applications stay manual.
+- **[Run automatically](#run-automatically)** if you want Jobbird to keep looking, apply for eligible roles and send you a report. Set it up once on a computer that stays on.
+- **[Start in chat](#start-in-chat)** if you want a shortlist and prefer to decide what to send. Works with ChatGPT, Claude and other assistants with web search.
 
 ## Run automatically
 
-Ask a scheduling assistant to **"Check every weekday at 8 AM and show
-me only new matches."** It needs access to your resume for future checks.
-If your assistant can't schedule searches, the [local watch guide](docs/assistants.md#repeat-a-search)
-explains how to run them on your computer.
+Choose the jobs, locations and CV you’re comfortable sending. Turn on automatic applications in [the setup guide](docs/autopilot.md). You can keep it in review mode as long as you like.
+
+Jobbird can submit **simple, verified Lever forms** for strong matches. If a form asks a question it can’t answer, you’ll see what needs your attention. LinkedIn and other sites stay manual.
+
+You can also approve specific outreach emails. Automatic applications and outreach share a limit of **one attempt per hour** with at least seven days between attempts at the same employer. An employer email counts as outreach, never as an application.
+
+### What happened while you were away?
+
+A fictional morning report might look like this.
+
+| Job | Result | Next step |
+| --- | --- | --- |
+| Systems Analyst at Paper Museum | Submitted | Keep the confirmation. Jobbird used Analyst CV v2. |
+| Project Manager at North Studio | Needs you | Answer the budget question. Use Project CV v3 and Project Letter v1. |
+| Data Analyst at Field Press | Recommended | Check the location before applying. |
+
+Get the report in your terminal or share it with your chat assistant. You can also choose email, Google Sheets, Excel or CSV. [See report options](docs/autopilot.md#reports).
+
+## Start in chat
+
+1. [Download the instructions](https://github.com/hannsxpeter/jobbird/releases/latest/download/SKILL.md) or [copy them](skills/jobbird/SKILL.md).
+2. Attach them and your resume to your assistant. Feel free to remove personal contact details.
+3. Ask for a first search.
+
+> Find five jobs that fit my experience. Check each posting with the employer. Tell me what’s missing, how much time applying might take and which CV to use. Show me the links.
+
+Chat can use your job alerts and help write a personal email. Only the local application tools can submit.
+
+## What’s missing from your resume?
+
+**[Profile DNA](docs/profile-dna.md)** builds a profile for each kind of work you’re pursuing. A systems analyst exploring project management might have written “supported a rollout.” Jobbird can check similar roles and ask who organized testing, tracked issues or managed the deadline. Your answers help you explain what you actually did.
+
+Before applying, Jobbird compares the job description to your CV. It explains your screening prospects, checks whether hiring software can read key information and suggests ways to close gaps. You can create a new Word draft using details you confirm.
+
+You’ll also get suggestions for your LinkedIn profile and GitHub projects.
 
 ## Run a local search
 
-For people who prefer a terminal, use Python 3.11 or later. From a
-[downloaded copy of the repository](https://github.com/hannsxpeter/jobbird/archive/refs/heads/main.zip),
-run the first command for an offline example. The second searches the web
-using a generic job title from your own resume.
+From a [downloaded copy](https://github.com/hannsxpeter/jobbird/archive/refs/heads/main.zip), try the fictional report with Python 3.11 or later. The second command searches using a role inferred from your resume.
 
 ```sh
-python3 -m jobbird demo
-python3 -m jobbird scout ~/Documents/resume.docx
+python3 -m jobbird autopilot demo
+python3 -m jobbird scout "$HOME/Documents/resume.docx"
 ```
 
-Text, Markdown and DOCX work out of the box. For PDFs and setup help,
-see the [local guide](docs/local.md). Keep your resume and results outside
-the repository. Files attached to a chat follow that service's data policies.
+- [Local installation and PDF support](docs/local.md)
+- [Apply one job at a time](docs/assisted-apply.md)
+- [Supported sites](docs/platforms.md)
+- [How jobs are ranked](docs/decision-tree.md)
 
 ## Guides and downloads
 

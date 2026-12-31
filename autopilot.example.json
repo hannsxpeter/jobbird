@@ -1,0 +1,20 @@
+{
+  "apply": false,
+  "research": false,
+  "hours": 1,
+  "days": 7,
+  "files": ["csv", "xlsx"],
+  "tracks": [
+    {
+      "title": "Systems Analyst",
+      "location": "Remote",
+      "cv": "analyst-v2.docx"
+    },
+    {
+      "title": "Project Manager",
+      "location": "Toronto, ON",
+      "cv": "projects-v3.pdf",
+      "letter": "project-letter-v1.docx"
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-"""One visible Lever form. All approvals and browser state are memory-only."""
+"""One guarded Lever form. All approvals and browser state are memory-only."""
 
 from base64 import b64encode
 from contextlib import contextmanager, ExitStack
@@ -13,11 +13,11 @@ _TIMEOUT = 15000
 
 
 @contextmanager
-def _browser():
+def _browser(*, headless=False):
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as driver:
-        browser = driver.chromium.launch(headless=False, args=["--disable-extensions"])
+        browser = driver.chromium.launch(headless=headless, args=["--disable-extensions"])
         try:
             context = browser.new_context(accept_downloads=False, service_workers="block")
             try:
@@ -577,14 +577,14 @@ class LeverForm:
 
 
 @contextmanager
-def open_form(url: str, title: str):
+def open_form(url: str, title: str, *, headless=False):
     stack = ExitStack()
     try:
         try:
             job = links.identify(url)
             if job["provider"] != "lever" or job["url"] != url or not title.strip():
                 raise ValueError
-            context = stack.enter_context(_browser())
+            context = stack.enter_context(_browser(headless=True) if headless else _browser())
             key = token_hex(24)
             context.add_init_script(_INIT + "('" + key + "')")
             context.route_web_socket("**/*", lambda socket: socket.close())

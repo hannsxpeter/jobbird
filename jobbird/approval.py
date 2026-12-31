@@ -1,6 +1,7 @@
 """Local authorization for reviewed applications and single-use automatic runs."""
 
 from copy import deepcopy
+from functools import partial
 from hashlib import sha256
 import os
 from pathlib import Path
@@ -15,7 +16,7 @@ from . import ledger, links, workable
 _DUPLICATE = "An attempt is already recorded for this job. Check its status before taking any action."
 
 
-def _finish(message="Cancelled.", code=2):
+def _terminal_finish(message="Cancelled.", code=2):
     try:
         print(message, flush=True)
     except (OSError, ValueError):
@@ -97,17 +98,80 @@ def authorize(jobs, contacts, attachment, days, company):
     return None
 
 
+def _propagate_interrupt(error):
+    """Cleanup can mask Ctrl+C even when it raises from None."""
+    pending = [error]
+    seen = set()
+    while pending:
+        current = pending.pop()
+        if current is None or id(current) in seen:
+            continue
+        if isinstance(current, KeyboardInterrupt):
+            raise current from None
+        seen.add(id(current))
+        pending.extend((current.__cause__, current.__context__))
+
+
+class _Recurring(_Run):
+    """One job from the armed local runner. Revocation is final for this grant."""
+
+    def __init__(self, info, job, contacts, attachment, days, allowed):
+        super().__init__([(info["url"], job.title)], contacts, attachment, days, None)
+        self.info, self.job = info, job
+        self._allowed = allowed
+        self.attempted = False
+
+    def check(self):
+        super().check()
+        allowed, self._allowed = self._allowed, None
+        if not callable(allowed) or allowed() is not True:
+            raise ledger.Blocked("The recurring authorization is no longer active.")
+        self._allowed = allowed
+        return True
+
+    def recheck(self):
+        from . import apply
+
+        return self.check() and apply._verified(self.info) == self.job
+
+    def submit(self):
+        contacts, attachment, days, _ = self.details
+        return _execute(slug=self.info["slug"], title=self.job.title, url=self.info["url"],
+                        contacts=contacts, attachment=attachment, days=days, scope=self)
+
+
 def run(*, slug: str, title: str, url: str, contacts: dict, attachment: dict,
         open_form: Callable, recheck: Callable, history_dir: Path, days=7, company=None,
         grant=None, employer_api=False) -> int:
     """Return 0 for confirmation, 1 for errors or uncertainty and 2 for a blocked action."""
+    return _execute(slug=slug, title=title, url=url, contacts=contacts, attachment=attachment,
+                    open_form=open_form, recheck=recheck, history_dir=history_dir, days=days,
+                    company=company, grant=grant, employer_api=employer_api)
+
+
+def _execute(*, slug, title, url, contacts, attachment, days, open_form=None, recheck=None,
+             history_dir=None, company=None, grant=None, employer_api=False, scope=None):
     attempted = confirmed = False
+
+    def _finish(message="Cancelled.", code=2):
+        return code if scope is not None else _terminal_finish(message, code)
+
     try:
-        if sys.stdin.isatty() is not True or sys.stdout.isatty() is not True:
+        if scope is not None:
+            from . import apply, lever
+
+            if (type(scope) is not _Recurring or grant is not None or employer_api or company is not None
+                    or any(value is not None for value in (open_form, recheck, history_dir))):
+                return _finish("Expected the local Lever application workflow.")
+            grant, history_dir, recheck = scope, apply._folder(), scope.recheck
+            open_form = partial(lever.open_form, headless=True)
+        elif sys.stdin.isatty() is not True or sys.stdout.isatty() is not True:
             return _finish("An interactive terminal is required.")
         try:
             job = links.identify(url)
-        except ValueError:
+        except ValueError as exc:
+            if scope is not None:
+                _propagate_interrupt(exc)
             return _finish("Invalid posting URL.")
         provider = job["provider"]
         board = workable.account(url) if provider == "workable" else job["slug"]
@@ -188,6 +252,8 @@ def run(*, slug: str, title: str, url: str, contacts: dict, attachment: dict,
                     raise ledger.Blocked(_DUPLICATE)
                 if grant is not None:
                     grant.check()
+                if scope is not None:
+                    scope.attempted = True
                 attempted = True
                 return True
 
@@ -207,11 +273,15 @@ def run(*, slug: str, title: str, url: str, contacts: dict, attachment: dict,
             if confirmed:
                 ledger.confirm(history_dir, identifier)
     except ledger.Blocked as exc:
+        if scope is not None:
+            _propagate_interrupt(exc)
         if confirmed:
             return _finish("Submission confirmed. Could not update local history.", 1)
         if not attempted:
             return _finish(str(exc))
     except (Exception, KeyboardInterrupt) as exc:
+        if scope is not None:
+            _propagate_interrupt(exc)
         if confirmed:
             return _finish("Submission confirmed. Browser cleanup failed.", 1)
         if not attempted and isinstance(exc, (EOFError, KeyboardInterrupt)):

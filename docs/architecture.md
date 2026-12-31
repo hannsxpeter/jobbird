@@ -1,35 +1,41 @@
 # Jobbird architecture map
 
-A resume gives Jobbird a starting role. Discovery is open to public sites.
-Verification depends on evidence from the employer. A match can appear in
-the shortlist even when the applicant needs to verify it and apply by hand.
+A CV starts two connected paths. Profile DNA helps the applicant recover
+missing examples. Search finds jobs and checks the approved version of the CV
+against each opening. The applicant controls what can leave the computer.
 
 ```mermaid
 flowchart TD
-  R["Resume or short work history"] --> C["Assistant with Jobbird instructions"]
-  R --> L["Local command line or MCP server"]
-  C --> H["Assistant web search"]
-  C -->|Optional local tools| L
-  L --> I["Public web index and targeted queries"]
-  L --> F["Job feeds and saved boards"]
-  I --> V["Check posting identity and evidence"]
-  F --> V
-  H --> V
-  V --> D["Rank by fit, effort and constraints"]
-  D --> S["Shortlist with links and next steps"]
-  S --> A["Applicant reviews a posting"]
-  A --> M["Manual application or message"]
-  A -->|Separate local command| P["Eligible Lever form"]
-  P --> G["Approval or explicit automatic run"]
-  G --> B["Duplicate and company checks"]
-  B --> T["Submit and record outcome"]
+  CV["CV or profile export"] --> P["Profile DNA by role"]
+  CV --> Q["Search across the web"]
+  U["Applicant setup"] -->|Choose role and files| Q
+  U -->|Optional research| X["Public context"]
+  X --> E["Questions about missing experience"]
+  P --> E
+  E -->|Applicant confirms| W["New CV draft"]
+  W -->|Review new version| U
+  Q --> V["Check employer posting"]
+  V --> F["Fit, effort and eligibility"]
+  P --> F
+  F --> A["Screening outlook and ATS checks"]
+  A -->|Evidence gap| E
+  A --> M["Manual review or hold"]
+  A -->|Eligible| G["Check consent and history"]
+  U -->|Separate permissions| G
+  G --> H["One shared hourly limit"]
+  H --> L["Verified Lever submission"]
+  H --> O["Approved email instead"]
+  M --> R["Local run report"]
+  L --> R
+  O --> R
+  R --> D["Chat, CSV or Excel"]
+  R -->|If approved| S["Email or Google Sheets"]
 ```
 
-The map shows decisions. Moving from a shortlist to an application requires
-the applicant to start a separate workflow. No scheduler, search tool or
-assistant prompt can authorize a submission. The map follows the job
-seeker's route. [Employer API adapters](assisted-apply.md#employer-integrations)
-for Greenhouse, Ashby and Workable require separate employer authorization.
+The [local runner](autopilot.md) acts only under an existing applicant plan.
+A search, assistant prompt or MCP call cannot grant permission. One-off
+[assisted applications](assisted-apply.md) have their own approval flow.
+[Employer API adapters](assisted-apply.md#employer-integrations) require separate employer authorization.
 
 ## Choose a way in
 
@@ -46,6 +52,7 @@ for Greenhouse, Ashby and Workable require separate employer authorization.
 
 | Task | Local command after `jobbird` | MCP tool |
 | --- | --- | --- |
+| Build role profiles offline | `profile` | `profile_dna` uses supplied text only |
 | Broad search from a resume | `scout` | `scout_jobs` |
 | Repeat searches and skip seen links | `watch` | `watch_jobs` runs one pass |
 | Remote feed and approved alert links | `discover` | `discover_jobs` |
@@ -59,7 +66,7 @@ for Greenhouse, Ashby and Workable require separate employer authorization.
 
 The four MCP prompts are `application_draft`, `cold_email`, `linkedin_lab`
 and `hunter_contact`. They guide the assistant. The local commands
-`linkedin-lab`, `hunter`, `apply` and `applications` have no MCP tool.
+`autopilot`, `linkedin-lab`, `hunter`, `apply` and `applications` have no MCP tool.
 
 ## How the parts connect
 
@@ -89,11 +96,35 @@ and `hunter_contact`. They guide the assistant. The local commands
    [Preparation](../jobbird/preparation.py) helps check the applicant's
    evidence. See the [decision tree](decision-tree.md).
 
+## From a profile to an outcome
+
+1. [Local setup](../jobbird/plans.py) validates the plan and files and obtains
+   separate terminal consent for applications, outreach, research and each
+   report destination. A transaction reserves a due pass before any search.
+2. [Profile DNA](../jobbird/dna.py) extracts evidence and transferable skills.
+   [Context](../jobbird/context.py) proposes public topics. [Profile updates](../jobbird/profiles.py)
+   combine verified posting text and optional public context with CV evidence
+   to ask questions. Only applicant answers can enter a [new draft](../jobbird/draft.py).
+3. [Suitability](../jobbird/suitability.py) and [ATS checks](../jobbird/ats.py)
+   compare the posting to the CV. A blocking gap holds the application.
+   New facts can explain a gap. Changing the authorized document requires setup.
+4. [Autopilot](../jobbird/pilot.py) runs the broad search, then checks the
+   plan, role, location, route and application log. [The engine](../jobbird/engine.py)
+   reserves a durable shared slot before any employer action. The
+   [approval workflow](../jobbird/approval.py) rechecks a one-use authorization
+   and the listing for the [browser](../jobbird/lever.py). An exact outreach
+   rule selects a separate mail path. Ambiguous receipts never count as success.
+5. [Reports](../jobbird/reports.py) export the local record before optional
+   [Composio delivery](../jobbird/delivery.py). A report failure cannot start
+   another application. [The offline journey](../tests/test_pilot_browser.py)
+   exercises a fictional DOCX through the real scheduler, crawler, browser and ledger.
+
 ## What gets saved or sent
 
 | Boundary | What happens |
 | --- | --- |
 | Search history | [Selection](../jobbird/search.py) stores keys for returned jobs in `.jobbird/history.sqlite3` beside the resume or configuration for `search`, `discover` and `watch`. A failed report write rolls back. `scout` and `rank` skip history. Supplemental chat results need the host's own history. |
+| Autopilot | Private settings, enrollment, pacing, Profile DNA, confirmed details and reports live in `~/.jobbird/autopilot/`. See [data and controls](autopilot.md#data-and-controls) for what leaves the device. |
 | Connected services | The host reads [mail alerts](assistants.md#job-alerts-and-recruiter-emails) only on request. [Hunter](outreach.md) requires separate permission for a lookup. LinkedIn practice runs offline. |
 | Applications | [Assisted apply](assisted-apply.md) uses the [local application workflow](../jobbird/apply.py). The separate [ledger](../jobbird/ledger.py) in `~/.jobbird/applications/` tracks attempts and manually recorded outcomes. It blocks repeat submissions and spaces applications to the same company by seven days by default. |
 

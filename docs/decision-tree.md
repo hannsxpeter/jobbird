@@ -1,5 +1,11 @@
 # Which jobs are worth your time?
 
+Before automatic submission, the [screening and ATS review](profile-dna.md)
+checks the CV against the actual posting. A missing required credential,
+unclear evidence or unreadable file can hold a strong match. Resolve the
+gap, check the new document and approve the version in [Autopilot](autopilot.md).
+A screening outlook describes the available evidence. The chance of an offer remains unknown.
+
 Use this guide once per opening, even if you found it on LinkedIn, in an
 email and on the employer's site. Compare the routes the employer accepts.
 Jobbird applies this tree automatically. Try `python3 -m jobbird demo`

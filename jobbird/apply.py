@@ -193,7 +193,17 @@ def _eligible(info, text, auto, discovered):
     if decision["route"] != "form":
         print("Check the employer's instructions. Jobbird could not recommend the hosted form.")
         return None
+    from . import suitability, ats
+    screen = suitability.assess(text, job.title, job.description)
+    parsing = ats.assess(text, job.description)
+    print("Screening outlook |", screen["outlook"], "|", screen["explanation"])
+    for gap in screen["gaps"]:
+        print("Required check" if gap["blocking"] else "Optional", "|", gap["requirement"], "|", gap["action"])
+    print("ATS terms missing |", ", ".join(parsing["missing"]) or "None detected")
     if auto:
+        if not screen["ready"]:
+            print("Held for review. Check the job requirements and evidence with profile --job.")
+            return None
         directions = set(preparation._directions(job.description))
         if _DECLARATION.search(job.description):
             print("Held for manual review. Check the declaration in the posting.")
@@ -262,6 +272,14 @@ def command(path, urls, *, auto=False, scout=False, employer_api=False, days=7, 
         return 2
     attachment = {"name": path.name, "mimeType": _TYPES[suffix], "buffer": data}
     try:
+        from . import ats
+        parsing = ats.assess(text, attachment=attachment)
+        print("ATS file check |", parsing["status"])
+        for fix in parsing["fixes"]:
+            print("Check |", fix)
+        if auto and parsing["status"] == "blocked":
+            print("Check the CV extraction with profile before applying.")
+            return 2
         jobs = _prepare(_scout(text) if scout else targets, text, auto, scout, company)
         if not jobs:
             print("No eligible applications in this run.")

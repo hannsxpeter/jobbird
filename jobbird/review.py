@@ -112,6 +112,10 @@ def inspect_job(url, *, resume_text=None, job_text=None, fields=None, prepare=Fa
             report.get("title", ""), text, provider=info["provider"], location=report.get("location", ""),
             status="open" if report["source"] == "public_board" else "unverified",
             skills=report["skills"], questions=report["form"]["questions"] or None)
+        if resume_text:
+            from . import ats, suitability
+            report["suitability"] = suitability.assess(resume_text, report.get("title", ""), text)
+            report["ats"] = ats.assess(resume_text, text)
         if prepare:
             report["mode"] = "prepare"
             report["application"] = platforms.handoff(info["provider"], report["decision"])

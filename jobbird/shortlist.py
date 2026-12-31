@@ -1,6 +1,6 @@
 """Rank public opening evidence assembled by a person or a web-enabled assistant."""
 
-from . import fit, forms, links, priority, resume, review, tiebreak
+from . import fit, forms, links, priority, resume, review, tiebreak, ats, suitability
 
 
 _REQUIRED = {"company", "title", "url"}
@@ -59,7 +59,7 @@ def _rank_key(job, weights):
             job["company"].casefold(), job["title"].casefold())
 
 
-def rank(resume_text, openings, *, weight=0):
+def rank(resume_text, openings, *, weight=0, confirmed=()):
     if not isinstance(openings, list) or not 1 <= len(openings) <= 50:
         raise ValueError("Supply between 1 and 50 public openings.")
     person = fit.profile(resume_text)
@@ -95,6 +95,8 @@ def rank(resume_text, openings, *, weight=0):
                                      location=location, status=status, constraints=constraints,
                                      skills=skills, questions=questions, options=options)
         jobs.append({"title": title, "company": company, "location": location, "url": info["url"],
+                     "suitability": suitability.assess(resume_text, title, description, confirmed=confirmed),
+                     "ats": ats.assess(resume_text, description),
                      "skills": skills, "decision": decision, "provider": info["provider"],
                      "score": len(skills["matched"]), "reasons": [decision["fit_reason"]]})
     weights = _group_weights(jobs, weight)

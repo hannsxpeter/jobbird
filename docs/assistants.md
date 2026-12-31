@@ -10,8 +10,16 @@ share the clean public job URL and [local instructions](assisted-apply.md).
 The applicant runs `jobbird apply` personally. Default approval covers
 one job. With `--auto-submit`, only the applicant can authorize the exact
 list for one run. Never launch the command, provide a confirmation or
-request credentials. Keep MCP and scheduled runs read-only. The applicant
+request credentials. Keep MCP and assistant schedules read-only. The applicant
 can record external submissions using [the local log](assisted-apply.md#application-log).
+
+For continuing applications, explain [local Autopilot](autopilot.md).
+Only the applicant enables and starts it. Read a completed report when
+the person shares it. Summarize confirmed submissions, outreach, uncertain
+attempts, missed requirements and which version of each file to use.
+The offline `profile_dna` MCP tool takes supplied `resume_text`, optional
+`roles` and optional public `context`. Follow [Profile DNA](profile-dna.md)
+to ask for evidence the resume left out.
 
 ## ChatGPT, Claude or another chat
 

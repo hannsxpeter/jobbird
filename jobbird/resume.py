@@ -191,6 +191,8 @@ _ROLES = {
                        ("pandas", "statistics", "machine learning", "predictive modeling")),
     "Machine Learning Engineer": (("ML Engineer", "AI Engineer"),
                                   ("PyTorch", "TensorFlow", "MLOps", "deep learning")),
+    "Systems Analyst": (("Computer Systems Analyst", "System Analyst"),
+                        ("systems analysis", "requirements analysis", "systems integration")),
     "Business Analyst": (("Business Systems Analyst",),
                          ("requirements gathering", "process mapping", "business analysis")),
     "Product Manager": (("Product Owner", "Product Lead", "Head of Product", "Director of Product"),

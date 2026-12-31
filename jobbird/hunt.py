@@ -93,12 +93,13 @@ async def _verify(queue):
     return {"checked": len(queue), "verified": count, "failed": len(queue) - len(completed)}
 
 
-def report(text, *, hits=None, crawl=False, limit=10):
+def report(text, *, hits=None, crawl=False, limit=10, role=None, evidence=None, confirmed=()):
     if type(limit) is not int or not 1 <= limit <= 100:
         raise ValueError("Use a limit from 1 to 100.")
     if crawl and find_spec("crawlee") is None:
         raise ValueError("Install '.[crawl]' before using --crawlee.")
-    role = resume.infer(text).titles[0]
+    if role is None:
+        role = resume.infer(text).titles[0]
     index_checks = {}
     result = sources.find(role, hits=hits, person=fit.profile(text), _check_reasons=index_checks)
     openings = result.pop("openings")
@@ -111,7 +112,9 @@ def report(text, *, hits=None, crawl=False, limit=10):
         result["boards"] = summary
         if summary["failed"]:
             result["errors"].append("Some boards were unavailable. Check unverified leads manually.")
-    jobs = shortlist.rank(text, openings) if openings else []
+    if evidence is not None:
+        evidence.extend((row["description"], row["url"]) for row in openings if row["status"] == "open")
+    jobs = shortlist.rank(text, openings, confirmed=confirmed) if openings else []
     for job in jobs:
         decision = job["decision"]
         if decision["status"] == "unverified" and decision["constraints"] == "check" and job["url"] in index_checks:
