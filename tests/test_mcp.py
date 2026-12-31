@@ -44,6 +44,12 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                     self.assertFalse(scout.structured_content["verified"])
                     self.assertEqual(scout.structured_content["leads"][0]["matches"], 1)
                     self.assertNotIn("discard", scout.content[0].text)
+                    indexed = await client.call_tool("linkedin_scout", {
+                        "resume_text": text, "index_hits": [{"url": url, "title": "Data Analyst"}]})
+                    self.assertFalse(indexed.is_error)
+                    self.assertEqual(indexed.structured_content["source"], "assistant_index")
+                    self.assertEqual(indexed.structured_content["coverage"]["job"]["accepted"], 1)
+                    self.assertNotIn("discard", indexed.content[0].text)
                     report = await client.call_tool("inspect_job", {
                         "url": url, "resume_text": text, "job_text": "SQL and Power BI",
                         "fields": [{"label": "Resume", "type": "file", "required": True}]})
@@ -144,3 +150,23 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(result.structured_content["source"], "supplied")
         network.assert_not_called()
         self.assertEqual(list(folder.iterdir()), [])
+
+    async def test_automatic_linkedin_search_uses_startup_resume(self):
+        from unittest.mock import call, patch
+        from jobbird.mcp import make_server
+
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        resume = folder / "resume.txt"
+        resume.write_text("Data Analyst\nExcel", encoding="utf-8")
+        server = make_server(folder / "no.toml", resume)
+        lookup = self.enterContext(patch("jobbird.webindex.lookup", return_value=[]))
+        self.enterContext(patch("jobbird.scout.sleep"))
+        async with asyncio.timeout(10):
+            scout = await server.call_tool("linkedin_scout", {})
+            self.assertFalse(scout.is_error)
+            self.assertEqual(scout.structured_content["source"], "exa")
+            self.assertEqual(lookup.call_args_list, [call("Data Analyst", "job"), call("Data Analyst", "post")])
+            offline = await server.call_tool("linkedin_scout", {"offline": True})
+            self.assertFalse(offline.is_error)
+            self.assertTrue(offline.structured_content["searches"])
+            self.assertEqual(lookup.call_count, 2)

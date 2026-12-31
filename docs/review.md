@@ -26,7 +26,7 @@ location and requisition ID before treating two links as the same job.
 | Greenhouse public job or embed link | Requests that posting ID through the [Job Board API](https://docs.greenhouse.io/job-board.html) | Public questions, control types, required flags and published consent requirements |
 | Lever global and Ashby | Checks that the ID appears on the public employer board | Custom form questions need supplied labels |
 | Workday, SmartRecruiters, Workable, iCIMS, Lever EU | Identifies common provider URLs locally | Supplied labels only |
-| LinkedIn jobs and hiring posts | Normalizes a shared link locally | Supplied labels only, including questions you can see in Easy Apply |
+| LinkedIn jobs and hiring posts | Finds indexed leads and checks link type locally. Verify vacancies with employers | Supplied labels only, including questions you can see in Easy Apply |
 | Other public HTTPS links | Identifies the host as unknown | Supplied labels only |
 
 A board match means the provider returned the posting when checked. Check
@@ -97,12 +97,40 @@ work authorization, compensation, consent and voluntary disclosures.
 python3 -m jobbird linkedin ~/Documents/resume.docx
 ```
 
-Open the generated **jobs**, **hiring posts** or **people** searches yourself.
-Jobbird uses up to three recognized role titles. No resume text, personal
-name or mail account is needed by LinkedIn to build the links. Set your
-own location and date filters in LinkedIn. Save a job, follow a company or
-set up a job alert there if you choose. Jobbird doesn't sign in, read your
-saved jobs or perform those actions.
+Your resume is the only input. Jobbird picks its strongest recognized role
+and searches the public web for LinkedIn job listings and hiring posts.
+It sends that generic title in two queries to
+[Exa's hosted web search](https://exa.ai/docs/get-started/exa-mcp). There is
+a seven-second pause between searches. No LinkedIn credentials, API key,
+email, company list or pasted links are required. The command never
+opens returned URLs, reads a private feed or operates a LinkedIn account.
+
+You get two groups of **unverified leads**. Each search requests up to ten
+results. The default displays up to five per group. Change that with
+`--limit`. Within each group, Jobbird merges repeated IDs and sorts by
+matching skills, then publication date. Snippets can omit requirements.
+The command filters obvious job seekers, advice, closed roles and dates
+outside the last 30 days. It can use an activity ID to reject an old post
+when the published date is missing. An unknown date stays unknown.
+
+**Check the employer page before relying on a lead.** Public indexes can
+miss private or recent posts and include expired jobs. Use the chat skill
+to check employer pages and search other titles or regions.
+
+### Read a partial search
+
+With `--json`, `coverage.job` and `coverage.post` each show a `status` and
+the number `accepted` before the display limit. An `ok` with zero accepted
+means none of those results qualified. A `failed` or `rate_limited` search
+leaves a gap. A rate limit stops further requests and marks any remaining
+search `skipped`. Jobbird keeps earlier matches. A web-enabled assistant can
+search for the missing category independently. No results are stored.
+
+### Work offline
+
+Use `python3 -m jobbird linkedin resume.txt --offline` to prepare links for
+job, hiring post and people searches without contacting Exa. The previous
+saved-link workflow also runs entirely offline.
 
 To compare leads locally, save public links and optional public posting text
 in a private `saved.json` file. These IDs are fictional.
@@ -130,8 +158,16 @@ this file. See [LinkedIn's automation policy](https://www.linkedin.com/help/link
 
 After [connecting Jobbird](assistants.md#local-mcp-clients), call
 `linkedin_scout` with `{}` to use the resume configured at startup, or pass
-`resume_text` with a role and skills. Optional `saved` takes the same array
-as `saved.json`. `discover_jobs` also includes manual `linkedin_searches`.
+`resume_text` with a role and skills. This runs both searches by default.
+Set `offline` to true for search links or pass `saved` in the format above
+for offline comparison. `discover_jobs` includes `linkedin_searches` as a
+convenience. Call `linkedin_scout` to retrieve the leads.
+
+A host with its own web search can instead pass up to 30 results as
+`index_hits`. Each object must have a public `url` and `title`. Optionally
+include `snippet` and `published` (ISO date or timestamp), all strings.
+Jobbird ranks those results locally without contacting Exa. Don't combine
+this option with `saved` or `offline`. Only pass public listing information.
 
 Call `inspect_job` with a public `url`, optional `resume_text` and optional
 `job_text` or `fields`. The last two switch to offline mode. This example
@@ -147,6 +183,7 @@ runs without any network request.
 ```
 
 Both commands leave search history untouched. Exit code 0 means the
-requested analysis ran. Always check `source` or `verified`. A board or
-metadata error returns 1, and invalid input returns 2. MCP reports failures
-with `isError`. Tool arguments and results follow the host's data policy.
+requested analysis ran or at least one index search succeeded. Check
+`coverage` and `errors` for gaps even on success. Total search failure,
+board or metadata errors return 1. Invalid input returns 2. MCP reports
+nonzero exits with `isError`. Tool arguments and results follow the host's data policy.

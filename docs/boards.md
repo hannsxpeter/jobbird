@@ -27,9 +27,10 @@ doesn't infer location eligibility or filter for seniority.
 For resume searches, each opening includes `skills.matched` and
 `skills.not_seen`. These use a fixed vocabulary. They do not change
 ranking. `linkedin_searches` provides manual search links for the
-inferred roles. When available, `review_url` on a board result can be
-passed to [`jobbird inspect`](review.md). Form checks are separate from
-discovery so a normal search makes no extra requests per job.
+inferred roles. [`jobbird linkedin`](review.md#linkedin-without-email) searches
+for actual listings and hiring posts. If a board result includes a
+`review_url`, pass it to [`jobbird inspect`](review.md). Form checks are
+separate so a normal search makes no extra requests per job.
 
 The JSON report adds `profile` (inferred titles and keywords), `attribution`,
 `alert_links` and `alerts_found`. Each role search or alert board counts as

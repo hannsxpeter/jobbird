@@ -15,7 +15,9 @@ standalone prompt for chats without a skill loader.
 ```text
 Find up to five current jobs for me from my attached resume. Infer the
 most plausible roles and skills, then search across employers. Include
-on-site, hybrid and remote work. Don't wait for a list of companies.
+on-site, hybrid and remote work. Search public web results for both
+LinkedIn job listings and hiring posts. List unconfirmed leads separately.
+Don't wait for a list of companies or links. Leave my account alone.
 Use my region as a hint. Don't assume eligibility or permission to relocate.
 
 Search with generic job terms. Never put my name, contact details or
@@ -140,9 +142,11 @@ Clients requiring hosted HTTPS connectors can use the web workflow instead.
 ## Job and form review
 
 Use [LinkedIn searches and application review](review.md) without a mail
-connection. The server exposes `linkedin_scout` for offline searches and
-shared leads, plus `inspect_job` for checking public ATS listings, form
-questions and resume terms. If you use only web chat, follow the same
+connection. Call `linkedin_scout` to find LinkedIn jobs and hiring posts
+through Exa using the inferred title. If a search is incomplete, keep the
+results and search the web for the missing category. Use the host's search
+directly if local MCP is unavailable. Use `inspect_job` for public ATS
+listings, form questions and resume terms. In web chat, follow the same
 procedure in the portable skill with public search or supplied text.
 
 ## Companion skills

@@ -43,7 +43,7 @@ Python stack. It bundles none of these projects or their browser extensions.
 | [Resume Matcher, keyword matching](https://github.com/srbhr/Resume-Matcher/blob/0732f44c19febc00709c35403a86156bef369433/apps/frontend/lib/utils/keyword-matcher.ts) | Compare terms in the job description against the resume. Print the matched and unseen terms so a reader can check them. | A missing term can be a synonym, a preference or an irrelevant mention. Jobbird leaves the resume unchanged. |
 | [ApplyAI, Greenhouse adapter](https://github.com/muhammad-saadd/applyai/blob/d4a97b5643aa219592883a43b068fc18dff94678/content_scripts/greenhouse.js) and [Work Pls, provider rules](https://github.com/jeffistyping/workpls/blob/be9fada0f18551b7a9cfdd7d8a7a9f279d708420/providers/greenhouse.js) | Separate provider-specific extraction from identifying shared field labels. Jobbird groups resume upload and paste alternatives under one question. | No autofill, saved answers or browser extension. Only labels and question metadata are needed. |
 | [JobOps, Greenhouse URL parsing](https://github.com/DaKheera47/job-ops/blob/c28135328ddcac31cafffbc614f8b8725610abd5/career-boards/greenhouse/src/greenhouse-url.ts) | Resolve board identity and posting ID independently of a tracking URL. | Live checks use fixed official API hosts. Unrecognized URLs remain unverified. |
-| [JobSpy, posting fields](https://github.com/speedyapply/JobSpy#jobpost-schema) | Keep the discovery link separate from the direct employer link. Deduplicate shared LinkedIn links by job or activity ID. | No LinkedIn crawler. The user opens searches and can supply public job links or text. |
+| [JobSpy, posting fields](https://github.com/speedyapply/JobSpy#jobpost-schema) | Keep the discovery link separate from the direct employer link. Deduplicate shared LinkedIn links by job or activity ID. | Use indexed results or optional saved leads. Do not operate a LinkedIn crawler. |
 
 [Greenhouse's job detail endpoint](https://docs.greenhouse.io/job-board.html)
 documents `questions=true`, multiple controls per question, compliance
@@ -54,10 +54,29 @@ or assistant supplies visible labels.
 
 [LinkedIn restricts third-party site automation](https://www.linkedin.com/help/linkedin/answer/a1341543).
 Its [Job Posting API](https://learn.microsoft.com/en-us/linkedin/talent/job-postings/api/overview)
-serves authorized posting partners. Jobbird builds manual search links and
-checks user-supplied leads offline. Assistants can use public web-search
-results or a permitted search connector and verify via the employer.
-See the [coverage table and example input](review.md).
+serves authorized posting partners. Jobbird uses a public web index for
+discovery and looks to employers for confirmation.
+
+## Find LinkedIn vacancies and hiring posts automatically
+
+Three open-source projects informed the design. Jobbird implements these
+ideas independently. None of their code or dependencies is bundled.
+
+| Project and source | What Jobbird uses |
+| --- | --- |
+| [Between Jobs, hiring signal search](https://github.com/Career-Forge/between-jobs/blob/5112d5c7d6ecade348428d1179cc668cbbc95128/src/between_jobs/api/hiring_signal_search.py) | Query a search provider for hiring leads. Bound the results and treat returned URLs as data. |
+| [Vigía, LinkedIn posts](https://github.com/joseguzmann/vigia/blob/52857710d268a48e5bffe548c2e270673f7771b6/src/vigia/sources/linkedin_posts.py) | Search posts separately. Filter candidate pitches and stale activity. A post timestamp inferred from its ID is a heuristic. |
+| [Sarthi, hiring posts](https://github.com/tech-shubh7/Sarthi/blob/47afceb0bead5c48fb7e9f15dd7ecfada9a23648/src/sarthi/profile/hiring_posts.py) | Build targeted queries from role titles. Collapse different public links to the same activity ID. |
+
+Jobbird calls the read-only web search tool on
+[Exa's hosted MCP server](https://exa.ai/docs/get-started/exa-mcp)
+using its [public interface](https://github.com/exa-labs/exa-mcp-server).
+That lets the basic CLI run without installing an SDK or configuring a key.
+Free access can be throttled. Results depend on indexing and their format
+can change. A supported host can search the public web independently and
+send hits to Jobbird for [offline ranking](review.md#use-local-mcp).
+No sign-in, LinkedIn session, automated feed reading or browser extension
+is involved.
 
 ## Improvements worth testing next
 

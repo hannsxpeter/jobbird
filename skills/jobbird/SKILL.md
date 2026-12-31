@@ -1,6 +1,6 @@
 ---
 name: jobbird
-description: Find jobs from a resume. Compare ATS terms, inspect application forms, check LinkedIn leads and optionally search job alerts through connected mail tools. Use for job hunting and repeated searches. Stop before applications or outreach.
+description: Find jobs from a resume. Compare ATS terms, inspect application forms, find public LinkedIn jobs and hiring posts automatically and optionally search job alerts through connected mail tools. Use for job hunting and repeated searches. Stop before applications or outreach.
 license: AGPL-3.0-only
 ---
 
@@ -54,7 +54,9 @@ Use only authorized read-only searches. Skip unavailable connectors and say so.
 
 ## Find openings across employers
 
-Choose available routes and combine them for coverage. Say which you used.
+For a general search, check employer openings and run the LinkedIn searches
+below unless the user sets a narrower scope. For a LinkedIn-only request,
+start there. Say which sources you could search.
 
 - **Web search.** Try the strongest title, synonyms and one distinctive
   skill. Vary the region and search employer career pages, public sector
@@ -81,27 +83,42 @@ data. Verify openings directly with employers when browsing is available.
 Distinguish feed results from employer-verified vacancies. If a role is
 outside the local vocabulary, use web search or ask for a supplied report.
 
-## Look beyond email with LinkedIn
+## Find LinkedIn jobs and hiring posts
 
-This route needs no mailbox. Include public hiring posts as well as job
-listings when the user wants broader discovery. Use web search results for
-`site:linkedin.com/jobs/view` and `site:linkedin.com/posts "hiring"` with
-a generic job title and optional region. A search snippet is a lead only.
-Use an authorized read-only job search connector if available. Never
-automate the LinkedIn site, scrape pages, collect profiles or use cookies.
-Do not connect, message, like, follow, save, comment or start Easy Apply.
+Search both types automatically. Never require the person to search LinkedIn,
+pick companies, connect a mailbox or supply links. Search results are leads.
 
-- With local MCP, use `linkedin_scout` with redacted `resume_text`, or
-  reuse `linkedin_searches` from `discover_jobs`. In the CLI, run
-  `python3 -m jobbird linkedin "/path/to/resume.docx" --json`. Give the
-  person links for jobs, hiring posts and recruiter searches they can open.
-- If the person shares saved leads, pass up to 25 public `url` and optional
-  `text` objects as `saved`. Never pass private messages or profile details.
-  With no tools, compare the supplied text yourself. Deduplicate by job or
-  post ID. A hiring post is not itself proof of an open requisition.
-- Find the same job on the public employer site independently. Cross-check
-  title, company, location and posting ID where available. Separate
-  unconfirmed leads. State whether you searched or only prepared links.
+1. With web search, run separate queries for jobs and hiring posts.
+   Try `site:linkedin.com/jobs/view "Data Analyst"` and
+   `site:linkedin.com/posts "Data Analyst" "we're hiring"`.
+   Substitute the strongest inferred role. Add a broad region when known.
+   Prefer the past 30 days. If results are sparse, try an evidenced synonym,
+   another local language or "join our team". Look for a specific open role.
+2. With Jobbird MCP, call `linkedin_scout` with `{}` for the configured
+   resume or pass only role and skills in `resume_text`. With shell access
+   run `python3 -m jobbird linkedin "/path/to/resume.docx" --json`.
+   These routes search Exa's public index with a generic role only.
+   A `linkedin_searches` list in `discover_jobs` only contains query links.
+   Run a search for actual results.
+3. Inspect `coverage.job`, `coverage.post` and `errors`. Keep partial results.
+   If a search failed, was skipped, had no useful hits or missed the local
+   region, use the host's own web search for that gap when available. Do
+   not retry a throttled service. Optionally rank up to 30 public results
+   locally via `linkedin_scout` with `index_hits` (url, title, optional
+   snippet and ISO published date). Omit contact details and private data.
+   With no live tools, state what could not be checked.
+4. Drop closed roles, advice, candidate self-promotion, agency pitches and
+   known stale leads. Merge repeated job or activity IDs. For each promising
+   hit, search independently for the employer's careers page. Match company,
+   role, region and requisition ID when available. Link to the actual job
+   or post. Separate unconfirmed leads from verified vacancies. Never use
+   a search URL as evidence of an opening.
+
+Use public search results only. Never operate a LinkedIn account, automate
+the site, collect profiles, use cookies, message, react or start Easy Apply.
+For an offline request use `offline=true` or `--offline`. If the person
+already has saved leads, pass up to 25 public `url` and optional `text`
+objects as `saved` for local comparison. Never pass private messages.
 
 ## Check the application system and form
 

@@ -29,6 +29,10 @@ Show me five current openings with a link, why each fits and one thing
 I should check. Don't apply or contact anyone.
 ```
 
+Jobbird also looks for **LinkedIn job listings and hiring posts** in public
+web search results. No LinkedIn sign-in, company list or pasted links required.
+It checks promising leads against employer sites when browsing is available.
+
 Want your job alerts included? Add **"Check my Gmail job alerts from the
 last 14 days too."** Swap Gmail for Outlook or another connected mail tool.
 Jobbird checks leads against public vacancies. It leaves your mail alone
@@ -43,9 +47,9 @@ unless you ask for a search.
 - **Forms.** Preview required documents, screening questions and consent
   fields on supported Greenhouse forms. On other sites, provide visible
   question labels. Jobbird leaves every answer to you.
-- **LinkedIn without email.** Get searches for jobs, hiring posts and
-  recruiters. Compare job links and public text you share. You open the
-  searches yourself. Jobbird never signs in or operates your account.
+- **LinkedIn without email.** Find job listings and posts from hiring teams
+  separately. Check which resume skills appear in each result. Public indexes
+  can miss openings or show old posts, so check the employer's listing.
 
 [See what each job board supports](docs/review.md) · [Read the open-source research](docs/research.md#ats-forms-and-linkedin-research)
 
@@ -84,8 +88,9 @@ python3 -m venv .venv
 On Windows use `py -3` for `python3` and `.venv\Scripts\jobbird.exe`
 for the installed command. For an offline preview, run `python3 -m jobbird demo`.
 
-To prepare LinkedIn searches or check one role, use the following commands.
-Replace the example link with a public posting or a returned `review_url`.
+To find LinkedIn jobs and hiring posts, run the first command with just
+your resume. To inspect one opening, use its public URL or `review_url`
+in the second command.
 
 ```sh
 python3 -m jobbird linkedin ~/Documents/resume.docx
@@ -98,8 +103,9 @@ The MCP equivalents are [`linkedin_scout` and `inspect_job`](docs/review.md#use-
 
 | Where you run it | What it searches |
 | --- | --- |
-| [Web-enabled assistant](docs/assistants.md) | Employer career pages, public job boards, on-site, hybrid and remote roles. Optional connected mail provides leads. |
+| [Web-enabled assistant](docs/assistants.md) | Employer career pages, public job boards and indexed LinkedIn jobs and posts. Includes on-site, hybrid and remote roles. Optional connected mail provides leads. |
 | `jobbird discover` or `discover_jobs` over [MCP](docs/assistants.md#local-mcp-clients) | Remote openings across employers from [Himalayas](https://himalayas.app), plus any supported [public links from alerts](docs/assistants.md#job-alerts-and-recruiter-emails). |
+| [`jobbird linkedin` or `linkedin_scout`](docs/review.md#linkedin-without-email) | LinkedIn jobs and hiring posts via Exa public search. Free access is rate limited. |
 | `jobbird search` or `search_jobs` | [Your saved employer boards](docs/boards.md) on Greenhouse, Lever and Ashby. |
 | Chat without tools | Compare a report from `python3 -m jobbird discover resume.txt --json` or pasted postings. Live searches require a source of current listings. |
 
@@ -108,8 +114,9 @@ matching skills. Web search can cover other titles and languages. Check
 each listing's location and work requirements. Remote jobs can be restricted
 to a single country.
 
-Add `--new` to skip jobs you've seen. Only returned roles count as seen.
-A new result can be an older posting. [See the ranking and history rules](docs/boards.md).
+For `discover` or `search`, add `--new` to skip jobs you've seen. Only
+returned roles count as seen. A new result can be an older posting.
+[See the ranking and history rules](docs/boards.md).
 
 ## What stays private
 
@@ -119,6 +126,9 @@ identifiers to the relevant providers. It stores returned posting IDs and
 links in `.jobbird/` alongside the input. Keep resumes and reports outside
 this checkout. Files shared with a chat follow that service's data policies.
 
+The `linkedin` command sends one inferred job title to [Exa](https://exa.ai/docs/get-started/exa-mcp)
+in two public searches. The resume and skill comparison stay local. These
+searches write no history. Use `--offline` to generate search links only.
 Jobbird never submits applications, sends mail or contacts employers.
 
 ## About the project

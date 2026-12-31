@@ -30,9 +30,11 @@ def _arguments(argv):
     inspect.add_argument("--resume", type=Path, help="optional resume to compare")
     inspect.add_argument("--text", type=Path, help="local UTF-8 posting text, disables network")
     inspect.add_argument("--fields", type=Path, help="JSON list of visible form labels, disables network")
-    linkedin = commands.add_parser("linkedin", help="prepare offline LinkedIn searches", allow_abbrev=False)
+    linkedin = commands.add_parser("linkedin", help="find public LinkedIn jobs and hiring posts", allow_abbrev=False)
     linkedin.add_argument("resume", type=Path)
-    linkedin.add_argument("--saved", type=Path, help="JSON list of shared job or post links and optional text")
+    linkedin.add_argument("--offline", action="store_true", help="build manual searches without any web requests")
+    linkedin.add_argument("--limit", type=_limit, default=5, help="maximum indexed leads per kind (default 5)")
+    linkedin.add_argument("--saved", type=Path, help="review a JSON list of shared leads offline")
     for command in (demo, live, auto, inspect, linkedin):
         command.add_argument("--json", action="store_true", help="print one JSON document")
     live.add_argument("--config", type=Path, default=Path("jobbird.toml"), help="default jobbird.toml")
@@ -78,7 +80,19 @@ def _terms(evidence):
 def _render_review(report):
     lines = ["Jobbird | " + report["mode"]]
     lines.extend("Error | " + message for message in report["errors"])
-    if "searches" in report:
+    if "coverage" in report:
+        source = "Exa web search" if report["source"] == "exa" else "Assistant web results"
+        lines.append(f"{report['role']} | {source} | Unverified. Check the employer posting.")
+        for kind, section in report["coverage"].items():
+            label = "Jobs" if kind == "job" else "Hiring posts"
+            lines.extend(["", f"{label} | {section['status']}"])
+            if section["status"] == "ok" and not section["accepted"]:
+                lines.append("No qualifying results in this search.")
+            for lead in report["leads"]:
+                if lead["kind"] == kind:
+                    lines.extend([lead["headline"], lead["published"] or "Publication date unknown",
+                                  lead["url"], *_terms(lead["skills"])])
+    elif "searches" in report:
         if report["searches"]:
             lines.append("Open these searches yourself. Saved leads are unverified.")
         else:
@@ -108,7 +122,8 @@ def _render_review(report):
 
 
 def review_command(mode, output, *, resume_path=None, resume_text=None, url=None,
-                   job_text=None, fields=None, saved=None, text_path=None, fields_path=None, saved_path=None):
+                   job_text=None, fields=None, saved=None, text_path=None, fields_path=None, saved_path=None,
+                   offline=False, limit=5, index_hits=None):
     try:
         if resume_text is None and resume_path is not None:
             resume_text = resume.read_resume(resume_path)
@@ -117,7 +132,7 @@ def review_command(mode, output, *, resume_path=None, resume_text=None, url=None
                 raise ValueError("Pass resume_text or start Jobbird with --resume.")
             if saved_path is not None:
                 saved = _read_input(saved_path, json_list=True)
-            report = review.linkedin(resume_text, saved)
+            report = review.linkedin(resume_text, saved, offline=offline, limit=limit, index_hits=index_hits)
         else:
             if text_path is not None:
                 job_text = _read_input(text_path)
@@ -129,6 +144,8 @@ def review_command(mode, output, *, resume_path=None, resume_text=None, url=None
         output({"mode": mode, "errors": [message]})
         return 2
     output(report)
+    if "coverage" in report:
+        return int(not any(part["status"] == "ok" for part in report["coverage"].values()))
     return int(bool(report["errors"]))
 
 
@@ -218,6 +235,7 @@ def main(argv=None, *, on_report=None) -> int:
 
     if args.mode in ("inspect", "linkedin"):
         return review_command(args.mode, on_report or output, resume_path=args.resume,
+                              offline=getattr(args, "offline", False), limit=getattr(args, "limit", 5),
                               url=getattr(args, "url", None), text_path=getattr(args, "text", None),
                               fields_path=getattr(args, "fields", None), saved_path=getattr(args, "saved", None))
     return run(args.mode, on_report or output, config_path=getattr(args, "config", None),

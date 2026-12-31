@@ -1,6 +1,6 @@
-"""Read-only posting checks and offline LinkedIn research. No link is dereferenced."""
+"""Read-only posting checks and LinkedIn research. Result links are never fetched."""
 
-from . import boards, forms, links, resume
+from . import boards, forms, links, resume, scout
 from .config import Board
 
 
@@ -99,8 +99,13 @@ def inspect_job(url, *, resume_text=None, job_text=None, fields=None):
     return report
 
 
-def linkedin(resume_text, saved=None):
-    """Prepare searches and compare user-supplied public leads. No LinkedIn requests."""
+def linkedin(resume_text, saved=None, *, offline=False, limit=5, index_hits=None):
+    """Use public search by default. Explicit inputs and offline mode never call a provider."""
+    if index_hits is not None and (saved is not None or offline):
+        raise ValueError("Choose either assistant search results or offline review.")
+    if saved is None and not offline:
+        profile = resume.infer(resume_text)
+        return scout.find(profile, resume.resume_skills(resume_text), limit=limit, index_hits=index_hits)
     if saved is None:
         saved = []
     if not isinstance(saved, list) or len(saved) > 25:
@@ -130,5 +135,5 @@ def linkedin(resume_text, saved=None):
                     lead["skills"][group] = list(dict.fromkeys(lead["skills"][group] + terms))
             lead["matches"] = len(lead["skills"]["matched"])
     ranked = sorted(leads.values(), key=lambda lead: (-lead["matches"], not lead["skills"]))
-    return {"mode": "linkedin", "searches": links.searches(profile.titles), "leads": ranked,
+    return {"mode": "linkedin", "source": "offline", "searches": links.searches(profile.titles), "leads": ranked,
             "verified": False, "errors": []}
