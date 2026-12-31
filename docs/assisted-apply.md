@@ -1,17 +1,15 @@
-# Apply to one Lever job
+# Apply locally and keep track of submissions
 
-Jobbird can enter your name, email and optional phone number, attach a
-resume and ask for approval before submitting one supported Lever form.
-You answer the employer's questions and review the actual form.
+**The default asks before every submission.** To authorize several
+applications in advance, choose [an automatic run](#automatic-runs). You
+can also [check or record applications](#application-log) without opening a
+browser. Search, chat, mail, MCP and scheduled runs never submit.
 
-| Task | What Jobbird does |
+| Where you found the job | Available route |
 | --- | --- |
-| Find and rank openings | Runs on request or on your existing search schedule. |
-| Check your resume and cover letter | `prepare` reviews the evidence and flags gaps. |
-| Enter contact details and attach the file | Waits for your permission to fill one verified Lever form. |
-| Answer custom questions, select location, agree to terms or sign | Leaves these decisions to you. |
-| Submit the reviewed application | Requires a separate, one-time approval in your terminal. |
-| Apply to a list or send unattended applications | Unavailable. Every application needs its own review. |
+| Lever global | Review one supported hosted form or authorize one automatic run. |
+| Greenhouse, Ashby, Workable | Apply on the site yourself. Authorized operators can use [employer integrations](#employer-integrations) on compatible forms. |
+| Workday, LinkedIn Easy Apply | Follow the employer's instructions personally. Check and record the application locally. |
 
 ## Install locally
 
@@ -47,7 +45,7 @@ one attached, including its filename and metadata. Check it first.
 Jobbird reads it once and keeps those bytes in memory for this attempt.
 A later edit on disk won't replace the reviewed document.
 
-## Two separate approvals
+## Two separate approvals by default
 
 1. Check the contact suggestions from the first lines of your resume.
    Enter a correction or press Enter to accept a suggestion. Use `-` to
@@ -70,20 +68,115 @@ cannot retract data the page has already received. A changed form or
 posting requires another review. After approval, interruption can leave
 the result uncertain.
 
+## Automatic runs
+
+Start from your resume alone, or supply up to ten canonical Lever URLs.
+Run the commands yourself in a private terminal. The links below are
+fictional. Use the exact URLs from your shortlist.
+
+```sh
+.venv/bin/python -m pip install '.[apply,crawl]'
+.venv/bin/jobbird apply ~/Documents/resume.pdf --auto-submit --scout
+.venv/bin/jobbird apply ~/Documents/resume.pdf \
+  "https://jobs.lever.co/east/01234567-89ab-cdef-0123-456789abcdef" \
+  "https://jobs.lever.co/west/10234567-89ab-cdef-0123-456789abcdef" \
+  --auto-submit --cooldown-days 14
+```
+
+1. With `--scout`, [search public listings](platforms.md) and take up
+   to three strong, verified Lever matches in ranked order. With your
+   own list, consider moderate or strong matches in the order supplied.
+   Each mode checks the public posting again. It holds closed jobs,
+   conflicts, unresolved eligibility or location, required or unclear cover
+   letters and non-form routes. A batch takes one opening per employer.
+2. Review the contact details, enter your current location if you want
+   Jobbird to supply it when required, and verify each employer, job ID,
+   location and file. Check the posting and terms yourself. A fit score
+   cannot establish eligibility. **Filling can share your information.**
+3. Type the exact `AUTO` phrase with the count and fresh code displayed
+   by the terminal. Pressing Enter cancels. This authorizes filling and
+   submission for that list and file, without another prompt per job.
+   The grant lives in memory for this process only and expires after
+   15 minutes. Ctrl+C stops future attempts. It cannot recall sent data.
+4. Jobbird rechecks the posting and form. It only handles simple supported
+   forms. A challenge, extra question, required answer it lacks, consent
+   or a changed form can prevent submission. Check held jobs yourself.
+   An uncertain submission stops the run. Never retry a timeout blindly.
+
 ## What the result means
 
 | Outcome | What to do |
 | --- | --- |
-| Confirmed (exit 0) | Keep the employer's receipt. A submission says nothing about interview odds. |
+| Confirmed (exit 0) | All authorized submissions were confirmed. Keep the receipts. This says nothing about interview odds. |
 | Cancelled or blocked (exit 2) | Read the reason. For a changed page, check the job again. For an existing attempt, verify the outcome before acting. |
 | Error or unconfirmed attempt (exit 1) | Read the message. If an attempt was possible, check your inbox or employer portal. Do not retry on a timeout. |
 
-Before clicking, Jobbird creates a local, empty `.attempt` file under
-`~/.jobbird/applications/` named with a hash of the canonical job URL.
-The file can reveal that you tried to apply to a known posting. It holds
-no answers, resume, receipt or account credentials. A second run for
-that job under the same home directory stops, even after an interruption.
-It cannot detect a submission from another device or outside Jobbird.
+## Application log
+
+```sh
+.venv/bin/jobbird applications
+.venv/bin/jobbird applications --limit 10 --json
+.venv/bin/jobbird applications --check "https://job-boards.greenhouse.io/example/jobs/123"
+.venv/bin/jobbird applications --record "https://www.linkedin.com/jobs/view/123/" --company example
+.venv/bin/jobbird applications --record "https://north.wd1.myworkdayjobs.com/Careers/job/City/Analyst_R-42"
+```
+
+Use `--check` before applying outside Jobbird. Use `--record` after an
+outside submission and type `RECORD` to save it locally. A manual record
+takes effect at the time you enter it. It sends nothing. Both commands
+enforce the same duplicate and cooldown rules as `apply`.
+
+- The same provider and public posting ID stay blocked indefinitely.
+  Workday requisition numbers also include the tenant. Use a public
+  direct posting link with a recognizable requisition number.
+- A new job at that company waits **seven days** by default. Set
+  `--cooldown-days 1` through `--cooldown-days 365` when you apply or record.
+  The original wait stays in effect if you later choose a shorter interval.
+- Company matching uses normalized board identifiers. Case, hyphens and
+  underscores are ignored. For a single posting, supply `--company example`
+  as a shared identifier if employers use different board names. LinkedIn
+  needs this option because a job ID alone has no company name. A shared
+  staffing board can group unrelated employers. Different IDs on different
+  platforms cannot reliably identify a repost after the cooldown.
+- Jobbird reserves an attempt before dispatch. A confirmed receipt starts
+  the full company cooldown. A crash or missing receipt leaves the attempt
+  unconfirmed and blocked, with the wait measured from the reservation.
+  Review the employer portal before taking any action.
+- Keep `~/.jobbird/applications/` private. Its `ledger.sqlite3` contains
+  employer identifiers, public job IDs, timestamps, cooldowns, modes and
+  outcomes. It omits answers, documents, contact details and API keys.
+  Empty Lever `.attempt` markers for hashed posting URLs still block older
+  attempts. Older markers lack company details and cannot be listed.
+  Separate devices and operating system accounts do not share this log.
+
+## Employer integrations
+
+Use `--employer-api` **only** if the employer has authorized you to
+submit through its API. A job seeker with a public posting link should
+use the hosted form instead. Enter the board identifier and credential
+only in your private terminal. The credential prompt hides input.
+Never paste keys into chats, a shell command or public issues.
+
+```sh
+.venv/bin/jobbird apply ~/Documents/resume.pdf \
+  "https://job-boards.greenhouse.io/example/jobs/123" --employer-api
+```
+
+The default previews one package and asks before sending. To authorize
+one API submission up front add `--auto-submit`. Each invocation accepts one
+canonical URL. The provider must return a supported form. Jobbird checks
+the public listing, validates the form again before sending, and looks
+for a provider-specific receipt. It never answers custom questions.
+
+| Integration | Access and supported data |
+| --- | --- |
+| [Greenhouse](https://developers.greenhouse.io/job-board.html) | Job Board API key. Enter the first and last name separately, matching the reviewed full name. Includes email, optional phone and resume. |
+| [Ashby](https://developers.ashbyhq.com/docs/creating-a-custom-careers-page) | [Read the posting](https://developers.ashbyhq.com/reference/jobpostinginfo) with `jobsRead` and [submit](https://developers.ashbyhq.com/reference/applicationformsubmit) with `candidatesWrite`. Uses the basic contact and resume fields. |
+| [Workable](https://workable.readme.io/reference/job-candidates-create) | [Read the form](https://workable.readme.io/reference/jobsshortcodeapplication_form) with `r_jobs` and create an applied candidate with `w_candidates`. Use the account's verified subdomain. |
+
+[Workday career sites](https://doc.workday.com/workday-education/en-us/course-manuals/recruiting-for-administrators/career-sites.html)
+can use account-specific application history. [LinkedIn limits automated activity](https://www.linkedin.com/help/linkedin/answer/a1341387).
+Jobbird does not operate either account. Use their own application workflows.
 
 ## Limits
 
@@ -93,11 +186,10 @@ It cannot detect a submission from another device or outside Jobbird.
 - Only an immediate form submission to the same page is supported. For
   logins, challenges, background uploads, extra attachments, redirects or
   other flows, stop and check whether an attempt was recorded before
-  continuing manually. Respect site rules. Jobbird does not sign in, bypass challenges or use employer keys.
-- For Greenhouse, Ashby, Workday, LinkedIn Easy Apply, EU Lever and other
-  providers, use [preparation](applications.md) and complete the application
-  yourself. The assistant can hand you the verified link. Chat, MCP, mail
-  plugins, Agent Reach and `watch` cannot approve or run this workflow.
+  continuing manually. Respect site rules. Jobbird does not sign in or bypass challenges.
+- Use [preparation](applications.md) and apply yourself for unsupported
+  forms and EU Lever. The integrations are tested against intercepted
+  fictional requests. No live employer submission has been used as a test.
 - Review the employer's privacy terms before filling. The page can run its
   own scripts. A guard on the final submission does not guarantee that
   earlier actions stay private. Terminal scrollback can contain your details.

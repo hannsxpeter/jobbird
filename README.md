@@ -89,7 +89,7 @@ chat. You review and submit on the employer's site.
 
 [What gets a resume and letter noticed?](docs/applications.md) · [See an example](docs/applications.md#one-vacancy-two-documents)
 
-### Fill a Lever application and review it before sending
+### Apply with approval or opt in to one automatic run
 
 Run this optional command yourself from a [local checkout](#run-a-local-search).
 Use the verified Lever link from your shortlist. The example below uses a fictional opening.
@@ -104,10 +104,28 @@ python3 -m venv .venv
 Jobbird suggests contact details from your resume. Check them, then give
 permission to enter them and attach the file. **The site can receive data
 during filling.** Complete other questions and review the whole form in
-the browser. Only your separate approval for this job lets Jobbird click
-Submit once. Chat, MCP and scheduled searches cannot do this for you.
+the browser. **By default, Jobbird asks again before sending each application.**
 
-[Supported forms, privacy and what happens if the result is unclear](docs/assisted-apply.md)
+To let Jobbird find and submit up to three strong matches on supported
+Lever forms, install the crawler and opt in from a private terminal.
+
+```sh
+.venv/bin/python -m pip install '.[apply,crawl]'
+.venv/bin/jobbird apply ~/Documents/resume.pdf --auto-submit --scout
+.venv/bin/jobbird applications
+```
+
+You see the exact jobs, details and file before authorizing one 15-minute
+run. Jobbird then sends eligible applications without further prompts.
+It leaves questions, signatures and consent to you. Chat, MCP and scheduled
+searches cannot grant permission.
+
+**Duplicate protection** keeps the same job blocked and spaces different
+jobs at the same company seven days apart by default. Use `--cooldown-days`
+to set the wait for a new attempt. Record outside applications locally with
+`jobbird applications --record URL`.
+
+[Automatic runs, employer API access, application log and limits](docs/assisted-apply.md)
 
 ### Write a cold email for one opening
 
@@ -268,8 +286,10 @@ searches write no history in `linkedin`. Use `--offline` to generate
 search links only. Watch uses both discovery and Exa, and remembers the
 links it returns in the same local history as discovery.
 Searches never apply or send mail. The optional [apply command](docs/assisted-apply.md)
-shares your approved details and attachment with a hosted Lever page.
-It keeps a local attempt marker to prevent duplicate submissions.
+can share your approved details and file through a supported Lever form
+or an explicitly authorized employer API. The private application log in
+`~/.jobbird/applications/` stores job IDs, employer identifiers, times, modes
+and outcomes. Keep this directory private and outside the checkout.
 
 ## About the project
 

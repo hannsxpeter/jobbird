@@ -38,6 +38,7 @@ class AssistedApplyTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.path = Path(folder.name) / "fictional.docx"
+        self.enterContext(patch.object(Path, "home", return_value=self.path.parent))
         self.data = document()
         self.path.write_bytes(self.data)
         self.screen = self.enterContext(redirect_stdout(Terminal()))

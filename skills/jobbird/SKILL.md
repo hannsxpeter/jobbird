@@ -329,16 +329,18 @@ not authorize drafting. Leave submission to the person.
    applicant. List final checks and give the verified employer page.
    Never fill a form, upload a file, log in, message or submit.
 
-## Hand off one assisted application on request
+## Hand off applications on request
 
 For a verified `https://jobs.lever.co/` listing, share its canonical URL
 and the [local apply instructions](https://github.com/hannsxpeter/jobbird/blob/main/docs/assisted-apply.md).
-The applicant can run `jobbird apply` personally. Explain that filling
-may share data before the final click. Only the applicant can approve
-filling, review the browser and authorize submission for that job.
-Never launch this command, answer its prompts or treat a request to search,
-rank or prepare as approval. For other providers, share the verified
-employer page and leave completion to the applicant.
+Explain that filling can share data immediately. The applicant runs
+`jobbird apply` personally and approves each submission by default.
+If they ask for automatic submission, explain that `--auto-submit` asks
+them to authorize a limited run once. Only that terminal session can send.
+Never launch it, answer a prompt or request credentials. Explain the local
+job block and seven-day company cooldown. For manual submissions, share
+the verified link and suggest `jobbird applications --record URL`. LinkedIn
+records require `--company`. Employer APIs need separate authorization.
 
 ## Write an original cold email on request
 

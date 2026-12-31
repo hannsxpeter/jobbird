@@ -3,7 +3,9 @@
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from hashlib import sha256
 from io import StringIO
+import os
 from pathlib import Path
+import stat
 import tempfile
 import unittest
 from unittest.mock import ANY, Mock, call, patch
@@ -64,7 +66,7 @@ class ApprovalTests(unittest.TestCase):
         markers = []
 
         def submit(snapshot):
-            markers.extend(self.history.iterdir())
+            markers.extend(self.history.glob("*.attempt"))
             return True
 
         self.form.submit.side_effect = submit
@@ -80,7 +82,7 @@ class ApprovalTests(unittest.TestCase):
         self.assertIn("browser", after.split(SUBMIT)[0])
         self.assertIn("confirmed", after.split(SUBMIT)[1].lower())
         marker, = markers
-        self.assertEqual(list(self.history.iterdir()), [marker])
+        self.assertCountEqual(self.history.iterdir(), [marker, self.history / "ledger.sqlite3"])
         self.assertEqual(marker.read_bytes(), b"")
         self.assertEqual(marker.name, sha256(URL.encode()).hexdigest() + ".attempt")
         self.invoke(FILL, "", SUBMIT, title="Renamed role")
@@ -237,7 +239,11 @@ class ApprovalTests(unittest.TestCase):
         self.invoke(FILL, "", SUBMIT, code=0)
         self.invoke("FILL Sun", slug="Sun", url=URL.replace("sun", "Sun"))
         self.open_form.assert_called_once()
-        self.invoke(FILL, "", SUBMIT, url=URL[:-1] + "d", code=0)
+        cooldown = self.invoke(FILL, "", SUBMIT, url=URL[:-1] + "d")
+        self.assertIn("cooldown", cooldown)
+        self.form.submit.assert_called_once()
+        self.invoke("FILL west", "", "SUBMIT west abc12345", slug="west",
+                    url=URL[:-1].replace("/sun/", "/west/") + "d", code=0)
         self.assertEqual(self.form.submit.call_count, 2)
 
     def test_pre_submit_failures_never_expose_details_or_click(self):
@@ -263,8 +269,30 @@ class ApprovalTests(unittest.TestCase):
                 self.assertEqual(self.form.submit.call_count, index + 1)
 
     def test_marker_failure_prevents_click(self):
-        with patch("os.fsync", side_effect=OSError("error-secrets")):
+        sync = os.fsync
+        failures = []
+
+        def fail_file_sync(fd):
+            # The application log may need a directory sync before the marker is created.
+            if stat.S_ISREG(os.fstat(fd).st_mode):
+                failures.append(fd)
+                raise OSError("error-secrets")
+            sync(fd)
+
+        with patch("os.fsync", side_effect=fail_file_sync):
             self.invoke(FILL, "", SUBMIT, code=1)
+        self.assertEqual(len(failures), 1)
+        self.form.submit.assert_not_called()
+        self.assertIn("already recorded", self.invoke(FILL, "", SUBMIT))
+        self.form.submit.assert_not_called()
+
+    def test_unreadable_log_blocks_before_browser_or_preview(self):
+        self.history.mkdir()
+        (self.history / "ledger.sqlite3").write_bytes(b"broken journal")
+        text = self.invoke(FILL, "", SUBMIT)
+        self.assertIn("journal", text)
+        self.assertNotIn(CONTACTS["email"], text)
+        self.open_form.assert_not_called()
         self.form.submit.assert_not_called()
 
     def test_cleanup_interruption_keeps_confirmation_and_marker(self):

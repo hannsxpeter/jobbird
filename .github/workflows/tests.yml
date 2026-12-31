@@ -38,6 +38,7 @@ jobs:
       - run: jobbird demo --json
       - run: jobbird autoresearch --demo --json
       - run: jobbird apply --help
+      - run: jobbird applications --help
       - run: jobbird scout --help
       - run: jobbird-mcp --help
       - run: git diff --check

@@ -1,4 +1,4 @@
-"""Local, interactive approval for one verified Lever application."""
+"""Local authorization for reviewed applications and single-use automatic runs."""
 
 from copy import deepcopy
 from hashlib import sha256
@@ -6,9 +6,10 @@ import os
 from pathlib import Path
 import secrets
 import sys
+from time import monotonic, time
 from typing import Callable
 
-from . import links
+from . import ledger, links, workable
 
 
 _DUPLICATE = "An attempt is already recorded for this job. Check its status before taking any action."
@@ -27,14 +28,6 @@ def _ask(prompt, *choices):
     # Require a complete line, including Enter. Even the longest valid command fits.
     line = sys.stdin.readline(256)
     return any(line == choice + "\n" for choice in choices)
-
-
-def _recorded(marker):
-    try:
-        marker.lstat()
-    except FileNotFoundError:
-        return False
-    return True
 
 
 def _claim(marker):
@@ -59,8 +52,54 @@ def _claim(marker):
     return True
 
 
+def _details(contacts, attachment):
+    for key, value in contacts.items():
+        print(f"{key} {value!a}")
+    print(f"Attachment {attachment['name']!a} ({len(attachment['buffer'])} bytes)")
+
+
+class _Run:
+    """One in-memory grant, bound to the displayed jobs, contacts, file and limits."""
+
+    def __init__(self, jobs, contacts, attachment, days, company):
+        self.remaining = set(jobs)
+        self.details = (contacts.copy(), attachment.copy(), days, company)
+        self.started, self.wall = monotonic(), time()
+
+    def check(self):
+        if not (0 <= monotonic() - self.started < 900 and 0 <= time() - self.wall < 900):
+            raise ledger.Blocked("Automatic run expired. Start a new run to continue.")
+        return True
+
+    def take(self, job, *details):
+        self.check()
+        if job not in self.remaining or details != self.details:
+            raise ledger.Blocked("This application is outside the authorized run.")
+        self.remaining.remove(job)
+
+
+def authorize(jobs, contacts, attachment, days, company):
+    """Authorize a fixed set once. Never persist or infer permission."""
+    if not 1 <= len(jobs) <= 10 or not sys.stdin.isatty() or not sys.stdout.isatty():
+        return None
+    print("One automatic run. Only these jobs, no further approval before submission.")
+    allowed = []
+    for info, job in jobs:
+        print(f"{info['provider']} | {job.title!a} | {job.location!a} | {info['url']!a}")
+        allowed.append((info["url"], job.title))
+    _details(contacts, attachment)
+    print(f"Cooldown per company is {days} days. This run expires in 15 minutes.")
+    print("Filling can share these details immediately. Check every employer and file.")
+    print("Use Ctrl+C to stop future attempts. Sent data cannot be recalled.")
+    command = f"AUTO {len(jobs)} {secrets.token_hex(8)}"
+    if _ask(f"To authorize just this run, type {command}", command):
+        return _Run(allowed, contacts, attachment, days, company)
+    return None
+
+
 def run(*, slug: str, title: str, url: str, contacts: dict, attachment: dict,
-        open_form: Callable, recheck: Callable, history_dir: Path) -> int:
+        open_form: Callable, recheck: Callable, history_dir: Path, days=7, company=None,
+        grant=None, employer_api=False) -> int:
     """Return 0 for confirmation, 1 for errors or uncertainty and 2 for a blocked action."""
     attempted = confirmed = False
     try:
@@ -70,59 +109,115 @@ def run(*, slug: str, title: str, url: str, contacts: dict, attachment: dict,
             job = links.identify(url)
         except ValueError:
             return _finish("Invalid posting URL.")
-        if (job["provider"] != "lever" or job["slug"] != slug or job["url"] != url
-                or not title.strip()):
-            return _finish("Expected a verified Lever posting.")
-        marker = history_dir.resolve() / (sha256(url.lower().encode("ascii")).hexdigest() + ".attempt")
-        if _recorded(marker):
-            return _finish(_DUPLICATE)
-
+        provider = job["provider"]
+        board = workable.account(url) if provider == "workable" else job["slug"]
+        if (not board or board != slug or job["url"] != url or not title.strip()
+                or (provider not in ("greenhouse", "ashby", "workable") if employer_api else provider != "lever")):
+            return _finish("Expected an exact verified posting.")
+        history_dir = history_dir.absolute()
+        marker = history_dir / (sha256(url.lower().encode("ascii")).hexdigest() + ".attempt")
+        ledger.check(history_dir, url, company=company)
         contacts, attachment = contacts.copy(), attachment.copy()
-        if (contacts.keys() not in ({"name", "email"}, {"name", "email", "phone"})
+        required = {"name", "email"}
+        if provider == "greenhouse":
+            required.update(("first_name", "last_name"))
+        optional = {"phone"}
+        if grant is not None and provider == "lever":
+            optional.add("location")
+        if (not required <= contacts.keys() <= required | optional
                 or attachment.keys() != {"name", "mimeType", "buffer"}
                 or not isinstance(attachment["buffer"], bytes) or not attachment["buffer"]
                 or not all(isinstance(s, str) and s.strip() for s in
                            (*contacts.values(), attachment["name"], attachment["mimeType"]))):
             return _finish("Invalid contact or attachment details.")
-        print(f"Local preview for {slug!a}\nRole {title!a}\nPosting {url!a}")
-        for key, value in contacts.items():
-            print(f"{key} {value!a}")
-        print(f"Attachment {attachment['name']!a} ({len(attachment['buffer'])} bytes)")
-        print("The site may receive your details and attachment during filling, before submission.")
-        if not _ask(f"To open and fill the form, type FILL {slug}", f"FILL {slug}"):
-            return _finish()
+        if grant is None:
+            print(f"Local preview for {slug!a}\nRole {title!a}\nPosting {url!a}")
+            _details(contacts, attachment)
+            print(f"Company cooldown after an attempt is {days} days.")
+            if employer_api:
+                print("Check the contact details and file above. Employer API mode uses these fields only.")
+            else:
+                print("The site may receive your details and attachment during filling, before submission.")
+            if not _ask(f"To open and fill the form, type FILL {slug}", f"FILL {slug}"):
+                return _finish()
+        else:
+            grant.take((url, title), contacts, attachment, days, company)
 
         with open_form(url, title) as form:
-            if _recorded(marker):
-                return _finish(_DUPLICATE)
+            ledger.check(history_dir, url, company=company)
             if recheck() is not True:
                 return _finish("The job could not be verified as unchanged.")
-            if _recorded(marker):
-                return _finish(_DUPLICATE)
-            form.fill(contacts, attachment)
-            print("Complete remaining fields and review every answer in the browser. Do not click Submit.")
-            if not _ask("Press Enter or type REVIEW when ready.", "", "REVIEW"):
-                return _finish()
+            ledger.check(history_dir, url, company=company)
+            if grant is not None:
+                grant.check()
+            if grant is not None and not employer_api:
+                form.fill_auto(contacts, attachment)
+            else:
+                form.fill(contacts, attachment)
+            if grant is None and not employer_api:
+                print("Complete remaining fields and review every answer in the browser. Do not click Submit.")
+                if not _ask("Press Enter or type REVIEW when ready.", "", "REVIEW"):
+                    return _finish()
             snapshot = deepcopy(form.snapshot())
             if (not isinstance(snapshot, dict) or snapshot.get("missing") != []
                     or snapshot.get("fields") is None):
                 return _finish("The form is incomplete or could not be verified.")
 
-            command = f"SUBMIT {slug} {secrets.token_hex(8)}"
-            print("Review all answers and the attachment in the browser now. Leave the form unchanged.")
-            if not _ask(f"To submit this application once, type {command}", command):
-                return _finish()
+            if grant is None:
+                command = f"SUBMIT {slug} {secrets.token_hex(8)}"
+                if employer_api:
+                    print("Review the local preview above before sending it to the employer API.")
+                else:
+                    print("Review all answers and the attachment in the browser now. Leave the form unchanged.")
+                if not _ask(f"To submit this application once, type {command}", command):
+                    return _finish()
             if recheck() is not True or form.snapshot() != snapshot:
                 return _finish("The job or the form could not be verified as unchanged.")
-            if not _claim(marker):
-                return _finish(_DUPLICATE)
-            attempted = True
-            confirmed = form.submit(snapshot) is True
+            identifier = None
+
+            def reserve():
+                nonlocal identifier, attempted
+                if identifier is not None:
+                    return False
+                if grant is not None:
+                    grant.check()
+                identifier = ledger.reserve(history_dir, url, mode="auto" if grant is not None else "review",
+                                            days=days, company=company)
+                # Older Lever clients use a marker instead of the SQLite log.
+                if not employer_api and not _claim(marker):
+                    raise ledger.Blocked(_DUPLICATE)
+                if grant is not None:
+                    grant.check()
+                attempted = True
+                return True
+
+            if employer_api:
+                # Only claim after the adapter finishes its final metadata read.
+                receipt = form.submit(snapshot, before_send=reserve)
+                if not attempted:
+                    return _finish("Stopped before API dispatch. Check the form, authorization and history.")
+            else:
+                if not reserve():
+                    return _finish(_DUPLICATE)
+                if grant is None:
+                    receipt = form.submit(snapshot)
+                else:
+                    receipt = form.submit(snapshot, still_authorized=grant.check)
+            confirmed = receipt is True
+            if confirmed:
+                ledger.confirm(history_dir, identifier)
+    except ledger.Blocked as exc:
+        if confirmed:
+            return _finish("Submission confirmed. Could not update local history.", 1)
+        if not attempted:
+            return _finish(str(exc))
     except (Exception, KeyboardInterrupt) as exc:
         if confirmed:
             return _finish("Submission confirmed. Browser cleanup failed.", 1)
         if not attempted and isinstance(exc, (EOFError, KeyboardInterrupt)):
-            return _finish()
+            return _finish("Cancelled.", 1 if grant is not None else 2)
+        if not attempted and isinstance(exc, ValueError):
+            return _finish("Incompatible form or unanswered questions. Complete it manually.")
 
     if confirmed:
         return _finish("Submission confirmed.", 0)

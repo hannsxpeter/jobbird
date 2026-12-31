@@ -147,5 +147,8 @@ job page when the review permits it. The applicant uses the employer's
 own form and checks any extra questions before submitting.
 
 On supported Lever pages, [assisted apply](assisted-apply.md) can enter
-contact details and attach the approved file. Only the applicant can
-authorize each final click in a local terminal.
+contact details and attach the approved file. The applicant approves
+each submission by default or explicitly authorizes one automatic run in
+a local terminal. [Employer integrations](assisted-apply.md#employer-integrations)
+require separate access. Record applications made elsewhere in the
+[local log](assisted-apply.md#application-log) to avoid repeats.

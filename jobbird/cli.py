@@ -22,6 +22,13 @@ def _limit(value):
     return number
 
 
+def _days(value):
+    number = int(value)
+    if not 1 <= number <= 365:
+        raise argparse.ArgumentTypeError("cooldown must be between 1 and 365 days")
+    return number
+
+
 def _interval(value):
     hours = int(value)
     if not 1 <= hours <= 168:
@@ -59,10 +66,25 @@ def _arguments(argv):
     prepare = commands.add_parser("prepare", help="review materials for one job without submitting", allow_abbrev=False)
     prepare.add_argument("resume", type=Path)
     prepare.add_argument("--letter", type=Path, help="optional local cover letter, same formats as resume")
-    apply = commands.add_parser("apply", help="fill one Lever form locally and ask before submitting",
+    apply = commands.add_parser("apply", help="review one application or opt in to one automatic run",
                                 allow_abbrev=False)
     apply.add_argument("resume", type=Path, help="local DOCX or text PDF to attach")
-    apply.add_argument("url", help="canonical jobs.lever.co job link")
+    apply.add_argument("urls", nargs="*", metavar="URL", help="one verified posting, up to 10 with --auto-submit")
+    apply.add_argument("--auto-submit", action="store_true",
+                       help="authorize one exact list in the terminal, then submit eligible jobs without more prompts")
+    apply.add_argument("--scout", action="store_true",
+                       help="find up to 3 strong Lever matches for --auto-submit (requires crawl)")
+    apply.add_argument("--employer-api", action="store_true",
+                       help="one Greenhouse, Ashby or Workable job with employer-issued API access")
+    log = commands.add_parser("applications", help="view, check or record local applications", allow_abbrev=False)
+    action = log.add_mutually_exclusive_group()
+    action.add_argument("--record", metavar="URL", help="record an application you submitted elsewhere")
+    action.add_argument("--check", metavar="URL", help="check one job and company against local history")
+    log.add_argument("--json", action="store_true", help="print history as JSON")
+    log.add_argument("--limit", type=_limit, default=20, help="list the latest 1 to 100 entries")
+    for cmd in (apply, log):
+        cmd.add_argument("--cooldown-days", type=_days, default=7, help="days to wait after this attempt (1 to 365)")
+        cmd.add_argument("--company", help="shared company alias for one posting, required for LinkedIn")
     inspect.add_argument("--resume", type=Path, help="optional resume to compare")
     for command in (inspect, prepare):
         command.add_argument("url", help="public posting URL")
@@ -375,11 +397,14 @@ def main(argv=None, *, on_report=None) -> int:
     if args.mode == "scout":
         return scout_command(on_report or output, resume_path=args.resume, index=args.index,
                              limit=args.limit, crawl=args.crawlee)
-    if args.mode == "apply":
+    if args.mode in ("apply", "applications"):
         if on_report is not None:
             return 2
-        from .apply import command
-        return command(args.resume, args.url)
+        from . import apply
+        if args.mode == "applications":
+            return apply.history(args)
+        return apply.command(args.resume, args.urls, auto=args.auto_submit, scout=args.scout,
+                             employer_api=args.employer_api, days=args.cooldown_days, company=args.company)
     if args.mode == "autoresearch":
         return research.command(on_report or output, path=args.dataset, demo=args.demo)
     if args.mode == "watch":

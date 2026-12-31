@@ -38,8 +38,15 @@ class _Gate:
         self.loading = True
         self.ticket = None
         self.attachment = None
+        self.auto_parts = None
+        self.still_authorized = None
         self.sent = None
         self.invalid = False
+
+    def require_authorization(self):
+        if self.auto_parts is not None and (not callable(self.still_authorized)
+                                            or self.still_authorized() is not True):
+            raise ValueError(_STOP)
 
     def _upload(self, request):
         # Remove just the final, private part. Reject truncated captures (some
@@ -55,6 +62,19 @@ class _Gate:
                   + self.ticket.encode() + end)
         if (data.endswith(marker) and data.count(self.ticket.encode()) == 1
                 and b"\r\n\r\n" + self.attachment + boundary in data):
+            if self.auto_parts is not None:
+                # Compare Chromium's actual bytes. Never repair or regenerate a POST.
+                offset = 0
+                for part in self.auto_parts:
+                    line = (boundary if offset else boundary[2:]) + b"\r\n"
+                    if not data.startswith(line, offset) or boundary in part:
+                        return None
+                    offset += len(line)
+                    if not data.startswith(part, offset):
+                        return None
+                    offset += len(part)
+                if offset != len(data) - len(marker):
+                    return None
             return data[:-len(marker)] + end
 
     def __call__(self, route):
@@ -67,8 +87,9 @@ class _Gate:
                 if (not self.invalid and self.ticket and request.url == self.target
                         and self.sent is None and request.method == "POST"
                         and (upload := self._upload(request))):
-                    self.sent = request
                     self.ticket = None
+                    self.require_authorization()
+                    self.sent = request
                     return route.fallback(post_data=upload)
                 self.invalid = True
             elif (self.loading and request.method == "GET"
@@ -125,7 +146,7 @@ _INIT = r"""
     if (!identities.has(item)) identities.set(item, ++next)
     return identities.get(item)
   }
-  let target, title, original, resume, reviewed, reviewedEntries, active, clicked = false
+  let target, title, original, resume, reviewed, reviewedEntries, active, checkAuto, clicked = false
   const normalize = s => s.trim().replace(/\s+/g, ' ')
   function verify() {
     const heading = one('h2')
@@ -221,25 +242,153 @@ _INIT = r"""
         entries.push([name, type === 'file' ? el.files[0] : value])
       }
     }
-    return {fields, missing:[...missing], html, button:id(button)}
+    const state = {fields, missing:[...missing], html, button:id(button)}
+    if (checkAuto) checkAuto(state)
+    return state
   }
 
-  function fill({contacts, file}) {
+  // Only the plain, recognizable application is eligible without manual review.
+  // Account prompts, certifications and other prose need no keyword blacklist.
+  function prepareAuto({form, button, controls, inputs}, initial, contacts) {
+    require(controls.length <= 9 && form.elements.length === controls.length
+      && document.getElementsByTagName('*').length <= 64)
+    const heading = one('h2')
+    require(normalize(heading.textContent) === normalize(title)
+      && normalize(button.textContent).toLowerCase() === 'submit application')
+    const allowed = new Map([
+      [document.documentElement, 'lang'], [document.head, ''], [document.body, ''],
+      [heading, ''], [form, 'id method action enctype'], [button, 'id type data-qa onclick']
+    ])
+    const labels = {
+      name:/^(full )?name$/, email:/^e-?mail( address)?$/, phone:/^phone( number)?$/,
+      location:/^(current )?location$/, resume:/^(resume|résumé|cv|resume\/cv)$/
+    }
+    const plumbing = new Set(['resumeStorageId', 'h-captcha-response'])
+    for (const el of controls) {
+      if (el === button) continue
+      if (el.tagName === 'BUTTON') {
+        require(el.id === 'hcaptchaSubmitBtn' && el.type === 'submit' && el.hidden && !el.textContent.trim())
+        allowed.set(el, 'id type hidden')
+        continue
+      }
+      require(el.tagName === 'INPUT' && !el.value && !el.defaultValue && !el.validity.customError)
+      if (el.type === 'hidden') {
+        require(plumbing.delete(el.name))
+        allowed.set(el, 'name type value')
+        continue
+      }
+      require(el === inputs[el.name])
+      if (el.hasAttribute('autocomplete'))
+        require(el === inputs.email && el.getAttribute('autocomplete') === 'email')
+      allowed.set(el, 'id name type data-qa value required aria-required data-required autocomplete'
+        + (el === inputs.resume ? ' hidden' : ''))
+      for (const label of el.labels) {
+        const text = normalize(label.textContent).toLowerCase().replace(/\s*[*\u2731]$/, '')
+        require(labels[el.name].test(text))
+        allowed.set(label, 'for')
+      }
+      if (el === inputs.resume) continue
+      const value = contacts[el.name] ?? ''
+      require(value || (el === inputs.phone && !initial.fields.find(f => f.name === 'phone').mandatory))
+      // Check browser sanitization and validity without touching a live control.
+      const probe = el.cloneNode(false)
+      probe.value = value
+      require(probe.value === value && probe.validity.valid)
+    }
+    const elements = all('*')
+    for (const el of elements) {
+      if (el.tagName === 'SCRIPT' && !el.attributes.length) continue
+      if (el.parentElement === document.head) {
+        if (el.tagName === 'STYLE' && !el.attributes.length && el.sheet) continue
+        if (el.tagName === 'TITLE' && !el.attributes.length
+            && normalize(el.textContent) === normalize(title)) continue
+        if (el.matches('meta[charset="utf-8" i]') && el.attributes.length === 1) continue
+        if (el.matches('meta[name=viewport i]') && el.attributes.length === 2
+            && /^width=device-width(,\s*initial-scale=1(\.0+)?)?$/.test(el.content)) continue
+      }
+      if (el.matches('main,section,div') && document.body.contains(el)) allowed.set(el, '')
+      require(allowed.has(el))
+      const attrs = allowed.get(el).split(' ')
+      require(el.getAttributeNames().every(name => name === 'class' || attrs.includes(name)))
+      if (el === heading || el === button || el.tagName === 'LABEL') continue
+      for (const node of el.childNodes) if (node.nodeType === 3) require(!node.data.trim())
+    }
+    // Inspect compiled longhands so shorthands cannot introduce images or list markers.
+    const presentation = new Set([
+      'color','background-color','display','box-sizing','width','max-width','min-width',
+      'font-family','font-size','font-style','font-weight','line-height','text-align',
+      'row-gap','column-gap','margin-top','margin-right','margin-bottom','margin-left',
+      'padding-top','padding-right','padding-bottom','padding-left'
+    ])
+    // CSSOM edits, generated text and shadow controls are absent from outerHTML.
+    function plain() {
+      require(!document.adoptedStyleSheets.length)
+      const rules = []
+      for (const sheet of document.styleSheets) {
+        require(sheet.ownerNode?.matches('head > style') && !sheet.disabled && !sheet.media.length
+          && rules.length + sheet.cssRules.length <= 128)
+        for (const rule of sheet.cssRules) {
+          require(rule instanceof CSSStyleRule && !rule.cssRules.length
+            && Array.from(rule.style).every(name => presentation.has(name)))
+          rules.push(rule.cssText)
+        }
+      }
+      for (const el of elements) {
+        require(!el.shadowRoot)
+        if (el.matches('head,title,style,script,meta')) require(getComputedStyle(el).display === 'none')
+        for (const pseudo of ['::before', '::after'])
+          require(['none','normal'].includes(getComputedStyle(el, pseudo).content))
+      }
+      return JSON.stringify(rules)
+    }
+    const styles = plain()
+
+    // Capture the form before dispatching any site events. A subsequent review
+    // must never adopt a new label, control, optional answer or hidden value.
+    let changed = false, approvedFields
+    const observer = new MutationObserver(() => { changed = true; observer.disconnect() })
+    observer.observe(document, {subtree:true, childList:true, attributes:true, characterData:true})
+    return state => {
+      if (observer.takeRecords().length) changed = true
+      require(!changed && !state.missing.length && state.html === initial.html
+        && state.button === initial.button && state.fields.length === initial.fields.length)
+      require(plain() === styles)
+      const fields = JSON.stringify(state.fields)
+      if (approvedFields) return require(fields === approvedFields)
+      // The first check runs immediately after assignment, before any events.
+      for (const [i, field] of state.fields.entries()) {
+        require(field.id === initial.fields[i].id)
+        if (field.name !== 'resume') require(field.value === (contacts[field.name] ?? ''))
+      }
+      approvedFields = fields
+    }
+  }
+
+  function fill({contacts, file, auto}) {
     const verified = verify()
-    snapshot(verified)
+    const initial = snapshot(verified)
     const {inputs} = verified
     require(!resume && !inputs.resume.files.length && !document.querySelector('[name=resumeStorageId]')?.value)
+    if (auto && !inputs.location) delete contacts.location
     for (const [name, value] of Object.entries(contacts))
       require(inputs[name] && (!inputs[name].value || inputs[name].value === value))
+    if (auto) checkAuto = prepareAuto(verified, initial, contacts)
     const transfer = new DataTransfer()
-    resume = new File([Uint8Array.from(atob(file.data), c => c.charCodeAt(0))],
-                      file.name, {type:file.mimeType})
+    const bytes = Uint8Array.from(atob(file.data), c => c.charCodeAt(0))
+    resume = new File([bytes], file.name, {type:file.mimeType})
+    if (auto) require(resume.name === file.name && resume.type === file.mimeType.toLowerCase()
+      && resume.size === bytes.length)
     transfer.items.add(resume)
     inputs.resume.files = transfer.files
     for (const [name, value] of Object.entries(contacts)) inputs[name].value = value
+    if (auto) snapshot()
     for (const name of [...Object.keys(contacts), 'resume']) {
-      for (const event of ['input','change']) inputs[name].dispatchEvent(new Event(event, {bubbles:true}))
+      for (const event of ['input','change']) {
+        inputs[name].dispatchEvent(new Event(event, {bubbles:true}))
+        if (auto) snapshot()
+      }
     }
+    if (auto) return initial.fields.map(field => field.name)
     verify()
     for (const [name, value] of Object.entries(contacts)) require(inputs[name].value === value)
   }
@@ -322,6 +471,29 @@ _INIT = r"""
 """
 
 
+def _auto_parts(names, contacts, attachment):
+    """Bind multipart order to the form and all contents to the applicant."""
+    required = {"name", "email", "resume"}
+    if "phone" in contacts:
+        required.add("phone")
+    optional = {"phone", "resumeStorageId", "h-captcha-response"}
+    if "location" in contacts:
+        optional.add("location")
+    if len(names) != len(set(names)) or not required <= set(names) <= required | optional:
+        raise ValueError
+    parts = []
+    for name in names:
+        header = f'Content-Disposition: form-data; name="{name}"'
+        if name == "resume":
+            filename = attachment["name"].replace('"', "%22")
+            header += f'; filename="{filename}"\r\nContent-Type: {attachment["mimeType"].lower()}'
+            value = attachment["buffer"]
+        else:
+            value = contacts.get(name, "").encode()
+        parts.append(header.encode() + b"\r\n\r\n" + value)
+    return parts
+
+
 class LeverForm:
     def __init__(self, page, gate, handle):
         self._page = page
@@ -338,8 +510,24 @@ class LeverForm:
         raise ValueError(_STOP) from None
 
     def fill(self, contacts: dict, attachment: dict):
+        self._fill(contacts, attachment, auto=False)
+
+    def fill_auto(self, contacts: dict, attachment: dict):
+        """Fill only a plain form after the operator has opted in."""
+        self._fill(contacts, attachment, auto=True)
+
+    def _fill(self, contacts, attachment, *, auto):
         try:
-            if (not {"name", "email"} <= contacts.keys() <= {"name", "email", "phone"}
+            allowed = {"name", "email", "phone"}
+            if auto:
+                allowed.add("location")
+                contacts, attachment = contacts.copy(), attachment.copy()
+                if (attachment.keys() != {"name", "buffer", "mimeType"}
+                        or not attachment["name"].strip() or not attachment["name"].isprintable()
+                        or not re.fullmatch(r"[\w.+-]+/[\w.+-]+", attachment["mimeType"], re.ASCII)
+                        or not all(isinstance(value, str) and value.isprintable() for value in contacts.values())):
+                    raise ValueError
+            if (not {"name", "email"} <= contacts.keys() <= allowed
                     or not all(isinstance(value, str) and value.strip() for value in contacts.values())
                     or not isinstance(attachment["buffer"], bytes)
                     or not 0 < len(attachment["buffer"]) <= 10 * 1024 * 1024
@@ -347,21 +535,27 @@ class LeverForm:
                 raise ValueError
             file = {"name": attachment["name"], "mimeType": attachment["mimeType"],
                     "data": b64encode(attachment["buffer"]).decode("ascii")}
-            self._run("fill", {"contacts": contacts, "file": file})
+            names = self._run("fill", {"contacts": contacts, "file": file, "auto": auto})
+            if auto:
+                self._gate.auto_parts = _auto_parts(names, contacts, attachment)
             self._gate.attachment = attachment["buffer"]
         except Exception:
+            if auto:
+                self._gate.invalid = True
             raise ValueError(_STOP) from None
 
     def snapshot(self) -> dict:
         return self._run("snapshot")
 
-    def submit(self, snapshot: dict) -> bool:
+    def submit(self, snapshot: dict, *, still_authorized=None) -> bool:
         gate = self._gate
         if gate.sent or gate.invalid:
             raise ValueError(_STOP)
         gate.ticket = token_hex(24)
+        gate.still_authorized = still_authorized
         try:
             with self._page.expect_navigation(wait_until="domcontentloaded", timeout=_TIMEOUT) as nav:
+                gate.require_authorization()
                 if not self._run("submit", {"state": snapshot, "ticket": gate.ticket}):
                     raise RuntimeError
             response = nav.value
@@ -379,6 +573,7 @@ class LeverForm:
             return False
         finally:
             gate.ticket = None
+            gate.still_authorized = None
 
 
 @contextmanager

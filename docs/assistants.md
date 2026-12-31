@@ -7,8 +7,11 @@ handling still apply.
 
 If an applicant asks for help filling a verified Lever application,
 share the clean public job URL and [local instructions](assisted-apply.md).
-The applicant runs `jobbird apply` and handles each approval. Keep
-agents, MCP tools and scheduled runs away from the interactive prompts.
+The applicant runs `jobbird apply` personally. Default approval covers
+one job. With `--auto-submit`, only the applicant can authorize the exact
+list for one run. Never launch the command, provide a confirmation or
+request credentials. Keep MCP and scheduled runs read-only. The applicant
+can record external submissions using [the local log](assisted-apply.md#application-log).
 
 ## ChatGPT, Claude or another chat
 

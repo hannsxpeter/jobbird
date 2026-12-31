@@ -11,7 +11,9 @@ For a new job source, link to its official listing documentation, show how to
 identify a posting, and cover empty, malformed and unavailable responses.
 
 Changes to [assisted applications](docs/assisted-apply.md) must preserve
-separate permission to fill and per-application approval to submit. Use
-fictional browser fixtures with intercepted traffic. Show that cancellation,
-changed answers and uncertain outcomes cannot cause an extra submission.
+separate permission to fill and per-application approval by default. Keep
+automatic runs limited to the exact jobs and file the applicant authorized.
+Use fictional browser and API fixtures with intercepted traffic. Show that
+cancellation, concurrent runs, changed answers and uncertain outcomes cannot
+cause an extra submission. Test the company cooldown across providers.
 Keep search, schedules and MCP independent of browser actions.

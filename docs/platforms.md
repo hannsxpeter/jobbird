@@ -55,7 +55,7 @@ Neither count predicts the outcome of an application.
 | --- | --- | --- |
 | Greenhouse | Match a public posting. Use `prepare` for published questions and required uploads. | Review the hosted form yourself. The [submission API](https://developers.greenhouse.io/job-board.html) needs the employer's Job Board API key. |
 | Ashby | Match a listed job in the [public feed](https://developers.ashbyhq.com/docs/public-job-posting-api). | Check custom questions in the application tab. [API submission](https://developers.ashbyhq.com/reference/applicationformsubmit) requires `candidatesWrite`. |
-| Lever | Verify the global job ID and board. | [Assisted apply](assisted-apply.md) can fill compatible forms and submit with the applicant's separate approval. |
+| Lever | Verify the global job ID and board. | [Assisted apply](assisted-apply.md) can submit compatible forms with per-job approval or one explicitly authorized automatic run. |
 | Workable | Check the employer slug and job code against the [published jobs feed](https://help.workable.com/hc/en-us/articles/115012771647-Using-the-Workable-API-to-create-a-careers-page). | Complete screening questions in Workable. The [candidate creation endpoint](https://workable.readme.io/reference/job-candidates-create) requires `w_candidates`. |
 | Workday | Find indexed job pages. Match the requisition and location on the employer site. | Use the employer's process. [Candidate Home](https://doc.workday.com/workday-education/en-us/course-manuals/recruiting-for-administrators/introduction-to-workday-recruiting.html?toc=1) can require a personal account. Verify imported work history. |
 | LinkedIn | Find public indexed job links. The URL alone cannot verify Easy Apply availability. | Check manually or use a verified employer link. [LinkedIn](https://www.linkedin.com/help/linkedin/answer/a1341387) restricts unauthorized automation. [Apply Connect](https://learn.microsoft.com/en-us/linkedin/talent/apply-connect/apply-connect-overview) serves ATS partners. |
@@ -64,8 +64,11 @@ The `application` section gives a next step tailored to the provider.
 `verify` means check the posting first. `manual` means use the employer's
 instructions. `assisted` identifies a possible local Lever workflow and
 does not guarantee compatibility. `stop` flags closure or a firm conflict.
-Searching or ranking never authorizes a submission. No unattended
-submission mode is included.
+Searching or ranking never authorizes a submission. The applicant can
+opt in through [the local command](assisted-apply.md#automatic-runs).
+For authorized operators, the [employer API adapters](assisted-apply.md#employer-integrations)
+support a limited set of Greenhouse, Ashby and Workable applications.
+[Local history](assisted-apply.md#application-log) covers all six platforms.
 
 ## Use another search engine
 
