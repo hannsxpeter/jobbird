@@ -21,27 +21,6 @@ import sys
 from . import context as research, resume
 
 
-_SECTIONS = {
-    "work": ("experience", "work", "work experience", "professional experience", "employment",
-             "career history", "employment history", "work history", "professional background",
-             "relevant experience", "positions", "experience professionnelle"),
-    "projects": ("projects", "project", "key projects", "selected projects", "personal projects",
-                 "project experience", "professional projects", "portfolio"),
-    "education": ("education", "degrees", "academic background", "education and training",
-                  "academic qualifications", "education history", "academic history"),
-    "certificates": ("certification", "certifications", "certificates", "certificate",
-                     "licenses & certifications", "licences & certifications", "credentials",
-                     "licenses and certifications", "professional certifications", "licenses"),
-    "skills": ("skills", "top skills", "key skills", "technical skills", "competencies",
-               "core skills", "core competencies", "skills & expertise", "tools", "technologies"),
-    "volunteer": ("volunteer", "volunteering", "volunteer work", "volunteer experience",
-                  "community service", "community involvement", "voluntary work"),
-    "summary": ("about", "profile", "summary", "professional summary", "objective", "headline"),
-    "contact": ("contact", "contact information"),
-    "skip": ("personal information", "references", "personal details", "languages",
-             "interests", "publications", "honors & awards"),
-}
-_HEADERS = {label: key for key, labels in _SECTIONS.items() for label in labels}
 _RECORDS = ("work", "projects", "education", "certificates", "volunteer")
 _MONTH = (r"(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]{0,6}\.? +"
           r"|(?:0?[1-9]|1[012])[/.-])?")
@@ -66,7 +45,7 @@ _POSITION = re.compile(
     r"consultant|specialist|coordinator|officer|lead|director|architect|administrator|clerk|"
     r"associate|conservator|intern|mentor|tutor|volunteer|advisor|researcher|writer|editor|"
     r"strategist|scientist|trainer|coach|counsellor|founder|attorney|president|executive|"
-    r"operator|planner|representative|librarian|mechanic|accountant|instructor|teacher|nurse)"
+    r"operator|planner|representative|librarian|mechanic|accountant|instructor|teacher|professor|nurse)"
     r"(?: (?:I{1,3}|IV|[1-4]))?$", re.I)
 _AS = re.compile(r"^(?:I )?(?:(?:worked|served|work|working) as|am|was|as) (?:an? )?", re.I)
 _NEGATED = re.compile(r"\b(?:no|without|never|not|lack(?:ing)?|unfamiliar with)\b", re.I)
@@ -119,7 +98,7 @@ def _lines(text):
             body = part.lstrip("-*\u2022\u25cf\u25aa ")
             bullet = body != part
             heading, colon, rest = body.partition(":")
-            header = _HEADERS.get(heading.strip().casefold())
+            header = resume._HEADERS.get(heading.strip().casefold())
             if header == "contact" and colon:
                 continue
             if header:
@@ -167,7 +146,30 @@ def _occupation(value):
         and not re.search(r"\b(?:to|with|our|the|an?|for|from|and)\b", value, re.I)))
 
 
-def _job(body, section):
+def _company(value, section):
+    return research.organization(value, section) or (len(value.split()) <= 6
+            and (value.istitle() or value.isupper()) and _COMPANY.search(value))
+
+
+def _compound_employer(company, separator, dated, bullet, *, title_first):
+    if _occupation(company):
+        return False
+    if _company(company, "employer"):
+        return True
+    # A structured heading can identify a local employer without a company
+    # suffix. An undated bullet can also contain a short task description.
+    separator = separator.strip().casefold()
+    if not dated and separator not in ("at", "@", "|"):
+        return False
+    words = company.split()
+    if bullet and not dated and not _SCHOOL.search(company):
+        if not title_first or separator not in ("at", "@") or len(words) != 1:
+            return False
+    return (len(words) <= 6 and company[0].isupper()
+            and all(word[0].isupper() or word in ("of", "and", "&") for word in words))
+
+
+def _job(body, section, *, dated=False, bullet=False):
     """Read only heading-like fields. Narrative references are not appointments."""
     if _NEGATED.search(body):
         return {}
@@ -185,7 +187,26 @@ def _job(body, section):
                 elif key in ("role", "title", "job title", "position"):
                     labelled["title"] = value
         return labelled
+    # A comma or dash can qualify a title. Keep the complete original
+    # wording instead of inventing an employer from the department.
+    if ("," in body or _SEP.search(body)) and resume.resolve_title(body):
+        return {"title": body}
     fields = [v.strip(" ,") for v in _SEP.split(body) if v.strip(" ,")]
+    # A slash or dash inside a complete title belongs to that field. Try
+    # the two outer boundaries before reading the first two fragments.
+    if len(fields) >= 3 and (" / " in body or " - " in body):
+        cuts = list(_SEP.finditer(body))
+        left = body[:cuts[-1].start()].strip(" ,")
+        right = body[cuts[0].end():].strip(" ,")
+        compound = False
+        for title, company, cut in ((left, fields[-1], cuts[-1]), (right, fields[0], cuts[0])):
+            if resume.resolve_title(title):
+                compound = True
+                if _compound_employer(company, cut[0], dated, bullet, title_first=cut is cuts[-1]):
+                    return {"title": title, "company": company}
+        if compound:
+            # Do not reinterpret an inner title fragment as the employer.
+            return {}
     if len(fields) == 1 and "," in body:
         fields = re.split(r",(?! *(?:Inc|Ltd|Corp|Co)\b) *", body)
     if len(fields) >= 2:
@@ -204,8 +225,7 @@ def _job(body, section):
             return {"company": first, "title": second}
     if _occupation(body):
         return {"title": body}
-    if (research.organization(body, section) or (len(body.split()) <= 6
-            and (body.istitle() or body.isupper()) and _COMPANY.search(body))):
+    if _company(body, section):
         return {"company": body}
     return {}
 
@@ -297,9 +317,17 @@ def _history(lines):
         elif section == "education":
             fields = _education(stripped)
         else:
-            fields = _job(stripped, section)
+            fields = _job(stripped, section, dated=bool(dates), bullet=line.bullet)
             following = lines[i + 1] if i + 1 < len(lines) else None
             neighbor = following.body if following and following.section == section else ""
+            # A responsibility under an existing job needs independent
+            # employment context before it can start another work record.
+            if (line.bullet and section in ("", "work") and current == "work" and active
+                    and active["title"] and not dates and fields == {"title": stripped}):
+                next_dates, detail = _date_parts(neighbor)
+                paired = (next_dates and not detail) or _job(detail, section).keys() == {"company"}
+                if not paired or following.bullet:
+                    fields = {}
             if (not fields and section == "work" and re.fullmatch(r"[A-Z][a-zA-Z]{2,40}", stripped)
                     and _occupation(neighbor)):
                 fields = {"company": stripped}
@@ -429,7 +457,10 @@ def _collect(lines, targets, groups):
     for line in lines:
         body = line.body
         if match := _TARGET.match(body):
-            for title in re.split(r"[,|;]| / | and ", match[1], flags=re.I):
+            parts = re.split(r"[,|;]| / | and ", match[1], flags=re.I)
+            if len(parts) > 1 and resume.resolve_title(match[1]) and not all(map(resume.resolve_title, parts)):
+                parts = [match[1]]
+            for title in parts:
                 title = title.strip()
                 if title and len(title) <= 120 and len(targets) < 128:
                     targets.setdefault(title.casefold(), title)
@@ -442,10 +473,9 @@ def _collect(lines, targets, groups):
             body = body.replace(company, " ")
         if line.section in ("", "summary", "work"):
             folded = body.casefold()
-            for hit in _TITLES.finditer(folded):
-                before = resume._MODIFIERS.sub("", folded[max(0, hit.start() - 80):hit.start()])
-                if resume._HEADING.search(before) and not resume._TARGET.search(before):
-                    mentions.setdefault(_TITLE[hit[0]], line.quote)
+            for priority, title in resume._headings(folded, _TITLES, _TITLE):
+                if priority:
+                    mentions.setdefault(title, line.quote)
             if folded in targets:
                 mentions.setdefault(targets[folded], line.quote)
         if line.section == "skills":

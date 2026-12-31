@@ -90,6 +90,15 @@ profile. Answers for an unchanged CV can be useful in multiple roles.
 Use `--json` for the source lines, profile and detailed checks. Review
 that output before sharing it.
 
+### What a research plan means
+
+The `research_plan` field lists topics you can review. For a specialized
+title, JobHawk can suggest a broader occupation to research. An unclear
+title can leave that topic blank even if the plan includes a school or a
+past employer. A topic alone says nothing about your qualifications or
+whether a search has run. Preview a fresh plan without changing saved
+profiles or approvals with `jobhawk profile "resume.docx" --json`.
+
 ## Two kinds of company research
 
 JobHawk keeps two sets of notes even if you apply to a former employer.

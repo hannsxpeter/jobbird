@@ -18,9 +18,15 @@ Markdown file, DOCX or a text PDF with the [PDF extra](local.md#optional-install
 Use files up to 5 MiB and PDFs of at most 25 pages. Export scans as text first.
 
 The [local reader](../jobhawk/resume.py) selects up to three English job
-titles from a built-in vocabulary and looks for skills. A title and a few
-skills are enough. If the role is unclear, add a target title to a private
-text copy, or use [web search](assistants.md) for roles outside this vocabulary.
+titles. It checks familiar job names, including titles from the
+[O*NET database](https://www.onetcenter.org/database.html), and can
+recognize a broader role when a heading includes a specialty or seniority.
+For example, “Executive Sous Chef” can lead to a search for “Chef”.
+Your original title stays on your CV.
+
+To focus your search, put a line such as `Target: Restaurant Manager`
+near the top of a private text copy. For work outside the built-in
+vocabulary, try [web search in chat](assistants.md).
 
 JobHawk checks one page per role on [Himalayas](https://himalayas.app)
 and drops expired listings. This is a sample of remote jobs. Check country

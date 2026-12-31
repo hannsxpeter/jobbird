@@ -26,6 +26,22 @@ JobHawk's own work.
 https://www.bls.gov/oes/tables.htm
 https://www.onetonline.org/
 
+JobHawk adapted occupational titles from the O*NET® 31.1 Database by the
+U.S. Department of Labor, Employment and Training Administration (USDOL/ETA).
+JobHawk selected and deduplicated titles, removed abbreviations and added
+synonyms, qualifiers and matching rules. The source is licensed under
+CC BY 4.0. O*NET® is a trademark of USDOL/ETA. USDOL/ETA has not approved,
+endorsed or tested these modifications.
+https://www.onetcenter.org/database.html
+https://creativecommons.org/licenses/by/4.0/
+
+The vocabulary also draws on Statistics Canada's National Occupational
+Classification (NOC) 2021 Version 1.0. JobHawk grouped and adapted titles
+for matching. Statistics Canada does not endorse these changes.
+Contains information licensed under the Open Government Licence - Canada.
+https://open.canada.ca/data/en/dataset/1feee3b5-8068-4dbb-b361-180875837593
+https://open.canada.ca/en/open-government-licence-canada
+
 The following notice belongs to Sellbird.
 
 Sellbird (formerly Harvey)

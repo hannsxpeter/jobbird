@@ -9,15 +9,18 @@ from . import boards, resume, signals
 
 # Only the fixed vocabulary below and short, organization-shaped names can
 # cross from a CV to the plan. A target typed by the user is still private.
-_TITLES = {title.casefold(): title for title in (
-    *resume.aliases(tuple(sorted(resume.ROLE_TITLES))), "Systems Analyst", "System Analyst",
-    "Computer Systems Analyst", "Information Systems Analyst", "Support Technician",
-    "Implementation Specialist", "IT Project Manager", "Technical Project Manager",
+# Only the original public literals allow a modifier in saved plans. New
+# families enter as exact titles after local resolution at proposal time.
+_LEGACY_TITLES = {title.casefold(): title for title in (
+    *resume._ROLES, *(name for names, _ in resume._ROLES.values() for name in names),
+    "Systems Analyst", "System Analyst", "Computer Systems Analyst", "Information Systems Analyst",
+    "Support Technician", "Implementation Specialist", "IT Project Manager", "Technical Project Manager",
     "Business Process Analyst", "Management Consultant", "Scrum Master", "Solutions Architect",
     "Technical Writer", "Research Assistant", "Operations Coordinator", "Project Administrator",
     "Volunteer Coordinator", "Tutor", "Mentor", "Social Worker", "Librarian", "Paralegal",
     "Mechanical Engineer", "Civil Engineer", "Electrical Engineer", "Museum Conservator",
 )}
+_TITLES = _LEGACY_TITLES | {title.casefold(): title for title in resume.ROLE_TITLES}
 _PROGRAMS = (
     "Computer Science", "Information Systems", "Information Technology", "Software Engineering",
     "Computer Engineering", "Engineering", "Business Administration", "Business Management",
@@ -82,16 +85,23 @@ def organization(value, topic):
 
 
 def public_title(value):
-    if not isinstance(value, str) or len(value) > 120:
+    if type(value) is not str or len(value) > 120:
         return ""
     key = value.casefold()
     if key in _TITLES:
         return _TITLES[key]
     for match in re.finditer(" ", key):
         if resume._MODIFIERS.fullmatch(key[:match.end()]):
-            if title := _TITLES.get(key[match.end():]):
+            if title := _LEGACY_TITLES.get(key[match.end():]):
                 return title
     return ""
+
+
+def proposed_titles(value):
+    """Keep previously accepted literals. Resolve other headings only at proposal time."""
+    if title := public_title(value):
+        return (title,)
+    return resume.resolve_title(value)
 
 
 def _term(text, choices):
@@ -117,12 +127,12 @@ def plan(profile):
             seen.add(key)
 
     for role in profile["roles"]:
-        if title := public_title(role["title"]):
+        for title in proposed_titles(role["title"]):
             add("role", title=title)
     for work in profile["work"]:
         if name := organization(work["company"], "employer"):
             add("employer", organization=name)
-            if title := public_title(work["title"]):
+            for title in proposed_titles(work["title"]):
                 add("duties", organization=name, title=title)
                 add("comparable", organization=name, title=title)
     for school in profile["education"]:

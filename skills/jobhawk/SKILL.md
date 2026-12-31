@@ -24,6 +24,9 @@ empty history, retry an application or assume permission for a moved file.
    recent responsibilities, seniority, transferable skills and two or three
    plausible job titles with synonyms. Prefer achievements over a skills
    list. Include an adjacent role only with supporting evidence.
+   For specialized or combined titles, identify the broader occupation
+   used for discovery. Preserve the applicant's exact title in work history.
+   Count a proposed research topic separately from a completed lookup.
 2. Use a stated city or region as a search hint. Never assume work rights,
    sponsorship, willingness to relocate, pay requirements or remote
    eligibility. If location is missing, start broadly and flag restrictions.

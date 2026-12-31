@@ -12,6 +12,7 @@ import sys
 from xml.etree import ElementTree
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
+from . import occupations
 from .config import Config
 
 
@@ -290,13 +291,22 @@ _ROLES = {
     "Chef": (("Sous Chef", "Line Cook"), ("menu planning", "food preparation", "food safety")),
 }
 
-ROLE_TITLES = frozenset(_ROLES)
+# Only the original literals participate in prose, skills and fit scoring.
+# Build the extra whole-heading index once, before exposing any new roles.
+_TITLE = {name.casefold(): role for role, (names, _) in _ROLES.items() for name in (role, *names)}
+_OCCUPATIONS = occupations.index(_TITLE)
+CATALOG_TITLES = occupations.catalog(_OCCUPATIONS)
+_OCCUPATIONS.update({title.casefold(): title for title in CATALOG_TITLES})
+_ALIASES = {role: names + occupations.LISTINGS.get(role, ()) for role, (names, _) in _ROLES.items()}
+_ALIASES.update(occupations.FAMILIES)
+_ALIASES.update(dict.fromkeys(CATALOG_TITLES, ()))
+ROLE_TITLES = frozenset(_ALIASES)
 
 
 def aliases(titles: tuple[str, ...]) -> tuple[str, ...]:
     """Expand canonical roles in rank order for search.match, once per phrase."""
-    return tuple(dict.fromkeys(phrase for role in titles if role in _ROLES
-                               for phrase in (role, *_ROLES[role][0])))
+    return tuple(dict.fromkeys(phrase for role in titles if role in _ALIASES
+                               for phrase in (role, *_ALIASES[role])))
 
 
 def _pattern(phrases):
@@ -305,7 +315,30 @@ def _pattern(phrases):
     return re.compile(r"(?<!\w)(?:" + "|".join(map(re.escape, choices)) + r")(?!\w)")
 
 
-_TITLE = {name.casefold(): role for role in _ROLES for name in aliases((role,))}
+# Discovery and DNA use the same section boundaries.
+_SECTIONS = {
+    "work": ("experience", "work", "work experience", "professional experience", "employment",
+             "career history", "employment history", "work history", "professional background",
+             "relevant experience", "positions", "experience professionnelle"),
+    "projects": ("projects", "project", "key projects", "selected projects", "personal projects",
+                 "project experience", "professional projects", "portfolio"),
+    "education": ("education", "degrees", "academic background", "education and training",
+                  "academic qualifications", "education history", "academic history"),
+    "certificates": ("certification", "certifications", "certificates", "certificate",
+                     "licenses & certifications", "licences & certifications", "credentials",
+                     "licenses and certifications", "professional certifications", "licenses"),
+    "skills": ("skills", "top skills", "key skills", "technical skills", "competencies",
+               "core skills", "core competencies", "skills & expertise", "tools", "technologies"),
+    "volunteer": ("volunteer", "volunteering", "volunteer work", "volunteer experience",
+                  "community service", "community involvement", "voluntary work"),
+    "summary": ("about", "profile", "summary", "professional summary", "objective", "headline"),
+    "contact": ("contact", "contact information"),
+    "skip": ("personal information", "references", "personal details", "languages",
+             "interests", "publications", "honors & awards"),
+}
+_HEADERS = {label: key for key, labels in _SECTIONS.items() for label in labels}
+
+
 _SKILL = {skill.casefold(): skill for _, skills in _ROLES.values() for skill in skills}
 _TITLES = _pattern(_TITLE)
 _SKILLS = _pattern(_SKILL)
@@ -317,6 +350,13 @@ _MODIFIERS = re.compile(
 )
 _TARGET = re.compile(r"\b(?:target|desired|seeking|looking for)(?: (?:job )?(?:title|role|position))?(?: an?)?[: ]*$")
 _HEADING = re.compile(r"(?:^|[|,:;/#*()\[\]>\-\u2013\u2014\u2022]|\b(?:as|i am|i'm)(?: an?)?) *$")
+_INTRO = r"(?:target|desired|seeking|looking for)"
+# Split off an explicit target before treating a dash as a department
+# qualifier or removing the employer following "at".
+_FIELDS = re.compile(r"[|;\u00b7\u2022\u2013\u2014]|(?: - |,? )(?=" + _INTRO + r"[: ])")
+_WANTED = re.compile(r"^" + _INTRO + r"(?: (?:job )?(?:titles?|roles?|positions?))?"
+                     r"(?: an?)?[: ]+")
+_LABEL = re.compile(r"^(?:job title|title|role|position|headline|(?:work |professional )?experience|summary) *: *")
 
 # Match an inline opener or a reference definition with its destination.
 _MARKDOWN = re.compile(
@@ -356,15 +396,15 @@ def _strip_markdown_destinations(text):
     return "".join(parts)
 
 
-def _clean(text):
+def _clean(text, *, contact=" "):
     if not isinstance(text, str) or not text.strip():
         raise ValueError("Supply readable resume text with a target job title.")
     if len(text) > _MAX_TEXT:
         raise ValueError(_TOO_LARGE)
     # Strip destinations before emails so a mailto link keeps its visible label.
     text = _strip_markdown_destinations(text.casefold())
-    text = _LINK.sub(" ", text)
-    text = _EMAIL.sub(" ", text)
+    text = _LINK.sub(contact, text)
+    text = _EMAIL.sub(contact, text)
     text = re.sub(r"[^\S\n]+", " ", text.replace("\r", "\n"))
     return text
 
@@ -378,23 +418,76 @@ def resume_skills(text: str) -> tuple[str, ...]:
     return skill_terms(_clean(text))
 
 
+def resolve_title(value: str) -> tuple[str, ...]:
+    """Return search families for a complete title, never a statement of employment."""
+    return occupations.resolve(value, _OCCUPATIONS)
+
+
+def _headings(line, pattern=_TITLES, literals=_TITLE):
+    """Yield priorities and families in reading order from a cleaned, folded line."""
+    for field in _FIELDS.split(line):
+        field = field.strip(" #*[]")
+        if not field:
+            continue
+        wanted = _WANTED.match(field)
+        heading = (re.sub(r" (?:roles?|positions?)$", "", field[wanted.end():]) if wanted
+                   else _LABEL.sub("", field.removeprefix("- ")))
+        if "@" not in heading:
+            heading = heading.partition(" at ")[0]
+        roles = resolve_title(heading)
+        if not roles and " - " in heading:
+            roles = tuple(role for part in heading.split(" - ") for role in resolve_title(part))
+        if roles:
+            for role in roles:
+                yield (0 if wanted else 1), role
+            continue
+        # Preserve the narrower literal matcher in prose and long exports.
+        for match in pattern.finditer(field):
+            prefix = _MODIFIERS.sub("", field[max(0, match.start() - 80):match.start()])
+            if _TARGET.search(prefix):
+                yield 0, literals[match[0]]
+            elif _HEADING.search(prefix):
+                yield 1, literals[match[0]]
+
+
+def _sidebar_ends(text):
+    """Use DNA's three-item Contact sidebar boundary, including skipped lines."""
+    if "top skills" not in text or "contact" not in text:
+        return set()
+    from . import dna
+
+    # Discovery also accepts longer exports than the DNA record reader.
+    if len(text) > _MAX_TEXT or sum(bool(line.strip()) for line in text.splitlines()) > 4096:
+        return set()
+    ends = set()
+    previous = ""
+    for line in dna._lines(text):
+        if previous == "skills" and not line.section:
+            ends.add(line.number)
+        previous = line.section
+    return ends
+
+
 def infer(text: str, *, require_title=True) -> Config:
     """Prefer explicit targets, then titles in reading order, then distinct skills."""
-    text = _clean(text)
+    # A removed contact must not turn a fragment into a whole job heading.
+    text = _clean(text, contact="@")
     keywords = dict.fromkeys(skill_terms(text))
     ranked = {}
-    for line in text.splitlines():
-        for match in _TITLES.finditer(line):
-            # Bound context per hit, including a resume exported as one long line.
-            prefix = _MODIFIERS.sub("", line[max(0, match.start() - 80):match.start()])
-            if _TARGET.search(prefix):
-                priority = 0
-            elif _HEADING.search(prefix):
-                priority = 1
-            else:
+    in_skills = False
+    sidebar_ends = _sidebar_ends(text)
+    for number, line in enumerate(text.splitlines(), 1):
+        if number in sidebar_ends:
+            in_skills = False
+        label, _, rest = line.partition(":")
+        section = _HEADERS.get(label.strip(" #*"))
+        if section and (section != "skills" or not rest.strip(" *")):
+            in_skills = section == "skills"
+        for position, (priority, role) in enumerate(_headings(line)):
+            if priority and (in_skills or section == "skills"):
                 continue
-            role = _TITLE[match[0]]
-            ranked[role] = min(priority, ranked.get(role, priority))
+            rank = priority, number, position
+            ranked[role] = min(rank, ranked.get(role, rank))
     titles = sorted(ranked, key=ranked.get)[:3]
     if not titles:
         scores = {role: len(keywords.keys() & set(skills)) for role, (_, skills) in _ROLES.items()}

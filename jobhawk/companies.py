@@ -52,10 +52,11 @@ def past(profile):
             continue
         work = profile["work"][item["index"]]
         title, company = work["title"], work["company"]
-        role = context.public_title(title)
         name = context.organization(company, "employer")
-        topics = {context._TEMPLATES[key].format(organization=name, title=role)[:160]
-                  for key in ("employer", "duties", "comparable")}
+        topics = {context._TEMPLATES["employer"].format(organization=name)}
+        for role in context.proposed_titles(title):
+            topics.update(context._TEMPLATES[key].format(organization=name, title=role)[:160]
+                          for key in ("duties", "comparable"))
         sources = dict.fromkeys(hit["url"] for hit in profile["context"] if hit["topic"] in topics)
         example = dna._EXAMPLE.get(dna._canonical(title), "a task you owned and its outcome")
         roles.append(dict(company=company, title=title, dates=item["dates"],

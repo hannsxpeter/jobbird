@@ -115,7 +115,7 @@ def _structure(text, checks, fixes):
     first = header[0].split("|", 1)[0].strip() if header else ""
     top = "\n".join(header)[:1000]
     contacts = []
-    if not (2 <= len(first.split()) <= 5 and first.casefold() not in resume._TITLE
+    if not (2 <= len(first.split()) <= 5 and not resume.resolve_title(first)
             and all(c.isalpha() or c in " .'-" for c in first)):
         contacts.append("name")
     if not _EMAIL.search(top):

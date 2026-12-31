@@ -65,7 +65,7 @@ def contacts(text):
     header = text[:1000].splitlines()[:6]
     name = header[0].split("|", 1)[0].strip()
     if not (2 <= len(name.split()) <= 5 and len(name) <= 100
-            and name.casefold() not in {role.casefold() for role in resume.aliases(tuple(resume.ROLE_TITLES))}
+            and not resume.resolve_title(name)
             and all(c.isalpha() or c in " .'-" for c in name)):
         name = ""
     header = "\n".join(header)

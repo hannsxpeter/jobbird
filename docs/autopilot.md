@@ -206,9 +206,11 @@ Edit the example to match your documents, then run
 `jobhawk autopilot setup --plan "$HOME/Documents/plan.json"`.
 A plan alone grants no permission. Changes require setup again.
 
-- Use one to eight tracks. Each pass checks one track in rotation. Use
-  `search` for a generic [supported role](../jobhawk/resume.py) when the
-  exact `title` differs. JobHawk uses the generic title for search queries.
+- Use one to eight tracks. Each pass checks one track in rotation.
+  Keep your exact target in `title`. JobHawk can suggest a
+  [search role](boards.md#start-with-a-resume) for a specialized title.
+  Set `search` to a supported role to override that choice. Review any
+  new research topics separately in setup.
 - Set `apply` to `true` to request automatic form applications. Add
   `"platforms": ["lever", "greenhouse", "ashby", "workable", "workday"]`
   and remove any sites you don't want. Omitting the list keeps Lever only.

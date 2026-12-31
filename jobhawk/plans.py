@@ -95,8 +95,10 @@ def _track(raw, base, auto, acting, research, guest):
     cv, text = _file(base / _line(raw["cv"], 1024), auto)
     default = resume.infer(text, require_title=False).titles
     title = _line(raw.get("title") or (default[0] if default else ""))
-    search = raw.get("search") or resume._TITLE.get(title.casefold())
-    if search not in resume.ROLE_TITLES:
+    search = raw.get("search")
+    if "search" not in raw:
+        search = next(iter(resume.resolve_title(title)), None)
+    if type(search) is not str or search not in resume.ROLE_TITLES:
         raise ValueError("Choose a known search role.")
     location = raw.get("location", "")
     if acting or location:

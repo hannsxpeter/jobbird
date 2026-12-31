@@ -7,7 +7,9 @@ against each opening. The applicant controls what can leave the computer.
 ```mermaid
 flowchart TD
   CV["CV or profile export"] --> P["Profile DNA by role"]
-  CV --> Q["Search approved sources"]
+  CV --> T["Identify search roles locally"]
+  T --> Q["Search approved sources"]
+  T --> X
   U["Applicant setup"] -->|Choose role, files and sources| Q
   P --> X["Past employers and responsibilities"]
   U -->|Approve history sources and exact queries| X
@@ -254,6 +256,12 @@ preferences out of its working copies for actions. The local report
 retains the estimate. Shared digests and exports omit it.
 
 ## Research permissions
+
+[Profile DNA](profile-dna.md#what-a-research-plan-means) and discovery
+can use the same generic occupation when a title has several parts.
+[Research planning](../jobhawk/context.py) proposes topics locally and
+rechecks the public fields before building queries. A broader search
+role never establishes that the applicant held that job.
 
 Without `research_providers`, only Exa discovery can offer Exa research.
 An explicit ordered list selects Wikipedia, SearXNG or both for research,
