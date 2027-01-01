@@ -11,10 +11,44 @@ to a chat. It needs Python 3.11 or later. No model key is required.
 
 ## Upgrading to JobHawk
 
-**Upgrading from Jobbird? Stop all schedules and commands before using
-JobHawk 2.5.1.** Pause scheduled tasks, let any current action finish and
-close watch loops, Autopilot runners and MCP clients. Use the same computer
-and user account. Back up your records privately.
+**Already using JobHawk?** Keep your existing `.jobhawk` folders,
+`jobhawk.toml` and application records in place. Use the steps below.
+If you still use Jobbird or see a `.jobbird` folder, follow the
+[Jobbird migration](#moving-from-jobbird) instead.
+
+### Update an existing JobHawk installation
+
+1. Pause scheduled checks, let any application in progress finish and
+   close any persistent runner, watch loop or MCP client. Keep a private
+   backup of your records. Use the same computer and user account.
+2. Update the code using your original installation method. For a checkout
+   on `main`, use `git pull --ff-only`. If you downloaded the source, unzip
+   the update separately and keep your private files outside the checkout.
+3. If you installed JobHawk with pip, activate the same environment,
+   open the updated project folder and reinstall the features you use.
+   For example, with local forms, verification and PDF support, run
+   `python -m pip install --upgrade '.[pdf,apply,crawl]'` and
+   `python -m playwright install chromium --only-shell`. Include `mcp`
+   or `builder` if you used those extras. For an installed package,
+   `python -m pip show jobhawk` displays its version and location.
+4. Update every installation sharing your records. Check that the
+   scheduler points to the updated command and the same working folder.
+   If you have a plan, use `jobhawk autopilot status` to check it.
+   Review `jobhawk applications` before resuming. Restart one loop or
+   resume one schedule. Resume any separate inbox task in its own host.
+
+Updating leaves approved plans and permissions in place. You can use
+[the hold list](autopilot.md#when-one-job-is-blocked) after a completed
+pass. Run [setup](autopilot.md#first-setup) again only when you want to
+replace the plan or approve changed documents. Replacing a plan starts
+a new report and hold list while preserving history and waiting periods.
+
+### Moving from Jobbird
+
+**Stop all schedules and commands before using JobHawk.** Pause scheduled
+tasks, let any current action finish and close watch loops, Autopilot
+runners and MCP clients. Use the same computer and user account. Back up
+your records privately.
 
 ### Rename in place
 
@@ -50,7 +84,7 @@ folder could bypass duplicate checks.
 
 1. Use the original installer to uninstall the old package and launchers.
    [Install JobHawk](#optional-installation) with the extras you use.
-   Version 2.5.1 includes no legacy commands or Python package.
+   The old commands and Python package are no longer included.
 2. Update shortcuts, scripts and each paused scheduler to the full path
    of `jobhawk` or use `python -m jobhawk`. Update your
    [MCP configuration](assistants.md#local-mcp-clients) to use

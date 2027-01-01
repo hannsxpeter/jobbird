@@ -1,8 +1,13 @@
 # Build a resume for a specific job
 
-Keep one master CV. Make a separate copy for each job so you can change
-the emphasis without changing your employment history. The local builder
-works offline. It needs no account, model, API key or job board.
+The offline builder takes one CV and makes a separate copy for a specific
+job. It needs no account, model, API key or job board. Your original stays
+unchanged.
+
+For recurring applications, [Autopilot can choose a resume](autopilot.md#let-jobhawk-choose-the-resume)
+from an approved folder of Word files using the posting and your saved
+Profile DNA. You can skip the master CV in that workflow. Exporting a
+draft here never adds it to an approved plan.
 
 ## Try the example
 

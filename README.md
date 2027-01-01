@@ -3,18 +3,24 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/hannsxpeter/jobhawk/releases/latest"><img height="24" src="https://img.shields.io/github/v/release/hannsxpeter/jobhawk?label=release&amp;color=0078BF" alt="Latest JobHawk release"></a>
+  <a href="CHANGELOG.md"><img height="24" src="https://img.shields.io/badge/version-2.6.0-0078BF" alt="JobHawk version 2.6.0"></a>
   <a href="https://github.com/hannsxpeter/jobhawk/actions/workflows/tests.yml"><img height="24" src="https://github.com/hannsxpeter/jobhawk/actions/workflows/tests.yml/badge.svg?branch=main" alt="Linux and Windows tests"></a>
   <a href="docs/autopilot.md"><img height="24" src="https://img.shields.io/badge/Autopilot-form_or_email-0078BF" alt="Set up automatic applications"></a>
-  <a href="docs/next-steps.md"><img height="24" src="https://img.shields.io/badge/Interview-practice-106752" alt="Practice for an interview"></a>
+  <a href="docs/harnesses.md"><img height="24" src="https://img.shields.io/badge/Assistant_guides-8-106752" alt="Setup guides for eight assistants"></a>
   <a href="LICENSE"><img height="24" src="https://img.shields.io/badge/license-AGPL_3.0-24242C" alt="License, AGPL version 3 only"></a>
 </p>
 
-**Give JobHawk your resume and get a ranked shortlist.**
+**Give JobHawk your resume. It finds jobs and can apply for you while you’re away.**
 
-Find openings on career pages, job boards and public LinkedIn results without making a company list. See why a job fits, what to check and how long it might take to apply.
+Start with a ranked shortlist. JobHawk explains why each opening fits, what’s missing and how much effort it takes to apply. You don’t need to supply job titles, companies or links to start searching.
 
-**Upgrading?** [Follow the upgrade steps](docs/local.md#upgrading-to-jobhawk) before running JobHawk to keep your application log and search history.
+| What you want | Where to start |
+| --- | --- |
+| Find jobs in a conversation | [Start in chat](#start-in-chat) or [choose your assistant](docs/harnesses.md) |
+| Keep your resume on your computer | [Run a local search](#run-a-local-search) without a search key |
+| Apply on a schedule | [Set up Autopilot](#run-automatically) and choose which forms or emails to allow |
+
+[What’s new in 2.6.0](CHANGELOG.md) · [Upgrade an existing installation](docs/local.md#upgrading-to-jobhawk) · [All guides](docs/README.md)
 
 ## Start in chat
 
@@ -28,11 +34,11 @@ Without live search, paste listings for comparison. [Chat and connected JobHawk 
 
 ## Build a resume
 
-Keep one master resume and make a copy for each job. In chat, try asking
+To tailor a single resume in chat, share the posting with your assistant. Try this request.
 
 > Use this posting to put my strongest examples first. Show what moved, flag missing evidence and ask me before adding a claim.
 
-To work privately, [try the offline builder](docs/resume-builder.md). Review a fictional example first, then save a new Word file if you like the result.
+To work offline, [try the resume builder](docs/resume-builder.md). Run these commands from the downloaded JobHawk folder. The first previews a fictional example. The second saves a new Word file.
 
 ```sh
 python3 -m jobhawk resume --demo --tailor
@@ -55,21 +61,23 @@ Without the flag, `scout` searches the web through Exa. [Compare sources and see
 
 ## Run automatically
 
-**Manual review is the default.** Only you can [set up Autopilot](docs/autopilot.md) on a computer that stays on. Choose recurring searches and review any company research queries separately. Existing plans keep their permissions.
+[Set up Autopilot](docs/autopilot.md#first-setup) on a computer that stays awake. **Review is the default.** You can approve automatic applications on supported [employer forms](docs/platforms.md#what-jobhawk-can-verify-and-submit) and separately authorize [email applications](docs/autopilot.md#apply-by-email). Form setup defaults to Lever. You can also enable Greenhouse, Ashby, Workable and Workday. An assistant’s scheduled shortlist cannot grant those permissions.
 
-**[Let JobHawk choose the role](docs/autopilot.md#choose-a-profile-automatically).** Already have saved profiles? Run `jobhawk autopilot profiles` to see which ones are registered. With `--auto-profile`, Autopilot searches across their job families and picks the best match for each verified opening. You can skip the job title.
+1. **Find jobs.** Choose [search sources](docs/autopilot.md#choose-search-sources). Autopilot can look for new employers and move to another approved source when one is rate limited.
+2. **Choose what to send.** Use one resume or let JobHawk [choose from approved Word resumes](docs/autopilot.md#let-jobhawk-choose-the-resume). With saved [Profile DNA](docs/autopilot.md#choose-a-profile-automatically), it can match the role for each job. Optional [tailoring](docs/autopilot.md#tailor-each-application) puts relevant experience first, checks readability for applicant tracking systems and prepares a matching cover letter.
+3. **Apply and report.** If a form is unavailable before an attempt starts, Autopilot can [hold that job](docs/autopilot.md#when-one-job-is-blocked) and try the next eligible one. If information may have been shared, it flags the job for you to check. The [report](docs/autopilot.md#reports) distinguishes confirmed applications from emails sent.
 
-**[Let JobHawk choose the resume](docs/autopilot.md#let-jobhawk-choose-the-resume).** With `--resume-library`, approve a folder of Word resumes once. JobHawk compares them against each job description and its matching Profile DNA. You can skip both the job title and the master CV.
+Autopilot allows at most one employer action per rolling hour. The [company waiting period](docs/assisted-apply.md#choose-a-company-wait) defaults to seven days. [Connect your application log](docs/assisted-apply.md#connect-a-markdown-log) and [reserve jobs before applying in a separate browser](docs/assisted-apply.md#apply-in-a-separate-browser) so those attempts count too.
 
-**[Tailor each application](docs/autopilot.md#tailor-each-application).** Use one approved resume per job. For each eligible job, Profile DNA helps JobHawk put relevant experience first. It checks the selected resume for ATS readability and can send a matching cover letter where the employer accepts one. Missing evidence or an unsupported requirement puts the job on hold.
+**Already set up?** Use these commands to check the plan, read the latest report and see which jobs need attention. They won’t start a run.
 
-[Supported forms](docs/platforms.md#what-jobhawk-can-verify-and-submit) and [email applications](docs/autopilot.md#apply-by-email) each need your approval. The [report](docs/autopilot.md#reports) separates confirmed submissions, emails sent and steps that need you.
+```sh
+jobhawk autopilot status
+jobhawk autopilot report
+jobhawk autopilot holds
+```
 
-**[One blocked form doesn't end the search](docs/autopilot.md#when-one-job-is-blocked).** If nothing was filled or sent, Autopilot can put the opening aside and try the next eligible job in the same run. Use `jobhawk autopilot holds` to see what needs attention. A possible submission stays protected against duplicates.
-
-**Avoid repeat applications.** JobHawk waits seven days between applications to the same employer by default. You can choose 1 to 365 days. [Connect an existing application log](docs/assisted-apply.md#connect-a-markdown-log) and [reserve a job before using a separate browser](docs/assisted-apply.md#apply-in-a-separate-browser). JobHawk cannot see clicks in unrelated tabs.
-
-**Track replies automatically.** Ask your assistant to [run Autopilot inbox checks](docs/autopilot.md#track-employer-replies) every 30 minutes. It checks Gmail or Outlook for confirmations, rejections and interview requests and updates your connected log and JobHawk history. Unclear matches stay put. You decide how to respond.
+[Track replies separately](docs/autopilot.md#track-employer-replies) with a scheduled assistant that has read access to Gmail or Outlook. It can update your connected log for clear confirmations, rejections and interview requests. You decide when to respond.
 
 ## What to do next
 
@@ -82,7 +90,7 @@ Without the flag, `scout` searches the web through Exa. [Compare sources and see
 
 - [All guides](docs/README.md) and [architecture map](docs/architecture.md)
 - [How JobHawk compares with other projects](docs/project-comparison.md)
-- [Download the instructions](https://github.com/hannsxpeter/jobhawk/releases/latest/download/SKILL.md) or [the skill ZIP](https://github.com/hannsxpeter/jobhawk/releases/latest/download/jobhawk-skill.zip)
+- [Current instructions](skills/jobhawk/SKILL.md), [GitHub releases](https://github.com/hannsxpeter/jobhawk/releases) and [the latest published skill ZIP](https://github.com/hannsxpeter/jobhawk/releases/latest/download/jobhawk-skill.zip)
 - [Download the writing pack](https://github.com/hannsxpeter/jobhawk/releases/latest/download/jobhawk-writing-pack.zip) with JobHawk and Voiceprint.
 - [How the writing tools work](docs/assistants.md#companion-skills) covers Voiceprint, Humanizer and Authenticity Check.
 

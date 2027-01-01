@@ -4,9 +4,10 @@ After reading ten postings, how do you decide which skill is worth
 working on, what to rehearse and which applications need attention?
 
 Version 2.0 could assess a posting and keep a record of each attempt. It left
-people to put the answers together. With [JobHawk 2.5.1](next-steps.md)
-you can check fresh leads, work through longer applications and track
-what happens after applying.
+people to put the answers together. The [2.5 tools](next-steps.md)
+added checks for fresh leads, longer applications and progress after
+applying. [Version 2.6.0](../CHANGELOG.md) adds automatic profile and
+resume selection, a hold list and separate inbox checks.
 
 ## Where other tools go further
 
@@ -28,7 +29,7 @@ what happens after applying.
 
 ## Resume builders
 
-Before this change, JobHawk could check a CV against a posting, ask for
+Before the offline builder, JobHawk could check a CV against a posting, ask for
 missing facts and append approved answers to a Word draft. Someone with
 a good CV still had to rearrange the evidence, rebuild each version and
 check the result. The [resume builder](resume-builder.md) connects those
@@ -60,8 +61,10 @@ code, templates or agent instructions.
 The comparison also surfaced features that would need separate work.
 JobHawk has no hosted dashboard for managing multiple candidates, no
 automatic negotiation coach and no general-purpose browser extension.
-This release keeps existing plans and the duplicate log independent of
-the new research, coaching and tracking tools.
+The [timeline](next-steps.md#keep-a-private-timeline) and interview
+practice stay independent of automatic applications. Separately authorized
+[inbox checks](autopilot.md#track-employer-replies) can update the connected
+log and ledger.
 
 ## How we compared them
 

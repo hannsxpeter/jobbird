@@ -1,13 +1,19 @@
 # Apply while you’re away
 
-JobHawk runs on your computer. You choose the kind of work, exact location,
-CV and permissions once. While the runner is on, it checks for new jobs,
-applies to eligible openings and reports what happened. You can start in
-review mode and keep every decision.
+JobHawk runs on your computer. Choose the location, search sources and
+permissions once. It checks for openings, ranks them and reports what
+happened. Review is the default. With your approval, it can also tailor
+documents and apply to eligible jobs while you’re away.
 
-Already have a plan? Stop all schedules and runners, then
-[upgrade your saved plan and history](local.md#upgrading-to-jobhawk)
-before running JobHawk.
+| What you have | How to start |
+| --- | --- |
+| One resume and a target role | [First setup](#first-setup) |
+| Saved Profile DNA and one resume | [Choose a profile for each job](#choose-a-profile-automatically) |
+| Saved Profile DNA and several Word resumes | [Choose the profile and resume together](#let-jobhawk-choose-the-resume) |
+| A plan that already runs | [Check the report](#reports) or [review blocked jobs](#when-one-job-is-blocked) |
+
+For a software update, [follow the upgrade guide](local.md#upgrading-to-jobhawk).
+An existing plan keeps its approved permissions.
 
 **Try it without sharing anything.** Open a terminal in the
 [downloaded JobHawk folder](https://github.com/hannsxpeter/jobhawk/archive/refs/heads/main.zip)
@@ -127,6 +133,12 @@ Submit. A possible disclosure, a recorded application attempt or an unclear
 response keeps the reservation. Other eligible jobs wait until the next
 authorized opportunity. A vacancy never switches from an approved email
 rule to a form just because the email was blocked.
+
+A browser that cannot start or disconnects during inspection is a
+different problem. The runner keeps the reservation and defers other
+actions for that pass. Check the browser installation and your report.
+If a page has two forms or several possible Apply buttons, JobHawk can
+hold that opening before entering details and move to the next one.
 
 The private list carries up to 200 recent supported postings from one
 report to the next, including across job families. Entries age out after

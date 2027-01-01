@@ -5,6 +5,10 @@ supply current listings. If the assistant can only read text, paste the
 instructions and a saved report. The assistant's own plan, tools and data
 handling still apply.
 
+For a recurring shortlist, [choose a task or skill for your assistant](harnesses.md).
+For applications, [local Autopilot](autopilot.md) runs under its own permissions.
+[Inbox checks](autopilot.md#track-employer-replies) use a separate schedule.
+
 If an applicant asks for help filling a verified application on a supported site,
 share the clean public job URL and [local instructions](assisted-apply.md).
 The applicant runs `jobhawk apply` personally. Default approval covers
@@ -60,10 +64,12 @@ Never apply or contact anyone.
 ```
 
 For agents that support [Agent Skills](https://agentskills.io/specification),
-extract [the single skill](https://github.com/hannsxpeter/jobhawk/releases/latest/download/jobhawk-skill.zip)
+copy the [current skill](../skills/jobhawk/SKILL.md) or extract
+[the latest published skill ZIP](https://github.com/hannsxpeter/jobhawk/releases/latest/download/jobhawk-skill.zip)
 into the client's skills directory. The expected path ends in
-`jobhawk/SKILL.md`. The skill includes the search procedure. Python is
-needed only for the local commands or MCP server.
+`jobhawk/SKILL.md`. If you work from a checkout, use the skill from
+that checkout to match its commands. Python is needed only for the
+local commands or MCP server.
 
 ## Application receipts
 
@@ -153,9 +159,10 @@ job preferences. Run again for an updated snapshot.
 
 ## Local MCP clients
 
-Upgrading an existing server? [Rename the private folders first](local.md#upgrading-to-jobhawk).
-Replace the old server entry with the new launcher and check the resume
-and config paths. Keep the same working directory for local history.
+[Update an existing server](local.md#upgrading-to-jobhawk) in the same
+environment and keep its working directory for local history. Only users
+moving from Jobbird need to rename private folders and replace the launcher.
+Check the resume and config paths before reconnecting.
 
 Use this when the client can launch a local stdio process. Install the
 optional [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk)

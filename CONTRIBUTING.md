@@ -34,3 +34,26 @@ receives only the fixed request. For `timeline`, use a disposable home
 directory and reimport the same report after a later outcome. Check that
 the entry survives once and that the application ledger stays untouched.
 Keep long-form checklists independent of the automated form controls.
+
+## Check a version update
+
+Use the version in [pyproject.toml](pyproject.toml) for the package and
+the matching Git tag with a leading `v`. Summarize changes since the last
+tag in [the changelog](CHANGELOG.md). Match the version badge and change
+link in the README. Review the [quick start](README.md),
+[upgrade guide](docs/local.md#upgrading-to-jobhawk) and
+[architecture map](docs/architecture.md) against the same checkout.
+
+In the clean environment used for the [full checks](AGENTS.md#checks),
+compare `python -m pip show jobhawk` with the package version and check
+`jobhawk --help` against the command list. Run `jobhawk harness` and check
+that each host has a matching [task or skill](integrations). The test
+suite compares each file with the command output.
+
+For a GitHub release, the standalone `SKILL.md` and `jobhawk/SKILL.md` in
+both `jobhawk-skill.zip` and `jobhawk-writing-pack.zip` should match the
+[tagged skill](skills/jobhawk/SKILL.md) byte for byte. Include the license
+and notice in both archives. Check the [companion skill version and
+license](docs/assistants.md#companion-skills) in the writing pack.
+Build downloads from tracked files and the reviewed companion bundle.
+Exclude personal documents, settings, history and generated reports.

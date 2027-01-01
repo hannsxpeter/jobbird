@@ -3,8 +3,8 @@
 For jobs across the web, start with [`scout`](platforms.md). This guide
 covers two narrower searches for remote jobs and saved employers.
 
-If you used an earlier release, [rename your local history and config](local.md#upgrading-to-jobhawk)
-before your first search.
+If you used Jobbird, [rename your local history and config](local.md#moving-from-jobbird)
+before your first JobHawk search. Existing JobHawk users keep their current paths.
 
 ## Start with a resume
 

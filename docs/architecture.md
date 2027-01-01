@@ -1,105 +1,36 @@
 # JobHawk architecture map
 
-Search finds openings. Profile DNA helps recover missing examples.
-The resume builder turns the applicant's own evidence into a separate
-draft for a specific role. The applicant controls which file to use
-and what can leave the computer.
+An assistant can search, rank jobs and prepare drafts. A shortlist
+never starts an application. Only the applicant can authorize recurring
+employer actions in [local Autopilot](autopilot.md). Tracking
+[employer replies](#recurring-employer-replies) takes separate permission,
+even when the plan already allows sending mail.
 
 ```mermaid
-flowchart TD
-  CV["CV or profile export"] --> P["Profile DNA by role"]
-  CV --> ROLE["Identify search roles locally"]
-  ROLE --> Q["Search approved sources"]
-  ROLE --> X
-  CV --> EDIT["Offline resume review"]
-  POST["Optional supplied posting"] --> EDIT
-  W -->|Applicant chooses draft| EDIT
-  EDIT -->|Local CLI with output path| NEW["New resume file"]
-  NEW -->|Review and select separately| U
-  U["Applicant setup"] -->|Approve roles, files and sources| Q
-  P --> X["Past employers and responsibilities"]
-  U -->|Approve history sources and exact queries| X
-  X --> E["Questions about missing experience"]
-  P --> E
-  E -->|Applicant confirms| W["New CV draft"]
-  W -->|Review new version| U
-  CV -->|Local matching only| B["Extra leads ranked by fit and effort"]
-  U -->|One request per source| Z["Arbeitnow or Remotive listings"]
-  Z --> B
-  B --> Y["Applicant checks the employer and decides"]
-  Q -->|Optional directory download| I["Match role and skills locally"]
-  I -->|Up to six public board IDs| V["Check employer posting"]
-  Q -->|Index or fixed boards| V
-  P --> PAY["Private pay range and suggested ask"]
-  V -->|Reliable posted pay| PAY
-  PAY --> PR["Local estimate in CLI and private JSON"]
-  V --> HIRING["Hiring company and current needs"]
-  U -->|Approve prospect sources and exact queries| HIRING
-  HIRING --> N["Private profile notes"]
-  N -->|Questions for the applicant| E
-  N -->|Progress only| R
-  V --> F["Fit, effort and eligibility"]
-  P --> F
-  F --> A["Screening outlook and ATS checks"]
-  A -->|Evidence gap| E
-  A --> M["Manual review or hold"]
-  Q -->|Himalayas leads| M
-  A -->|Fixed documents| G["Check consent and history"]
-  A -->|Tailoring approved| T["Compare CVs and prepare a letter"]
-  P -->|Approved source lines| T
-  P -->|Registered library| MATCH["Match a profile to each verified opening"]
-  U -->|Approve job families| MATCH
-  V --> MATCH
-  MATCH -->|Single approved CV| T
-  U -->|Approve exact Word files| POOL["Local resume library"]
-  POOL --> PICK["Compare each resume against the posting and profile"]
-  MATCH --> PICK
-  PICK -->|One approved source| T
-  PICK -->|No clear winner| M
-  MATCH -->|Weak or ambiguous| M
-  T -->|Check selected files| G
-  T -->|Unresolved requirement| M
-  U -->|Separate permissions| G
-  LOG["Opted-in Markdown application log"] -->|Import| DB["Application ledger"]
-  TIMER["Authorized inbox schedule"] --> MAIL["Gmail or Outlook through the assistant"]
-  MAIL -->|Read-only search| CHECK["Match employer, role and date"]
-  CHECK -->|Verified responses| LOG
-  CHECK -->|Record outcomes| DB
-  DB -->|Posting and employer check| G
-  DB -->|Check and reserve| EXT["Separate browser handoff"]
-  EXT -->|Record outcome| DB
-  G --> H["Reserve one shared hourly slot"]
-  H -->|Form| L["Check guest form and receipt"]
-  H -->|Mail| O["Email a CV or send a text introduction"]
-  H -->|Verified blocker before action| WAIT["Hold opening and release unused slot"]
-  WAIT -->|Next distinct eligible job| G
-  WAIT --> R
-  M --> R["Local run report"]
-  R -->|Advisory timing only| HOLDS["Private hold list"]
-  HOLDS -->|Delay only on fresh discovery| A
-  L --> R
-  O --> R
-  R --> D["Chat, CSV or Excel"]
-  R -->|If approved| S["Email or Google Sheets"]
+flowchart LR
+  A["Chat, CLI or MCP"] --> B["Search or rank"] --> C["Private shortlist"]
+  D["Local setup"] --> E["Autopilot run"] --> F["Run report"]
+  E -->|If approved| J["Form or mail"]
+  G["Inbox permission"] --> H["Host checks mail"] --> I["Preview or sync replies"]
 ```
 
-The [local runner](autopilot.md) acts only under an existing applicant plan.
-A search, assistant prompt or MCP call cannot grant permission. One-off
-[assisted applications](assisted-apply.md) have their own approval flow.
-[Employer API adapters](assisted-apply.md#employer-integrations) require separate employer authorization.
+Trace [how jobs rank](#how-the-parts-connect) or [how Autopilot selects a
+resume and records an attempt](#from-a-profile-to-an-outcome). One-off
+[assisted applications](assisted-apply.md) have their own interactive
+approval flow. [Employer API adapters](assisted-apply.md#employer-integrations)
+require separate employer authorization.
 
 ## Choose a way in
 
-- **Chat only.** The [portable skill](../skills/jobhawk/SKILL.md) guides an
-  assistant's own tools. It can try synonyms, regions and languages beyond
-  the local role vocabulary. A chat attachment follows the host's data
-  policies. A chat without web access or connected search can compare
-  supplied jobs.
-- **Local.** The [command line](../jobhawk/cli.py) and optional
-  [MCP server](../jobhawk/mcp.py) share report functions. MCP lets a
-  compatible assistant call local tools over standard input and output.
-  [Setup and examples](assistants.md#local-mcp-clients) cover both a
-  configured file and redacted text.
+- **Chat only.** The [portable skill](../skills/jobhawk/SKILL.md) guides
+  the assistant's own tools. A host with web search can try additional
+  titles, regions and languages. Without it, the assistant can compare
+  supplied jobs. Attachments and drafts follow the host's data policies.
+- **Local tools.** The [command line](../jobhawk/cli.py) and optional
+  [MCP server](../jobhawk/mcp.py) share report functions. MCP uses standard
+  input and output. [Client setup](assistants.md#local-mcp-clients) can
+  provide a resume for search and review at startup. Tools also accept
+  redacted text. No MCP tool can enroll a plan, submit or send mail.
 
 | Task | Local command after `jobhawk` | MCP tool |
 | --- | --- | --- |
@@ -118,20 +49,23 @@ A search, assistant prompt or MCP call cannot grant permission. One-off
 | Test preferences offline | `autoresearch` | `autoresearch` |
 | Fictional shortlist | `demo` | `demo_jobs` |
 
-The four MCP prompts are `application_draft`, `cold_email`, `linkedin_lab`
-and `hunter_contact`. They guide the assistant. The local commands
-`autopilot`, `harness`, `linkedin-lab`, `hunter`, `apply`, `applications`, `feeds`
-and `timeline` have no MCP tool. File comparisons also stay local.
+The four MCP prompts `application_draft`, `cold_email`, `linkedin_lab`
+and `hunter_contact` give the assistant instructions. The eight CLI
+commands `autopilot`, `harness`, `linkedin-lab`, `hunter`, `apply`,
+`applications`, `feeds` and `timeline` have no MCP tool. File comparisons
+also stay local.
 
-[Harness templates](../jobhawk/harness.py) generate instructions offline.
-The [host guide](harnesses.md) links the downloadable copies. Hosts own
-their schedules. They can search with available tools or, when authorized,
-read local hold counts. The templates never grant employer actions.
+[Harness templates](../jobhawk/harness.py) generate instructions offline
+for the eight assistants in the [host guide](harnesses.md). Each host
+owns its shortlist schedule. With separate local access it can read
+counts using `autopilot holds --summary --json`. That snapshot cannot
+show whether a runner is live or authorize a retry.
 
 ## From a master CV to a job-specific draft
 
-1. [Local inputs](../jobhawk/cv_command.py) use the existing document reader
-   or a versioned JobHawk JSON file. MCP takes redacted text inline.
+1. [Local inputs](../jobhawk/cv_command.py) use the document reader or a
+   versioned JobHawk JSON file. MCP takes redacted text inline and returns
+   guidance only.
 2. [The builder](../jobhawk/cv.py) separates header and sections, compares
    the posting to the applicant's words and checks the original and draft
    with [the ATS rules](../jobhawk/ats.py). It returns a private document
@@ -144,33 +78,13 @@ read local hold counts. The templates never grant employer actions.
 
 ## From a shortlist to an interview
 
-The [offline tools](next-steps.md) reuse information the person already
-has. Running a report never schedules an action. The only link back to
-an application is a decision the applicant makes.
+The [offline tools](next-steps.md) turn supplied evidence into practice
+questions, checklists and follow-up dates. None can schedule an action
+or change an application's eligibility.
 
-```mermaid
-flowchart LR
-  A["Verified openings or saved list"] --> B["Scout or rank"]
-  B --> C["Fit and gaps for each job"]
-  C --> D["Repeated gaps on the displayed list"]
-  E["CV and one posting"] --> F["Practice interview"]
-  F --> G["Questions and examples to rehearse"]
-  D --> H["Applicant reviews evidence"]
-  G --> H
-  I["One local Autopilot report"] -->|CLI only| J["Pipeline review"]
-  K["Anonymous stage list"] --> J
-  J --> L["Check receipts, dates and next steps"]
-  I -->|Explicit import| M["Private timeline"]
-  N["Applicant records a change"] --> M
-  M --> O["Outcomes by channel and next checks"]
-  P["Selected CV"] -->|Compare version label| J
-  Q["Visible form fields"] --> R["Checklist for manual answers"]
-```
-
-- [CLI](../jobhawk/cli.py) and [MCP](../jobhawk/mcp.py) use the same
-  [coaching code](../jobhawk/coach.py). `rank` and `scout` summarize the
-  displayed subset after ranking. The summary never changes eligibility,
-  scores, order or the list sent to the application runner.
+- The CLI and MCP share [coaching code](../jobhawk/coach.py). Skill
+  trends summarize the displayed subset after `rank` or `scout` has
+  finished. They never change scores or order.
 - `practice` uses [the same requirement checks](../jobhawk/suitability.py)
   on one supplied posting. The report uses recognized labels and questions.
   It cannot confirm an applicant's experience or edit Profile DNA.
@@ -184,24 +98,23 @@ flowchart LR
   the same stage and due date rules as pipeline review.
 - [Form review](../jobhawk/review.py) adds a checklist to `inspect` and
   `prepare`. A group of questions cannot authorize an answer or a submission.
-- [Feed tests](../tests/test_feeds.py) intercept the two public endpoints.
-  [Timeline tests](../tests/test_timeline.py) use a temporary home, and
-  [checklist tests](../tests/test_form_guide.py) cover repeated entries.
-  [Integration tests](../tests/test_guidance.py) check CLI and MCP access. [Interview and trend tests](../tests/test_coach.py)
-  and [pipeline tests](../tests/test_pipeline.py) cover the individual reports.
 
 ## How the parts connect
 
-1. [Resume inference](../jobhawk/resume.py) extracts generic titles and
-   skills locally. The [public index client](../jobhawk/webindex.py)
-   builds queries from a supported title and fixed terms. It never sends
-   the resume or follows a search result.
-2. For default `scout` and MCP, [hunt.report](../jobhawk/hunt.py) calls
-   [sources.find](../jobhawk/sources.py) for a general web query plus six
-   targeted queries. Supplied index results replace those queries. The
-   optional Crawlee step checks matching records on four public board APIs.
-   The applicant workflow can separately verify up to three [Workday postings](../jobhawk/workday.py)
-   from structured job data on public tenant pages. Other sites remain eligible for discovery. See [coverage](platforms.md).
+1. [Resume inference](../jobhawk/resume.py) prefers explicit targets,
+   then recognized titles in reading order. It keeps up to three distinct
+   search roles. Without a title it needs at least two distinct skill
+   matches to infer a role. The [public index client](../jobhawk/webindex.py)
+   uses a generic role and fixed search terms. It never sends the resume
+   or follows result links, including LinkedIn URLs.
+2. Default `scout` and `scout_jobs` use the first role.
+   [hunt.report](../jobhawk/hunt.py) calls [sources.find](../jobhawk/sources.py)
+   for one open web query plus six targeted queries. Supplied hits replace
+   those queries. `scout_jobs` returns unverified leads. The CLI can use
+   `--crawlee` to check up to six boards through the Greenhouse, Ashby,
+   Lever and Workable APIs. Only the applicant workflow can separately
+   verify up to three canonical [Workday postings](../jobhawk/workday.py)
+   on approved tenants. See [coverage](platforms.md).
 3. For `watch`, [watch.combine](../jobhawk/watch.py) adds public LinkedIn
    jobs, hiring posts and a general web query to [remote listings](../jobhawk/discovery.py)
    and optional [alert matches](../jobhawk/alerts.py). The module
@@ -213,11 +126,12 @@ flowchart LR
    [shortlist ranking](../jobhawk/shortlist.py) use the same link rules.
    An index snippet alone cannot confirm an opening. Different links can
    still describe the same vacancy.
-5. [Priority](../jobhawk/priority.py) combines [fit](../jobhawk/fit.py),
-   constraints, status and [route estimates](../jobhawk/routes.py).
+5. [Priority](../jobhawk/priority.py) combines posting status, constraints,
+   [fit](../jobhawk/fit.py) and [route estimates](../jobhawk/routes.py).
    [Form questions](../jobhawk/forms.py) can change the estimated effort.
-   [Preparation](../jobhawk/preparation.py) helps check the applicant's
-   evidence. See the [decision tree](decision-tree.md).
+   Within a priority group the default order favors stronger fit, shorter
+   known times and then more matching terms. [Preparation](../jobhawk/preparation.py)
+   checks the applicant's evidence. See the [decision tree](decision-tree.md).
 
 ## Preview and Autopilot search order
 
@@ -238,10 +152,9 @@ and custom source options are local CLI choices.
 For a plan with that list, [the runner](../jobhawk/pilot.py) passes
 `providers`, `board_ids` and an `active` callback to [hunt.report](../jobhawk/hunt.py).
 It calls [routing.validate](../jobhawk/routing.py) before provider I/O.
-The internal result uses
-`source="fallback"` and records `coverage` by provider. An Exa HTTP 429
-marks Exa as `rate_limited` even if it returned some leads. Supplied hits
-never trigger fallback, online research or applications.
+The result uses `source="fallback"` and records `coverage` by provider.
+An HTTP 429 marks Exa as `rate_limited` even if it returned some leads.
+Supplied hits never trigger fallback, online research or applications.
 
 [Ordered discovery](../jobhawk/fallback.py) keeps leads across partial,
 empty, failed or rate-limited sources. It stops on a complete source with
@@ -249,15 +162,16 @@ a verified opening or when the selected sources run out.
 
 - Exa and local SearXNG search by generic role. SearXNG forwards queries
   to its configured engines. [Himalayas](https://himalayas.app) leads stay manual.
-- `directory.py` reads a fixed [Open Jobs Data](https://github.com/ConorsCode/open-jobs-data)
-  CSV from `raw.githubusercontent.com` without search terms. It validates
+- [Directory selection](../jobhawk/directory.py) reads a fixed
+  [Open Jobs Data](https://github.com/ConorsCode/open-jobs-data) CSV
+  from `raw.githubusercontent.com` without search terms. It validates
   the platform, posting ID and link locally. The best title and skill
   match per board determines order. Only the official board APIs supply
   listings. No directory URL is fetched as a job.
-- The preview starts at the top. The runner derives `directory_round`
-  from the reserved pass number divided by the track count, rounded down.
-  It selects up to six boards, advancing six places per round and wrapping
-  around. Waiting calls reserve no pass. Local reports show
+- The preview starts at the top. The runner advances `directory_round`
+  after a full rotation of tracks or, with automatic profiles, job
+  families. Each round advances six places and wraps around. A pass
+  selects up to six boards. Waiting calls reserve no pass. Local reports show
   `directory.eligible` and `directory.selected` when the step runs.
 - Fixed `boards` come last. Directory, fixed and indexed board checks
   have separate limits and share results and throttles for a pass.
@@ -278,83 +192,145 @@ and skips folders more than 16 levels deep.
 The user selects a folder for a one-time update or explicitly enables
 future checks. A normal profile save triggers those checks outside the
 active profile lock. The refresh never updates application records, changes
-an approved plan or calls a provider. MCP accepts supplied text only.
+an approved plan or calls a provider. `profile_dna` uses inline inputs only.
 
 ## From a profile to an outcome
 
-1. [Local setup](../jobhawk/plans.py) validates the plan and files and obtains
-   separate terminal consent for applications, outreach, research and each
-   report destination. A transaction reserves a due pass before any search.
-2. [Profile DNA](../jobhawk/dna.py) extracts evidence and transferable skills.
-   [Context](../jobhawk/context.py) proposes public topics. [Profile updates](../jobhawk/profiles.py)
-   use [separate company research](../jobhawk/companies.py) to ask about
-   previous responsibilities and identify the hiring team's needs. Each pass
-   uses local information first. [Online research](autopilot.md#choose-research-sources)
-   needs separate approvals for history and hiring companies. Public information never
-   fills an evidence gap by itself. Only confirmed details can enter a
-   [new draft](../jobhawk/draft.py).
-3. [Suitability](../jobhawk/suitability.py) and [ATS checks](../jobhawk/ats.py)
-   compare the posting to the CV. A blocking gap holds the application.
-   New facts can explain a gap. Changing the authorized document requires setup.
-   With [separate permission](autopilot.md#tailor-each-application),
-   [tailoring](../jobhawk/tailor.py) uses the matching Profile DNA and
-   verified description to rank examples within a job. The selected resume
-   supplies the facts. The selected CV, posting text and optional letter
-   travel together in memory. Delivery rechecks the posting and the source.
-   For [automatic selection](autopilot.md#choose-a-profile-automatically),
-   the [library reader](../jobhawk/profile_library.py) checks registered
-   files against the approved snapshot. Search rotates by family. The
-   [matcher](../jobhawk/profile_match.py) compares each verified job with
-   every profile locally. It uses the job family and shared duties, skills
-   and transferable experience to prioritize lines in the master. The
-   strongest matches cover at least two distinct actions. A profile with
-   just one recorded action can rank behind those matches for its primary
-   family when the duty and at least two supporting skills or strengths
-   overlap, including a transferable strength. This cannot relax screening
-   against the master. The first family anchors setup and research.
-   The verified job title drives
-   screening and delivery. No profile text goes to search or employers.
-   With an [approved resume folder](autopilot.md#let-jobhawk-choose-the-resume),
-   [the reader](../jobhawk/resume_library.py) pins each eligible DOCX.
-   The first file seeds discovery. [Selection](../jobhawk/resume_choice.py)
-   compares the full set locally and reassesses each verified opening using
-   the chosen document. This mode skips online research and profile refresh.
-   The runner binds the selected file to that opening. It rebuilds the
-   attachment, rechecks the file list and keeps source IDs in local reports.
-   [Integration tests](../tests/test_resume_journey.py) inspect the actual
-   form uploads and email attachments in a fictional application.
-   [Offline tests](../tests/test_tailored_journey.py) inspect the actual
-   multipart uploads and the email connector payload.
-4. [Autopilot](../jobhawk/pilot.py) runs the approved search, then checks the
-   plan, role, location, route and application log. [The engine](../jobhawk/engine.py)
-   reserves a durable shared slot before any employer action. The
-   [approval workflow](../jobhawk/approval.py) rechecks a one-use authorization
-   and the listing for [Lever](../jobhawk/lever.py) or the other
-   [hosted forms](../jobhawk/hosted.py). An exact mail rule can select
-   [CV delivery](../jobhawk/mailapply.py) or text-only outreach instead.
-   For tailored Lever submissions, guest forms and CV emails, final dispatch shares a lock
-   with plan changes and cancellation. A send receipt and a confirmed
-   form submission have distinct outcomes.
-   An explicit `PreflightHold` means the posting failed before any
-   application claim, form fill or mail handoff. The runner rechecks the
-   plan and files before releasing just the matching pending ticket
-   under the pacing lock. Ordinary holds, uncertain outcomes and
-   completed actions consume the turn. The same posting cannot run twice
-   in a pass. [Continuation tests](../tests/test_hold_journey.py) exercise
-   interrupted searches for a form and an email application.
-5. [Reports](../jobhawk/reports.py) export the local record before optional
-   [Composio delivery](../jobhawk/delivery.py). A report failure cannot start
-   another application. [The offline journey](../tests/test_pilot_browser.py)
-   exercises a fictional DOCX through the real scheduler, crawler, browser and ledger.
-   [Guest form tests](../tests/test_guest_journey.py) check the other four
-   providers through the same workflow and a second pass. [Mail tests](../tests/test_mailapply.py)
-   intercept the connector and verify the exact attachment and recipient.
+[Local setup](../jobhawk/plans.py) pins the plan and files. The applicant
+approves search sources, forms, CV email, text outreach, tailoring,
+research and report destinations separately. A review plan can produce
+recommendations without enabling employer actions.
 
-[Holds](../jobhawk/holds.py) carry forward at most 200 job summaries in
-the latest private report for the configured plan. A timed hold can delay
-a freshly verified posting. It cannot initiate an action or override the
-pacing ledger, application log, fit or consent checks. The counts-only
-view omits titles, companies, application links and document details.
+**Which job and resume qualify?**
+
+[Autopilot](../jobhawk/pilot.py) reserves a due search pass before
+discovery. This advances the rotation even if a source fails. The runner
+considers up to 50 ranked jobs from that pass. Only a verified opening
+can proceed to an employer action.
+
+```mermaid
+flowchart TD
+  J["Verified opening"] -->|Fixed track| T["Check approved title"]
+  J -->|Automatic profiles| P["Match title and duties"]
+  T --> M["Use the track CV"]
+  P -->|One master| M
+  P -->|Resume library| R["Choose one approved DOCX"]
+  M --> S["Check fit, location and requirements"]
+  R --> S
+  S -->|Eligible| A["Check the approved route"]
+  S -->|Unresolved| H["Leave for review"]
+```
+
+- **Fixed track.** Each pass uses one track's generic `search` role.
+  The approved `title` can be more specific. A broad search never
+  widens the approved title or location.
+- **[Automatic profiles](autopilot.md#choose-a-profile-automatically).**
+  A single track rotates through approved families, one per pass. The
+  first family anchors setup and research. The
+  [library reader](../jobhawk/profile_library.py) checks the registered
+  profiles against the approved snapshot without updating them.
+  The [matcher](../jobhawk/profile_match.py) compares each
+  verified opening with the entire library. The employer's title must
+  resolve to one approved family, which can differ from the search family.
+  Shared duties with multiple distinct actions rank first. A profile
+  with only one action can qualify in its primary family with a matching
+  duty and at least two independent shared skills or strengths, including
+  a transferable strength. Weak or ambiguous matches stay for review.
+- **[Resume library](autopilot.md#let-jobhawk-choose-the-resume).**
+  This option requires automatic profiles and separate approval of
+  [the exact DOCX files](../jobhawk/resume_library.py). The first file
+  seeds discovery. After a profile match, [selection](../jobhawk/resume_choice.py)
+  ranks the files by shared duties, skills and transferable strengths.
+  It screens candidates in rank order. If two different texts tie for
+  the best eligible match, the job waits for review. The runner ranks
+  jobs again using each winning CV. It never defaults to the first file.
+  This mode skips online research and profile refresh.
+
+[Suitability](../jobhawk/suitability.py) and [ATS checks](../jobhawk/ats.py)
+test the CV against the posting. Automatic actions require strong fit,
+clear constraints, the exact location and a supported route. A profile
+can prioritize examples. Only the selected CV supplies applicant claims.
+Profile text stays out of discovery queries and employer messages.
+
+**Which job gets the next turn?**
+
+The runner applies timed [holds](../jobhawk/holds.py) to freshly
+recommended jobs before checking them in order. It checks the posting
+identity, [application history](#application-history-across-routes),
+employer cooldown and route. A matching [CV email rule](../jobhawk/mailapply.py)
+uses an exact approved recipient. A blocked email cannot fall back to a
+form. Text-only outreach requires a fixed plan and never carries a CV.
+
+With [separate approval](autopilot.md#tailor-each-application),
+[tailoring](../jobhawk/tailor.py) compares document versions and prepares
+any letter in memory before the runner reserves a pacing slot. Automatic
+profile applications require tailoring. Library mode rebuilds the
+attachment from the winner and never sends a file straight from the
+folder. Unresolved requirements or failed document checks can stop a
+job here without using a slot.
+
+```mermaid
+flowchart TD
+  A["Eligible job"] --> B["Reserve shared pacing slot"]
+  B --> C["Recheck posting and route"]
+  C -->|PreflightHold| D["Recheck plan, files and ticket"]
+  D -->|Release succeeds| E["Consider next distinct job"]
+  D -->|No release| G["Keep the slot"]
+  C -->|Proceed| F["One form or mail attempt"]
+  C -->|Ordinary hold| G
+  F --> G
+```
+
+[The pacing ledger](../jobhawk/engine.py) limits forms, CV emails and
+outreach together to at most one action per rolling hour. Only an
+explicit `PreflightHold` proves a posting or form failed before any
+application claim, fill or mail handoff. The runner rechecks the active
+plan, deadline and approved files, then releases only the matching
+pending ticket under the pacing lock. A successful release lets the
+runner try a different job in the same pass. It skips other links
+with the same posting identity.
+
+**When does an application count?**
+
+A pacing ticket and an [application ledger](../jobhawk/ledger.py)
+claim are separate records. Filling can disclose applicant data before
+submission. The [one-use approval](../jobhawk/approval.py) checks the
+posting and form again before submission.
+
+| Route | Order after the pacing reservation | Evidence of success |
+| --- | --- | --- |
+| [Lever](../jobhawk/lever.py) | Fill, verify the snapshot, claim the application, submit | `submitted` requires a form receipt and a successful ledger update |
+| [Other guest forms](../jobhawk/hosted.py) | Claim the application, fill, verify the snapshot, submit | Same confirmation rule as Lever |
+| [CV email](autopilot.md#apply-by-email) | Verify the mail rule and file, claim the application, recheck and send | `sent` records connector success. The application stays unconfirmed |
+| [Text-only outreach](autopilot.md#optional-employer-outreach) | Check the Lever posting and contact restrictions, then send the approved note | `sent` records outreach only. There is no application claim |
+
+Guest forms, tailored Lever submissions and CV email share a lock with
+plan changes and cancellation during final dispatch. Tailored delivery
+rechecks the selected source and posting. Library mode also rechecks
+the approved file list.
+
+The runner records the observed result in the job row before finalizing
+the pacing ticket. An ordinary `held` result after reservation consumes
+the turn even if filling stopped before a claim. An attempt without a
+reliable result is `uncertain`. It consumes the turn just like `submitted`
+or `sent`. Check the portal or Sent and never retry automatically.
+An unresolved pacing ticket blocks further recurring actions.
+
+**What carries forward?**
+
+The [private hold list](autopilot.md#when-one-job-is-blocked) retains up
+to 200 summaries across passes. Entries expire after 30 days without an
+update. A released ticket produces a `recheck` hold with waits of one
+hour, then six hours, then 24 hours for later blockers. A `screen` hold points
+to a failed eligibility check. A `review` hold calls for a manual check
+of a possible attempt. A saved report can delay a rediscovered job.
+It cannot supply a job, clear history or grant consent.
+
+[Reports](../jobhawk/reports.py) save private JSON before optional CSV
+or Excel exports and approved [Composio delivery](../jobhawk/delivery.py)
+to email or Google Sheets. Profile and resume IDs, shared evidence counts
+and the rolling hold list stay local. A report failure cannot start
+another application.
 
 ## Salary estimates
 
@@ -367,17 +343,23 @@ retains the estimate. Shared digests and exports omit it.
 
 ## Research permissions
 
-[Profile DNA](profile-dna.md#what-a-research-plan-means) and discovery
-can use the same generic occupation when a title has several parts.
-[Research planning](../jobhawk/context.py) proposes topics locally and
-rechecks the public fields before building queries. A broader search
-role never establishes that the applicant held that job.
+[Profile DNA](../jobhawk/dna.py) extracts evidence and transferable skills.
+[Research planning](../jobhawk/context.py) can use a generic occupation for
+a compound title. A search role never establishes employment. The
+[research plan](profile-dna.md#what-a-research-plan-means) starts locally.
+[Profile updates](../jobhawk/profiles.py) keep past responsibilities and
+[hiring company needs](../jobhawk/companies.py) separate. Both can
+suggest questions. Only details the applicant confirms can supplement
+the CV in a [new draft](../jobhawk/draft.py) from `profile --review --draft`.
+Changing an approved document requires fresh setup.
 
+[Online research](autopilot.md#choose-research-sources) requires separate
+approval of exact queries for past employers and prospective employers.
 Without `research_providers`, only Exa discovery can offer Exa research.
 An explicit ordered list selects Wikipedia, SearXNG or both for research,
-independently of discovery. Setup uses `research_sources.py` to show
-the exact topic for English Wikipedia and the full query for local SearXNG
-when selected. The saved approvals bind those requests to their purpose,
+independently of discovery. [Setup](../jobhawk/research_sources.py) shows
+the exact topic for English Wikipedia and the full query for local
+SearXNG when selected. Saved approvals bind requests to their purpose,
 providers and order. The runner rechecks them. An old approval can't
 authorize a new destination.
 
@@ -390,21 +372,23 @@ evidence. Reports show research progress. Snippets stay in the profile.
 
 ## What gets saved or sent
 
-The [manual upgrade](local.md#upgrading-to-jobhawk) preserves the original
-ledger and each local search history. If the previous data path exists
-beside the target, JobHawk refuses to open or create that history. It
-never combines the two directories.
+Follow the [manual upgrade](local.md#upgrading-to-jobhawk) at home and
+beside each resume or configuration. [Storage checks](../jobhawk/storage.py)
+refuse to open or create `.jobhawk` history while the corresponding
+`.jobbird` path exists, even if both exist. JobHawk never moves, copies
+or merges private records automatically.
 
 | Boundary | What happens |
 | --- | --- |
 | [Resume builder](resume-builder.md) | No network or history. Only a local `--out` request saves a new file containing applicant details. No approval, profile or plan changes. |
 | [Pay guidance](salary.md) | JobHawk automatically estimates a private range and suggested ask from reliable posted pay or government wage quartiles. Explicit amounts take priority. Pay preferences and suggestions stay out of remote queries, forms, email, Sheets, CSV files and workbooks. |
-| Interview practice and pipeline | The new reports are computed on demand. They write no profile, settings or application records. MCP accepts inline inputs for these tools. The chat host can retain what it receives. |
-| Optional listings | [Feeds](../jobhawk/feeds.py) fetches one batch per selected provider. Role matching and age filters run locally. No feed request carries a CV, a role or personal details. |
+| Interview practice and pipeline | Reports run on demand. They write no profile, settings or application records. MCP accepts inline inputs for these tools. The chat host can retain what it receives. |
+| Optional listings | Only local [feeds](../jobhawk/feeds.py) requests fetch Arbeitnow or Remotive, one batch per selected provider. Matching and age filters run locally. Requests carry no search terms or personal details. These listings stay outside Autopilot. |
 | Timeline | The local [history command](next-steps.md#keep-a-private-timeline) stores anonymous stage changes separately. No background import. The application ledger and duplicate checks are independent. |
 | Search history | [Selection](../jobhawk/search.py) stores keys for returned jobs in `.jobhawk/history.sqlite3` beside the resume or configuration for `search`, `discover` and `watch`. A failed report write rolls back. `scout` and `rank` skip history. Supplemental chat results need the host's own history. |
 | Autopilot | Private settings, enrollment, pacing, Profile DNA, confirmed details and reports live in `~/.jobhawk/autopilot/`. See [data and controls](autopilot.md#data-and-controls) for what leaves the device. |
-| Connected services | The host reads [mail alerts](assistants.md#job-alerts-and-recruiter-emails) and [application receipts](assistants.md#application-receipts) with separate permission. [Recurring inbox checks](#recurring-employer-replies) need their own schedule and consent. [Hunter](outreach.md) requires separate permission for a lookup. LinkedIn practice runs offline. |
+| Connected services | The host needs separate permission for [mail alerts](assistants.md#job-alerts-and-recruiter-emails), [application receipts](assistants.md#application-receipts) and [recurring inbox checks](#recurring-employer-replies). Only clean public posting links from alerts enter discovery. [Hunter](outreach.md) requires approval for each lookup. LinkedIn practice runs offline. |
+| CV delivery | [Email applications](autopilot.md#apply-by-email) pass a temporary copy of the selected CV through Composio and the mail provider. Document contents and embedded metadata can leave the device. A text-only grant cannot authorize an attachment. |
 | Applications | [Assisted apply](assisted-apply.md) uses the [local application workflow](../jobhawk/apply.py). The separate [ledger](../jobhawk/ledger.py) in `~/.jobhawk/applications/` tracks attempts, browser reservations and [imported application history](assisted-apply.md#connect-a-markdown-log). It blocks repeat postings and spaces attempts at one employer by seven days by default. The user can select 1 to 365 days. The recurring hourly limit is separate. |
 
 ## Application history across routes
@@ -430,9 +414,9 @@ backups and upgrades. Profile refresh and the interview timeline stay separate.
 
 ### Email confirmation
 
-An assistant with an authorized mailbox runs the local
-`applications --receipt-plan` command and searches the selected provider. The assistant
-verifies the sender, incoming message and acknowledgment. It supplies
+An assistant with an authorized mailbox runs `applications --receipt-plan`
+locally and searches the selected provider. The assistant verifies the
+sender, incoming message and acknowledgment. It supplies
 only selected fields to `--sync-receipts` over standard input. The CLI
 cannot authenticate the message itself. The [matcher](../jobhawk/mail_receipts.py)
 checks the local date, employer and exact role, including explicit alternate
@@ -449,47 +433,47 @@ finished before the SQLite transaction committed.
 
 ### Recurring employer replies
 
-The [Autopilot inbox pass](autopilot.md#track-employer-replies) runs on a
-separate schedule held by the local assistant. The assistant owns account
-selection, mail access, message classification and cancellation. It never
-invokes the application runner. Ordinary imports, search plans, MCP tools
-and `autopilot run` never grant mailbox access.
+The [inbox schedule](autopilot.md#track-employer-replies) belongs to
+the assistant host. The applicant chooses the accounts and separately
+authorizes mailbox reads and updates to the connected log and ledger.
+Cancel the schedule in the host. Neither `autopilot run` nor
+`autopilot stop` controls it. Search, alert access and outbound mail permissions
+cannot authorize this workflow.
 
-1. The [matcher](../jobhawk/inbox_match.py) supplies bounded date queries
-   and a separate local list of eligible applications. A later reply can
-   match a previously confirmed application. Competing roles can prevent a
-   match even when one of them is ineligible for updates.
-2. The assistant searches only the approved accounts. It passes verified
-   fields and a snapshot identifier over private standard input. A preview
-   lets the host review the exact changes before saving.
-3. The [inbox writer](../jobhawk/inbox_sync.py) checks the connected log
-   again and records each new outcome in the Markdown row and SQLite.
-   Message digests prevent reuse. The original application date, company
-   wait and duplicate block stay in place. Neither a rejection nor an
-   interview request triggers another employer action.
+1. For each approved Gmail or Outlook account, `autopilot inbox --plan`
+   uses the [matcher](../jobhawk/inbox_match.py) to prepare a seven-day
+   query and a private candidate list. Only the query goes to the mail
+   provider. A reply can match an application up to 180 days old,
+   including one already confirmed. Competing roles can prevent a match
+   even when one is ineligible for updates.
+2. The host verifies the sender, recipient and message. It passes the
+   snapshot ID and verified event fields to `autopilot inbox --sync`
+   over private standard input. Bodies, addresses, links and attachments
+   stay out of the input. Use `--dry-run` to preview changes.
+3. The [inbox writer](../jobhawk/inbox_sync.py) rechecks the log and
+   search window before saving the outcome in Markdown and SQLite.
+   Message digests prevent reuse. The ledger distinguishes submission
+   evidence (`status`) from the latest reply (`outcome` and `outcome_at`).
+   A rejection or interview request leaves the original attempt, company
+   wait and duplicate block intact. No reply triggers an employer action.
 
 ## Check a change
 
 Run the [project checks](../AGENTS.md#checks) with fictional data.
-[Mail tests](../tests/test_mail_receipts.py) check search queries and
-ambiguous messages. [Receipt tests](../tests/test_receipts.py) cover
-preview, replay and interrupted saves. The [inbox matcher tests](../tests/test_inbox_match.py), [inbox sync tests](../tests/test_inbox_sync.py) and [two-account workflow](../tests/test_inbox_workflow.py)
-cover delayed replies, ambiguous roles and repeated checks.
-`test_directory.py` checks local selection, rotation, board reads and
-closure evidence. `test_discovery_setup.py` checks the preview, setup
-prompts and approved destinations. [Runner tests](../tests/test_pilot_search.py)
-cover older plans, rotation by track and discovery failures.
-[Automatic selection tests](../tests/test_auto_profile_journey.py) check a
-fictional library, enrollment, document uploads and approved CV email.
-`test_research_sources.py` covers exact queries, denied lookups, provider
-failures and separate caches. [Resume tests](../tests/test_resume.py)
-check specialist job titles and aliases.
-[Salary tests](../tests/test_pay.py) check occupation and location matching,
-explicit pay preferences and the exclusion of private estimates from
-applications and shared reports.
-[Preview tests](../tests/test_scout_preview.py) check source selection,
-status handling and feed credit. [Interface tests](../tests/test_open_search.py)
-compare CLI, MCP and review results. [Source tests](../tests/test_sources.py) cover filtering
-and limits. [Watch tests](../tests/test_watch.py) cover repeated searches
-and outages. Update this map and the [chat instructions](../skills/jobhawk/SKILL.md)
+Use these tests to trace a decision across modules.
+
+| Area | What the tests cover |
+| --- | --- |
+| Assistant access | [MCP tools and prompts](../tests/test_mcp.py), [host permissions](../tests/test_harness.py) and [downloadable templates](../tests/test_harness_files.py) |
+| Search | [Title inference and aliases](../tests/test_resume.py), [source filtering](../tests/test_sources.py), [CLI and MCP results](../tests/test_open_search.py), [watch history and outages](../tests/test_watch.py) and [optional feeds](../tests/test_feeds.py) |
+| Discovery order | [Preview and attribution](../tests/test_scout_preview.py), [setup permissions](../tests/test_discovery_setup.py), [directory rotation](../tests/test_directory.py) and [older plans and failures](../tests/test_pilot_search.py) |
+| Offline review | [Resume export](../tests/test_cv_export.py), [form checklists](../tests/test_form_guide.py), [CLI and MCP access](../tests/test_guidance.py), [practice and trends](../tests/test_coach.py), [pipeline](../tests/test_pipeline.py) and [timeline](../tests/test_timeline.py) |
+| Local evidence | [Saved profile refresh](../tests/test_profile_refresh.py), [research queries and caches](../tests/test_research_sources.py), [company permissions](../tests/test_companies.py) and [private pay estimates](../tests/test_pay.py) |
+| Selection | [Profile ties and supporting evidence](../tests/test_profile_match.py), [library enrollment](../tests/test_auto_profile_journey.py), [resume scoring](../tests/test_resume_choice.py), [job order after selection](../tests/test_resume_runner.py) and [actual attachments](../tests/test_resume_journey.py) |
+| Attempts | [Lever receipt](../tests/test_pilot_browser.py), [guest forms](../tests/test_guest_journey.py), [tailored uploads](../tests/test_tailored_journey.py), [CV email](../tests/test_mailapply.py) and [uncertain submissions](../tests/test_engine.py) |
+| Holds | [Release before filling](../tests/test_preflight.py), [shared pacing](../tests/test_engine_pacing.py), [same-pass continuation](../tests/test_hold_journey.py), [interrupts and failed releases](../tests/test_pilot_continuity.py) and [delay on rediscovery](../tests/test_holds.py) |
+| History | [Manual upgrade](../tests/test_upgrade.py), [log import](../tests/test_application_log.py), [receipt matching](../tests/test_mail_receipts.py) and [interrupted saves](../tests/test_receipts.py) |
+| Replies | [Ambiguous roles](../tests/test_inbox_match.py), [snapshot checks and replay](../tests/test_inbox_sync.py) and [two-account workflow](../tests/test_inbox_workflow.py) |
+
+Update this map and the [chat instructions](../skills/jobhawk/SKILL.md)
 when a tool, source or permission changes.

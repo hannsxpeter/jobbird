@@ -2,7 +2,8 @@
 
 **[Start in chat](../README.md#start-in-chat)** with just your resume.
 For your first search, you can skip installation, email connections and
-account setup in JobHawk.
+account setup in JobHawk. Returning users can [read the changes](../CHANGELOG.md)
+and [update an existing installation](local.md#upgrading-to-jobhawk).
 
 ![How JobHawk works, from your resume to a shortlist and optional Autopilot applications](brand/how-it-works.webp)
 
@@ -11,9 +12,10 @@ hold counts. Download the task or skill that matches your host.
 
 ## Apply while you’re away
 
-- [Blocked applications](autopilot.md#when-one-job-is-blocked) explains when the runner moves on, waits or needs your help.
-
-- [Autopilot](autopilot.md) covers setup, [per-job tailoring](autopilot.md#tailor-each-application), hourly limits, results, email, Sheets and stopping.
+- [Set up Autopilot](autopilot.md) and choose permissions, timing and reports.
+- [Match saved profiles](autopilot.md#choose-a-profile-automatically), [choose among Word resumes](autopilot.md#let-jobhawk-choose-the-resume) and [tailor each application](autopilot.md#tailor-each-application).
+- [Check blocked jobs](autopilot.md#when-one-job-is-blocked) to see when the runner moves on, waits or needs your help.
+- [Connect your application log](assisted-apply.md#connect-a-markdown-log) and [track replies in Gmail or Outlook](autopilot.md#track-employer-replies).
 - [Apply by email](autopilot.md#apply-by-email) explains how to approve a CV and recipient for a posted vacancy or a cold pitch.
 - [Profile DNA](profile-dna.md) explains the screening outlook, ATS checks, missing evidence and new CV drafts.
 
@@ -41,8 +43,8 @@ hold counts. Download the task or skill that matches your host.
 
 ## After your shortlist
 
-- [Build a resume](resume-builder.md) from one master, prioritize examples for a job and save a copy locally.
-
+- [Build a resume](resume-builder.md) from one source, prioritize examples for a job and save a copy locally.
+- [Estimate a salary range](salary.md) privately and set your preferred amount.
 - [Try interview practice, review a CV version or check upcoming dates](next-steps.md).
 - [Keep a private timeline](next-steps.md#keep-a-private-timeline) of applications, interviews and offers.
 - [How JobHawk compares with other projects](project-comparison.md) separates the ideas in this release from possible improvements.
@@ -51,5 +53,5 @@ hold counts. Download the task or skill that matches your host.
 
 - [Architecture map](architecture.md) traces the data, commands and connected tools.
 - [Research and credits](research.md) explains the design choices and links to original projects.
-- [Preference experiments](../program.md) lets you test how you prioritize jobs and emails.
+- [Run an experiment](../program.md) to test how you prioritize jobs and emails.
 - [Contributing](../CONTRIBUTING.md) covers checks and fictional test cases.

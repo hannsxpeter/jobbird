@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "jobhawk"
-version = "2.5.1"
-description = "Find jobs from a resume, apply by form or email on a schedule, review progress and practice for interviews."
+version = "2.6.0"
+description = "Find and rank jobs from a resume. Local Autopilot can tailor applications, apply by form or email and report what needs review."
 requires-python = ">=3.11"
 readme = "README.md"
 license = "AGPL-3.0-only"
