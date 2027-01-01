@@ -16,6 +16,19 @@ from . import (apply, approval, companies, directory, dna, engine, mailapply, pa
 from .config import ENDPOINTS
 
 
+TAILOR = "dna-v1"
+
+
+class TailoringRequiresDocx(ValueError):
+    """Safe setup guidance for an unsupported tailoring source."""
+
+
+def _require_docx(path):
+    if path.suffix.lower() != ".docx":
+        raise TailoringRequiresDocx("Tailoring requires a DOCX master CV. Use 'jobhawk resume --out' "
+                                    "to create a DOCX, then review and approve it in setup.")
+
+
 def private(path):
     path.mkdir(mode=0o700, exist_ok=True)
     info = path.lstat()
@@ -65,8 +78,10 @@ def _bounded(n, low, high):
     return n
 
 
-def _file(path, attach=False):
+def _file(path, attach=False, *, tailor=False):
     path = path.expanduser().resolve(strict=True)
+    if tailor:
+        _require_docx(path)
     _line(path.name)
     if "\\" in path.name or (attach and path.suffix.lower() not in apply._TYPES):
         raise ValueError
@@ -90,9 +105,11 @@ def version(item):
 
 
 def _track(raw, base, auto, acting, research, guest):
-    _fields(raw, ("cv",), ("title", "location", "letter", "search", "salary"))
+    _fields(raw, ("cv",), ("title", "location", "letter", "search", "salary", "tailor"))
+    if type(raw.get("tailor", False)) is not bool:
+        raise ValueError("Use true or false for per-track tailoring.")
     salary = pay.validate(raw["salary"]) if "salary" in raw else None
-    cv, text = _file(base / _line(raw["cv"], 1024), auto)
+    cv, text = _file(base / _line(raw["cv"], 1024), auto, tailor=raw.get("tailor", False))
     default = resume.infer(text, require_title=False).titles
     title = _line(raw.get("title") or (default[0] if default else ""))
     search = raw.get("search")
@@ -105,6 +122,8 @@ def _track(raw, base, auto, acting, research, guest):
         _line(location, 240)
     letter = _file(base / _line(raw["letter"], 1024))[0] if "letter" in raw else None
     result = dict(cv=cv, title=title, location=location, search=search, letter=letter)
+    if raw.get("tailor"):
+        result["tailor"] = True  # Proposal only, never a stored grant.
     if salary is not None:
         result["salary"] = salary
     profile = dna.build(text, roles=[title])
@@ -167,6 +186,29 @@ def _search(raw):
     return dict(search_providers=providers.copy(), fallback_boards=ids.copy())
 
 
+def _check_tailoring(plan, *, proposal=False):
+    if "tailor" in plan:
+        raise ValueError
+    selected = [track for track in plan["tracks"] if "tailor" in track]
+    if not selected:
+        return
+    if type(plan["apply"]) is not bool:
+        raise ValueError
+    if plan["apply"]:
+        platforms.enrollment(plan.get("platforms"))
+    if not proposal and "email_applications" in plan:
+        # Revalidate the exact recipients and their unique track bindings.
+        mailapply.enroll(plan["email_applications"], plan.copy())
+    for track in selected:
+        if not proposal and track["tailor"] != TAILOR:
+            raise ValueError
+        _require_docx(Path(track["cv"]["path"]))
+        _line(track["title"])
+        _line(track["location"], 240)
+        if not plan["apply"] and not mailapply.for_track(plan, track):
+            raise ValueError("Tailoring requires an approved application route for this track.")
+
+
 def configure(raw, base, *, offer_research=False):
     _fields(raw, ("tracks",), ("apply", "platforms", "research", "hours", "days", "files", "mail",
                                "sheet", "outreach", "email_applications", "prospect_boards",
@@ -204,6 +246,7 @@ def configure(raw, base, *, offer_research=False):
                 prospect_queries=proposed, **search,
                 hours=_bounded(raw.get("hours", 1), 1, 168), days=days)
     _destinations(raw, plan)
+    _check_tailoring(plan, proposal=True)
     return plan
 
 
@@ -363,19 +406,19 @@ def setup(args):
     cv = args.cv or args.cv_path
     defaults = not (args.plan or args.provider)
     if args.plan:
-        if (cv or args.apply or args.platform or args.research or args.title or args.location
+        if (cv or args.apply or args.tailor or args.platform or args.research or args.title or args.location
                 or args.research_provider or args.prospect_board or args.cooldown_days is not None):
             raise ValueError
         raw = read_json(args.plan)
         plan = configure(raw, args.plan.resolve().parent, offer_research=True)
     else:
         providers = args.provider or ["exa", "himalayas", "boards"]
-        if not cv or (args.platform and not args.apply):
+        if not cv or ((args.platform or args.tailor) and not args.apply):
             raise ValueError
         location = args.location or ""
         if args.apply and not location:
             location = input("Exact job location to allow, such as Remote: ").strip()
-        raw = dict(tracks=[dict(cv=str(cv), title=args.title, location=location)],
+        raw = dict(tracks=[dict(cv=str(cv), title=args.title, location=location, tailor=args.tailor)],
                    apply=args.apply, search_providers=providers, prospect_boards=args.prospect_board)
         if args.cooldown_days is not None:
             raw["days"] = args.cooldown_days
@@ -413,6 +456,16 @@ def setup(args):
         print("Send these exact messages once to these recipients on matching Lever postings.")
         confirm("OUTREACH")
     mailapply.confirm(plan, confirm)
+    for number, track in enumerate(plan["tracks"], 1):
+        if track.get("tailor") is True:
+            print(f"Track {number} | Role {track['title']!r} | Location {track['location']!r} | "
+                  "For future verified openings, use local Profile DNA to select the "
+                  "original master CV or a tailored DOCX. All generated CVs and cover letters use only "
+                  "facts from the approved CV. Supported guest forms may also receive a generated DOCX "
+                  "cover letter in a dedicated upload field. "
+                  "Only an approved email application with the exact body {{cover_letter}} may use "
+                  "a generated plain text letter. Other messages stay unchanged. Saved letters are manual only.")
+            confirm("TAILOR")
     _research(plan)
     if plan["mail"] and plan["mail"].get("report_to"):
         print("Send every run report including job links and document version names to the address above.")
@@ -427,6 +480,8 @@ def setup(args):
     from . import profiles
     research = dict(research_providers=plan["research_providers"]) if "research_providers" in plan else {}
     for track in plan["tracks"]:
+        if track.get("tailor") is True:
+            track["tailor"] = TAILOR
         text, _ = read_cv(track)
         profiles.refresh(text, pay.without_salary(track), jobs=[], prospects=plan["prospects"], **research)
     folder = root()
@@ -504,6 +559,7 @@ def claim(expected=None):
         if "search_providers" in plan or "fallback_boards" in plan:
             routing.validate(plan.get("search_providers"), plan.get("fallback_boards"))
         _check_research(plan)
+        _check_tailoring(plan)
         rotate = "directory" in plan.get("search_providers", [])
         if rotate and (type(slot) is not int or slot < 0):
             raise ValueError

@@ -127,11 +127,15 @@ class _RecurringPost:
 class _Recurring(_Run):
     """One job from the armed local runner. Revocation is final for this grant."""
 
-    def __init__(self, info, job, contacts, attachment, days, allowed, *, guest=False, dispatch=None):
+    def __init__(self, info, job, contacts, attachment, days, allowed, *, guest=False, dispatch=None,
+                 letter=None, on_letter=None, letter_required=False):
         super().__init__([(info["url"], job.title)], contacts, attachment, days, None, guest=guest)
         self.info, self.job = info, job
         self._allowed = allowed
         self.dispatch = dispatch
+        self.letter = letter
+        self.on_letter = on_letter
+        self.letter_required = letter_required
         self.attempted = False
 
     def check(self):
@@ -145,7 +149,7 @@ class _Recurring(_Run):
     def recheck(self):
         from . import apply
 
-        return self.check() and apply._verified(self.info) == self.job
+        return self.check() and apply._verified(self.info, allow_letter=self.letter is not None) == self.job
 
     def submit(self):
         contacts, attachment, days, _ = self.details
@@ -182,6 +186,8 @@ def _execute(*, slug, title, url, contacts, attachment, days, open_form=None, re
             grant, history_dir, recheck = scope, apply._folder(), scope.recheck
             if scope.guest:
                 open_form = partial(apply._guest_form, headless=True, job=scope.job)
+                if scope.letter is not None:
+                    open_form = partial(open_form, letter_scope=scope)
             else:
                 from .lever import open_form as browser
                 open_form = partial(browser, headless=True)
@@ -278,7 +284,11 @@ def _execute(*, slug, title, url, contacts, attachment, days, open_form=None, re
             else:
                 ledger.check(history_dir, url, company=company)
             if grant is not None and not employer_api:
-                form.fill_auto(contacts, attachment)
+                accepted = form.fill_auto(contacts, attachment)
+                if scope is not None and scope.letter_required and accepted is not True:
+                    return _finish("The required letter upload was not verified.")
+                if scope is not None and scope.letter is not None and accepted is True:
+                    scope.on_letter()
             else:
                 form.fill(contacts, attachment)
             if grant is None and not employer_api:
@@ -305,11 +315,14 @@ def _execute(*, slug, title, url, contacts, attachment, days, open_form=None, re
                 receipt = form.submit(snapshot, before_send=reserve)
                 if not attempted:
                     return _finish("Stopped before API dispatch. Check the form, authorization and history.")
-            elif guest:
-                if not current():
-                    return _finish()
+            else:
+                if guest:
+                    if not current():
+                        return _finish()
+                elif not reserve() or not reserved():
+                    return _finish(_DUPLICATE)
                 authorize = current
-                if scope is not None:
+                if scope is not None and (guest or scope.dispatch is not None):
                     def locked_check():
                         # Plan validity is checked by the dispatch transaction.
                         # Recheck the separate journal and grant lifetime here.
@@ -317,10 +330,6 @@ def _execute(*, slug, title, url, contacts, attachment, days, open_form=None, re
 
                     authorize = _RecurringPost(current, partial(scope.dispatch, locked_check))
                 receipt = form.submit(snapshot, still_authorized=authorize)
-            else:
-                if not reserve() or not reserved():
-                    return _finish(_DUPLICATE)
-                receipt = form.submit(snapshot, still_authorized=current)
             confirmed = receipt is True
             if confirmed:
                 ledger.confirm(history_dir, identifier)

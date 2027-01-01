@@ -10,7 +10,7 @@ from secrets import token_hex
 from urllib.parse import urlsplit
 
 from . import ledger, links, resume, workable
-from .approval import _RecurringPost
+from .approval import _Recurring, _RecurringPost
 
 
 _STOP = "Could not verify the hosted application. Stop and review manually."
@@ -25,6 +25,7 @@ _FIELDS = {
                 "phoneNumber": "phone"},
 }
 _BASIC = {"name", "first_name", "last_name", "email", "phone", "location", "resume"}
+_LETTER_NAMES = {"ashby": "_systemfield_cover_letter", "workable": "coverletter", "workday": "coverLetter"}
 _POST_HEADERS = {"accept", "content-type", "origin", "referer", "upgrade-insecure-requests", "user-agent",
                  "sec-ch-ua", "sec-ch-ua-mobile", "sec-ch-ua-platform"}
 
@@ -72,29 +73,34 @@ def _inputs(contacts, attachment):
     return values, file
 
 
-def _field_map(provider, names):
+def _field_map(provider, names, *, allow_letter=False):
     fields = {}
     for name in names:
         key = _FIELDS[provider].get(name, name)
-        if key not in _BASIC or key in fields.values():
+        if allow_letter and (name == "cover_letter" or name == _LETTER_NAMES.get(provider)):
+            key = "cover_letter"
+        elif key not in _BASIC:
+            raise ValueError
+        if key in fields.values():
             raise ValueError
         fields[name] = key
     return fields
 
 
-def _parts(provider, names, contacts, file):
+def _parts(provider, names, contacts, files):
     """Return only the fields actually present, in browser serialization order."""
-    fields, parts = _field_map(provider, names), []
+    fields, parts = _field_map(provider, names, allow_letter="cover_letter" in files), []
     for name, key in fields.items():
         header = f'Content-Disposition: form-data; name="{name}"'
-        if key == "resume":
+        if key in files:
+            file = files[key]
             header += f'; filename="{file["name"]}"\r\nContent-Type: {file["mimeType"]}'
             value = file["buffer"]
         else:
             value = contacts.get(key, "").encode()
         parts.append(header.encode() + b"\r\n\r\n" + value)
     required = {"name"} if "name" in fields.values() else {"first_name", "last_name"}
-    mandatory = required | {"email", "resume"}
+    mandatory = required | {"email"} | files.keys()
     if not required <= contacts.keys() or not mandatory <= set(fields.values()) <= mandatory | {"phone", "location"}:
         raise ValueError
     return fields, parts
@@ -132,6 +138,7 @@ class _Gate:
         self.checked = False
         self.authorize = None
         self.parts = None
+        self.upload_limit = resume._MAX_FILE + 16384
         self.session = page.context.new_cdp_session(page)
         self.session.send("Page.enable")
         self.session.send("Emulation.setDocumentCookieDisabled", {"disabled": True})
@@ -208,7 +215,7 @@ class _Gate:
         kind = request.headers.get("content-type", "")
         match = re.fullmatch(r"multipart/form-data; boundary=([A-Za-z0-9-]{1,70})", kind)
         data = request.post_data_buffer
-        if not match or not data or len(data) > resume._MAX_FILE + 16384:
+        if not match or not data or len(data) > self.upload_limit:
             raise ValueError
         boundary = b"--" + match[1].encode()
         if any(boundary in part for part in self.parts):
@@ -334,7 +341,7 @@ _GUARD = r"""
     return block
   }
   let target, title, posting, original, button, controls, html, styles, changed = false
-  let expected, resume, reviewed, active, opener, attempted = false
+  let expected, reviewed, active, opener, attempted = false
   const observer = new MutationObserver(() => { changed = true })
   addEventListener('securitypolicyviolation', () => { changed = true }, true)
   function heading() {
@@ -398,15 +405,16 @@ _GUARD = r"""
     email: [/^e-?mail( address)?$/, ['email','text'], 'email'],
     phone: [/^(mobile )?phone( number)?$/, ['tel','text'], 'tel'],
     location: [/^(current )?location$/, ['text'], 'address-level2'],
-    resume: [/^(resume|résumé|cv|resume\s*\/\s*cv)$/, ['file'], 'off']
+    resume: [/^(resume|résumé|cv|resume\s*\/\s*cv)$/, ['file'], 'off'],
+    cover_letter: [/^cover letter$/, ['file'], 'off']
   }
   const labelText = text => clean(text).toLowerCase().replace(/\s*[*\u2731]$/, '')
-  function inspect() {
+  function inspect(allowLetter) {
     structure(false)
     const form = one('form')
     const submit = one('button')
     const inputs = all('input')
-    require(inputs.length >= 3 && inputs.length <= 6 && form.elements.length === inputs.length + 1
+    require(inputs.length >= 3 && inputs.length <= (allowLetter ? 7 : 6) && form.elements.length === inputs.length + 1
       && visible(form) && form.action === target && !form.target && !form.noValidate
       && (!form.hasAttribute('method') || form.method === 'post')
       && (!form.hasAttribute('enctype') || form.enctype === 'multipart/form-data')
@@ -437,37 +445,55 @@ _GUARD = r"""
   }
   function check() {
     unchanged()
-    require(resume && expected)
+    require(expected)
     for (let i = 0; i < controls.length; ++i) {
       const el = controls[i]
       require(el.validity.valid && !el.matches(':disabled'))
-      if (el.type === 'file') require(el.files.length === 1 && el.files[0] === resume)
+      if (el.type === 'file') require(el.files.length === 1 && el.files[0] === expected[i])
       else require(el.value === expected[i])
     }
     return true
   }
-  function fill({fields, values, file}) {
+  function validate(el, key, files) {
+    const [label, types, autocomplete] = rules[key]
+    const caption = el.labels[0]
+    require(!el.value && !el.defaultValue && types.includes(el.type) && label.test(labelText(caption.textContent))
+      && clean(caption.innerText) === clean(caption.textContent)
+      && (!el.hasAttribute('autocomplete') || [autocomplete,'off'].includes(el.getAttribute('autocomplete'))))
+    for (const attr of ['aria-label','placeholder'])
+      if (el.hasAttribute(attr)) require(label.test(labelText(el.getAttribute(attr))))
+    if (el.type === 'file') {
+      const file = files[key]
+      const allowed = el.accept.toLowerCase().split(',').map(s => s.trim())
+      require(file && !el.files.length && (!el.accept || allowed.includes(file.mimeType)
+        || allowed.includes(file.suffix)))
+    }
+    return el.matches('[required],[aria-required]:not([aria-required=false]),'
+      + '[data-required]:not([data-required=false])') || /[*\u2731]/.test(caption.textContent)
+      || el.closest('[class*="required" i]') || caption.closest('[class*="required" i]')
+      || caption.querySelector('[class*="required" i]')
+  }
+  function preflight({fields, files, optional}) {
+    unchanged()
+    for (const el of controls) {
+      const key = fields[el.name]
+      const required = validate(el, key, files)
+      require(key !== 'cover_letter' || !optional || !required)
+    }
+    return true
+  }
+  function fill({fields, values, files}) {
     unchanged()
     require(!expected)
     expected = controls.map(el => {
-      const key = fields[el.name], [label, types, autocomplete] = rules[key]
-      const caption = el.labels[0]
-      require(!el.value && !el.defaultValue && types.includes(el.type) && label.test(labelText(caption.textContent))
-        && clean(caption.innerText) === clean(caption.textContent)
-        && (!el.hasAttribute('autocomplete') || [autocomplete,'off'].includes(el.getAttribute('autocomplete'))))
-      for (const attr of ['aria-label','placeholder'])
-        if (el.hasAttribute(attr)) require(label.test(labelText(el.getAttribute(attr))))
-      if (key === 'resume') {
-        const allowed = el.accept.toLowerCase().split(',').map(s => s.trim())
-        require(!el.files.length && (!el.accept || allowed.includes(file.mimeType)
-          || allowed.includes('.' + file.name.split('.').pop().toLowerCase())))
-        return file.name
+      const key = fields[el.name]
+      const required = validate(el, key, files)
+      if (el.type === 'file') {
+        const file = files[key]
+        const bytes = Uint8Array.from(atob(file.data), c => c.charCodeAt(0))
+        return new File([bytes], file.name, {type:file.mimeType})
       }
       const value = values[key] || ''
-      const required = el.matches('[required],[aria-required]:not([aria-required=false]),'
-        + '[data-required]:not([data-required=false])') || /[*\u2731]/.test(caption.textContent)
-        || el.closest('[class*="required" i]') || caption.closest('[class*="required" i]')
-        || caption.querySelector('[class*="required" i]')
       require(value || !required)
       const probe = el.cloneNode(false)
       probe.value = value
@@ -475,13 +501,12 @@ _GUARD = r"""
         && (el.maxLength < 0 || value.length <= el.maxLength) && (!value || value.length >= el.minLength))
       return value
     })
-    const bytes = Uint8Array.from(atob(file.data), c => c.charCodeAt(0))
-    const transfer = new DataTransfer()
-    resume = new File([bytes],file.name,{type:file.mimeType})
-    transfer.items.add(resume)
     for (let i = 0; i < controls.length; ++i) {
-      if (controls[i].type === 'file') controls[i].files = transfer.files
-      else controls[i].value = expected[i]
+      if (controls[i].type === 'file') {
+        const transfer = new DataTransfer()
+        transfer.items.add(expected[i])
+        controls[i].files = transfer.files
+      } else controls[i].value = expected[i]
     }
     check()
     for (const el of controls) {
@@ -518,7 +543,7 @@ _GUARD = r"""
     check()
     const entries = Array.from(event.formData)
     require(entries.length === controls.length && entries.every(([k,v],i) => k === controls[i].name
-      && v === (controls[i].type === 'file' ? resume : expected[i])))
+      && v === expected[i]))
     event.formData.append('jobhawk_ticket', active.ticket)
     active.stamped = true
   },true)
@@ -568,7 +593,7 @@ _GUARD = r"""
   globalThis.guest = {
     init(args) {
       configure(args)
-      return inspect()
+      return inspect(args.allowLetter)
     },
     apply(args) {
       configure(args)
@@ -583,11 +608,12 @@ _GUARD = r"""
       try { link.click() } finally { opener = null }
       return true
     },
-    fill, check,
+    preflight, fill, check,
     snapshot() {
       require(!attempted && check())
       reviewed = true
-      return {fields:controls.map((el,i) => ({name:el.name,type:el.type,value:expected[i]})),missing:[]}
+      return {fields:controls.map((el,i) => ({name:el.name,type:el.type,
+        value:el.type === 'file' ? expected[i].name : expected[i]})),missing:[]}
     },
     click(ticket) {
       require(reviewed && !attempted && check())
@@ -617,6 +643,10 @@ _GUARD = r"""
 """
 
 
+def _file_format(file):
+    return {"mimeType": file["mimeType"], "suffix": PurePath(file["name"]).suffix.lower()}
+
+
 class HostedForm:
     def __init__(self, gate, provider, names, tenant):
         self._gate = gate
@@ -626,15 +656,46 @@ class HostedForm:
         self._reference = token_hex(24)
         self._review = None
         self._attempted = False
+        self._uploads = None
+
+    def _preflight(self, scope, fields):
+        from .apply import _letter_directions
+
+        directions = _letter_directions(scope.job)
+        required = scope.letter_required or "required" in directions
+        if ("resume" not in fields.values() or directions - {"optional", "required"} or len(directions) > 1
+                or (required and "cover_letter" not in fields.values())):
+            raise ValueError
+        cv = scope.details[1]
+        files = {"resume": _file_format(cv)}
+        if "cover_letter" in fields.values():
+            if not callable(scope.on_letter):
+                raise ValueError
+            files["cover_letter"] = _file_format(scope.letter)
+            self._uploads = (cv.copy(), scope.letter.copy())
+        args = {"fields": fields, "files": files, "optional": "optional" in directions}
+        if self._gate.run("preflight", args) is not True:
+            raise ValueError
 
     def fill(self, contacts: dict, attachment: dict):
+        self._fill(contacts, attachment, None)
+
+    def _fill(self, contacts, attachment, letter):
         gate = self._gate
         try:
             values, file = _inputs(contacts, attachment)
-            fields, gate.parts = _parts(self._provider, self._names, values, file)
-            data = b64encode(file.pop("buffer")).decode("ascii")
+            files = {"resume": file}
+            if letter is not None:
+                _, cover = _inputs(values, letter)
+                if self._uploads != (file, cover):
+                    raise ValueError
+                files["cover_letter"] = cover
+                gate.upload_limit = resume._MAX_FILE + len(cover["buffer"]) + 16384
+            fields, gate.parts = _parts(self._provider, self._names, values, files)
+            payload = {key: dict(_file_format(doc), name=doc["name"], data=b64encode(doc["buffer"]).decode("ascii"))
+                       for key, doc in files.items()}
             selected = {key: values[key] for key in fields.values() if key in values}
-            if gate.run("fill", {"fields": fields, "values": selected, "file": {**file, "data": data}}) is True:
+            if gate.run("fill", {"fields": fields, "values": selected, "files": payload}) is True:
                 return
         except Exception:
             pass
@@ -642,8 +703,11 @@ class HostedForm:
         raise ValueError(_STOP) from None
 
     def fill_auto(self, contacts: dict, attachment: dict):
-        """Interactive and recurring applications use the same strict subset."""
-        self.fill(contacts, attachment)
+        """Only a preflighted recurring grant can supply a second file."""
+        if self._uploads is None:
+            return self.fill(contacts, attachment)
+        self._fill(contacts, attachment, self._uploads[1])
+        return True
 
     def snapshot(self) -> dict:
         try:
@@ -707,7 +771,7 @@ class HostedForm:
             gate.ticket = gate.authorize = None
 
 
-def _open(context, provider, target, posting, title, tenant, description):
+def _open(context, provider, target, posting, title, tenant, description, *, allow_letter=False):
     page = context.new_page()
     gate = _Gate(page, target)
     response = page.goto(target, wait_until="load", timeout=_TIMEOUT)
@@ -735,13 +799,14 @@ def _open(context, provider, target, posting, title, tenant, description):
             gate.run("apply", args)
     page.locator("form").wait_for(state="visible", timeout=_TIMEOUT)
     gate.loading = False
-    names = gate.run("init", {**details, "target": gate.target})
+    names = gate.run("init", {**details, "target": gate.target, "allowLetter": allow_letter})
     gate.guard_shadows()
     return HostedForm(gate, provider, names, tenant)
 
 
 @contextmanager
-def open_form(url: str, title: str, *, headless=False, description="", required_fields=frozenset()):
+def open_form(url: str, title: str, *, headless=False, description="", required_fields=frozenset(),
+              letter_scope=None):
     """Caller verifies the posting and reserves an attempt before filling."""
     stack = ExitStack()
     try:
@@ -751,16 +816,27 @@ def open_form(url: str, title: str, *, headless=False, description="", required_
             provider, target, tenant = _target(url, title)
             if type(description) is not str or len(description) > 100000:
                 raise ValueError
+            if letter_scope is not None and (
+                    type(letter_scope) is not _Recurring or not letter_scope.guest or not headless
+                    or letter_scope.letter is None
+                    or (letter_scope.job.url, letter_scope.job.title, letter_scope.job.description)
+                    != (url, title, description)):
+                raise ValueError
             description = " ".join(description.split())
             if (_DECLARATION.search(description) or re.search(
                     r"\b(?:consent|captcha|sign in|log in|already applied|application (?:has been )?"
                     r"(?:successfully )?(?:submitted|received)|received your application)\b", description, re.I)):
                 raise ValueError
             context = stack.enter_context(_browser(urlsplit(target).hostname, headless=headless))
-            form = _open(context, provider, target, url, title, tenant, description)
+            form = _open(context, provider, target, url, title, tenant, description,
+                         allow_letter=letter_scope is not None)
             # The caller reserves the attempt immediately after entering this context.
-            if required_fields and not required_fields <= set(_field_map(provider, form._names).values()):
-                raise ValueError
+            if required_fields or letter_scope is not None:
+                fields = _field_map(provider, form._names, allow_letter=letter_scope is not None)
+                if not required_fields <= set(fields.values()):
+                    raise ValueError
+                if letter_scope is not None:
+                    form._preflight(letter_scope, fields)
         except Exception:
             raise ValueError(_STOP) from None
         yield form

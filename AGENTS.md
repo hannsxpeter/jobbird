@@ -72,7 +72,10 @@ searches or schedules. Test Hunter with fictional, mocked calls only.
 - Keep the [resume builder](docs/resume-builder.md) offline and read-only
   by default. Only the local `resume --out` option may save a new draft
   from this workflow. Keep MCP review inline. A draft never changes an
-  approved application file, profile or plan.
+  approved application file, profile or plan. Only a separate interactive
+  Autopilot tailoring grant can authorize per-job derivatives in memory.
+  Keep applicant claims tied to the approved master and check the selected
+  file and verified posting before dispatch. Test with fictional data only.
 - Practice and pipeline reports are offline and read-only. Never count
   emailed CVs as confirmed applications. Skill trends cannot change fit
   scores or application eligibility. Keep CV comparisons local. Only

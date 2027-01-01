@@ -214,6 +214,12 @@ credentials are needed. Sign-in, interactive verification, multi-step
 forms and unsupported uploads require your attention. See [email applications](autopilot.md#apply-by-email)
 when the employer accepts a CV by email.
 
+[Autopilot tailoring](autopilot.md#tailor-each-application) can select a
+CV for any of the five supported form routes. A generated DOCX letter
+requires a dedicated compatible guest upload on Greenhouse, Ashby,
+Workable or Workday. Lever receives the CV alone. A required unsupported
+letter keeps the application on hold.
+
 For authorized operators, the [employer API adapters](assisted-apply.md#employer-integrations)
 support a limited set of Greenhouse, Ashby and Workable applications.
 [Local history](assisted-apply.md#application-log) covers all six platforms.

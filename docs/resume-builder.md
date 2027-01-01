@@ -141,6 +141,15 @@ import before making a new master.
   files, JobHawk state directories and filesystems without hard links may
   prevent a save. Avoid a folder that syncs to a cloud service.
 
+## Reuse a master in Autopilot
+
+For [hands-off applications](autopilot.md#tailor-each-application),
+approve a master DOCX with `autopilot setup --apply --tailor`.
+JobHawk uses the builder in memory for each eligible job. It can send
+the original or a reordered version and a matching letter where supported.
+The `resume --tailor` command on this page only prepares a draft.
+It never gives Autopilot permission to use or send it.
+
 ## Use the draft
 
 Use [the chat workflow](assistants.md#build-a-resume) for help rewording

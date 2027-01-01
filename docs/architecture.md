@@ -44,7 +44,11 @@ flowchart TD
   A -->|Evidence gap| E
   A --> M["Manual review or hold"]
   Q -->|Himalayas leads| M
-  A -->|Eligible| G["Check consent and history"]
+  A -->|Fixed documents| G["Check consent and history"]
+  A -->|Tailoring approved| T["Compare CVs and prepare a letter"]
+  P -->|Approved source lines| T
+  T -->|Check selected files| G
+  T -->|Unresolved requirement| M
   U -->|Separate permissions| G
   LOG["Opted-in Markdown application log"] -->|Import| DB["Application ledger"]
   TIMER["Authorized inbox schedule"] --> MAIL["Gmail or Outlook through the assistant"]
@@ -272,6 +276,13 @@ an approved plan or calls a provider. MCP accepts supplied text only.
 3. [Suitability](../jobhawk/suitability.py) and [ATS checks](../jobhawk/ats.py)
    compare the posting to the CV. A blocking gap holds the application.
    New facts can explain a gap. Changing the authorized document requires setup.
+   With [separate permission](autopilot.md#tailor-each-application),
+   [tailoring](../jobhawk/tailor.py) uses the matching Profile DNA and
+   verified description to rank examples within a job. The approved master
+   supplies the facts. The selected CV, posting text and optional letter
+   travel together in memory. Delivery rechecks the posting and the master.
+   [Offline tests](../tests/test_tailored_journey.py) inspect the actual
+   multipart uploads and the email connector payload.
 4. [Autopilot](../jobhawk/pilot.py) runs the approved search, then checks the
    plan, role, location, route and application log. [The engine](../jobhawk/engine.py)
    reserves a durable shared slot before any employer action. The
@@ -279,7 +290,7 @@ an approved plan or calls a provider. MCP accepts supplied text only.
    and the listing for [Lever](../jobhawk/lever.py) or the other
    [hosted forms](../jobhawk/hosted.py). An exact mail rule can select
    [CV delivery](../jobhawk/mailapply.py) or text-only outreach instead.
-   For new guest routes and CV emails, final dispatch shares a lock
+   For tailored Lever submissions, guest forms and CV emails, final dispatch shares a lock
    with plan changes and cancellation. A send receipt and a confirmed
    form submission have distinct outcomes.
 5. [Reports](../jobhawk/reports.py) export the local record before optional

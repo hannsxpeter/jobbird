@@ -160,6 +160,16 @@ explain these choices separately from discovery.
   match the approved account. Enter skips either optional lookup.
   Old permissions never authorize new queries or providers.
 
+For [per-job tailoring](https://github.com/hannsxpeter/jobhawk/blob/main/docs/autopilot.md#tailor-each-application),
+explain `autopilot setup --apply --tailor` or `"tailor": true` on a plan
+track. Only the applicant can approve `TAILOR` and start the runner.
+Profile DNA ranks evidence from that track's approved CV. The runner
+checks the selected file for ATS readiness. A compatible guest form
+may take a generated letter. Lever takes the CV alone. Only an approved
+CV email rule with the entire body `{{cover_letter}}` uses generated
+text. Keep saved answers, research, other profiles and draft exports
+separate. Never authorize a new version, run setup or submit from chat.
+
 Explain the separate choices for supported applicant forms, emailed CVs,
 cold pitches, text-only outreach, both kinds of company research, report
 email and Google Sheets. A computer must keep running.

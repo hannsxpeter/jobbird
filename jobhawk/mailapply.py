@@ -12,8 +12,28 @@ _FIELDS = ("provider", "company", "title", "to", "subject", "body", "kind")
 _PERSONAL = frozenset("gmail.com googlemail.com yahoo.com hotmail.com outlook.com live.com msn.com "
                       "icloud.com me.com aol.com proton.me protonmail.com gmx.com mail.com".split())
 _KINDS = {"application": "Email application with CV", "cold": "Cold email with CV"}
+_LETTER = "{{cover_letter}}"
 _HELD = "Check the verified posting, contact rules, approved CV and local history."
 _UNKNOWN = "Check Sent and the employer's records. No automatic retry."
+
+
+def _tailored(track):
+    grant = track.get("tailor")
+    return type(grant) is str and grant == "dna-v1"
+
+
+def _proposed(track):
+    # Setup discloses the proposed grant before the plan can be enabled.
+    return track.get("tailor") is True or _tailored(track)
+
+
+def _check_message(item, allow_letter):
+    for field in ("title", "subject", "body"):
+        value = item[field]
+        if field == "body" and allow_letter and value == _LETTER:
+            continue
+        if "{{" in value or "}}" in value:
+            raise ValueError("Use the cover letter token only as the entire body on a tailored track.")
 
 
 def _work_address(mail, to):
@@ -53,6 +73,7 @@ def enroll(rules, plan):
         if type(item["body"]) is not str:
             raise ValueError
         plans._line(item["body"].replace("\n", " "), 2000)
+        _check_message(item, _proposed(track))
         scope = provider, company.casefold(), title.casefold()
         recipient = item["to"].casefold()
         if scope in scopes or recipient in recipients:
@@ -63,15 +84,28 @@ def enroll(rules, plan):
 
 
 def confirm(plan, ask):
+    tailored = {t["title"] for t in plan["tracks"] if _proposed(t)}
     for kind, prompt in (("application", "EMAIL APPLICATION"), ("cold", "COLD EMAIL")):
         rules = [a for a in plan.get("email_applications", ()) if a["kind"] == kind]
         if not rules:
             continue
         print(_KINDS[kind] + ". Verify each work address and permission to contact the employer.")
         mail = plan["mail"]
-        print(f"Use Composio {mail['service']} account {mail['account']} to send each exact message and "
-              "matching pinned CV once, for any verified opening on the listed board with the approved title and location. "
-              "This replaces the form. No letter or follow-up.")
+        if any(a["title"] in tailored for a in rules):
+            print(f"Use Composio {mail['service']} account {mail['account']} once per approved rule for a verified "
+                  "opening on the listed board with the approved title and location. This replaces the form. "
+                  "No follow-up.")
+            print("Tailored tracks may send the pinned CV or a version tailored locally to the posting. "
+                  "Other tracks send the pinned CV. Only one CV is attached. Saved letters stay local.")
+            if any(a["body"] == _LETTER for a in rules):
+                print("Only a body of {{cover_letter}} authorizes a generated plain-text cover letter "
+                      "in the email body. Other bodies and all subjects stay exactly as approved.")
+            else:
+                print("Send each exact approved subject and body. No generated cover letter.")
+        else:
+            print(f"Use Composio {mail['service']} account {mail['account']} to send each exact message and "
+                  "matching pinned CV once, for any verified opening on the listed board with the approved title "
+                  "and location. This replaces the form. No letter or follow-up.")
         if kind == "cold":
             print("These are speculative pitches without an employer request for email applications.")
         else:
@@ -98,7 +132,8 @@ def report_track(track):
 # Accept one simple standalone CV request. Examine everything else for competing
 # directions, including those in another sentence. Never extract a destination.
 _REQUEST = (r"(?:^|(?<=[.!?]) )(?:(?:how )?to apply[:,]? )?(?:please )?"
-            r"(?:e-?mail|send|submit) (?:(?:a|your) )?(?:cv|r[ée]sum[ée]|curriculum vitae) "
+            r"(?:(?P<letter>email your cv and a cover letter in the email body)|"
+            r"(?:e-?mail|send|submit) (?:(?:a|your) )?(?:cv|r[ée]sum[ée]|curriculum vitae)) "
             r"to {address}(?:[.!](?= |$)|$)")
 _OTHER = re.compile(
     r"[@?]|https?://|www\.|\b(?:apply|applying|applications?|submi\w*|forms?|online|portal|website|"
@@ -118,7 +153,7 @@ _OTHER = re.compile(
     r"never|avoid|refrain|ignore|disregard|example|if asked)\b", re.I)
 
 
-def _instructions(description, action):
+def _instructions(description, action, track):
     if type(description) is not str or not 1 <= len(description) <= 100000:
         return False
     text = " ".join(description.split())
@@ -126,10 +161,17 @@ def _instructions(description, action):
         return False
     if action["kind"] == "application":
         request = _REQUEST.format(address=re.escape(action["to"]))
-        text, count = re.subn(request, " ", text, count=1, flags=re.I | re.ASCII)
-        if count != 1:
+        match = re.search(request, text, flags=re.I | re.ASCII)
+        if not match or (match["letter"] and not (_tailored(track) and action["body"] == _LETTER)):
             return False
+        text = text[:match.start()] + " " + text[match.end():]
     return action["kind"] in _KINDS and not _OTHER.search(text)
+
+
+def _matches_title(title, track):
+    if _tailored(track):
+        return title == track["title"]
+    return title.casefold() == track["title"].casefold()
 
 
 def _ready(action, decision, screen, parsing):
@@ -157,10 +199,10 @@ def prepare(rules, track, jobs, rows, evidence):
         row["approach"] = _KINDS[action["kind"]]
         if (row["status"] not in ("recommended", "manual")
                 or job["provider"] != info["provider"] or info["url"] != job["url"]
-                or job["title"].casefold() != track["title"].casefold() or job["location"] != track["location"]
+                or not _matches_title(job["title"], track) or job["location"] != track["location"]
                 or row["ats"]["status"] not in ("ready", "review")
                 or not _ready(action, job["decision"], job["suitability"], job["ats"])
-                or not _instructions(descriptions.get(job["url"]), action)):
+                or not _instructions(descriptions.get(job["url"]), action, track)):
             row.update(status="held", next_step=_HELD)
             continue
         row.update(status="recommended", next_step="Recheck the posting and approved email route before sending.")
@@ -168,7 +210,43 @@ def prepare(rules, track, jobs, rows, evidence):
     return approved
 
 
-def send(row, info, action, plan, track, text, attachment, *, active, guard, folder, ticket, due):
+def _eligible(action, job, text, attachment, *, selected=False):
+    # A ready file assessment checks the selected DOCX against its extracted text.
+    # The original pin retains its existing review allowance.
+    parsing = ats.assess(text, job.description, attachment=attachment)
+    if selected and parsing["status"] != "ready":
+        return False
+    decision = priority.evaluate(fit.profile(text), job.title, job.description, provider=action["provider"],
+                                 status="open", location=job.location)
+    if action["provider"] == "workday":
+        platforms.verified_workday(decision, job.description)
+    return _ready(action, decision, suitability.assess(text, job.title, job.description), parsing)
+
+
+def _selected(package, action, job, text, attachment):
+    if (type(package.description) is not str or package.description != job.description
+            or package.variant not in ("original", "tailored")
+            or type(package.ats) is not dict or package.ats["status"] != "ready" or package.ats.get("missing")
+            or type(package.suitability) is not dict or package.suitability["ready"] is not True
+            or package.suitability.get("gaps")):
+        raise ValueError
+    selected, file = package.text, package.attachment
+    if type(selected) is not str or type(file) is not dict or file.keys() != {"name", "mimeType", "buffer"}:
+        raise ValueError
+    file = file.copy()
+    if (type(file["buffer"]) is not bytes
+            or (package.variant == "original" and (selected != text or file["buffer"] != attachment["buffer"]))
+            or not _eligible(action, job, selected, file, selected=True)):
+        raise ValueError
+    body = action["body"]
+    if body == _LETTER:
+        body = package.body
+        if type(body) is not str or not 1 <= len(body) <= 65536 or not body.strip() or _LETTER in body:
+            raise ValueError
+    return body, file
+
+
+def send(row, info, action, plan, track, text, attachment, *, active, guard, folder, ticket, due, package=None):
     """Recheck the public vacancy. Serialize the final pin check, journal claim and exchange with stop."""
     from . import plans
 
@@ -201,28 +279,33 @@ def send(row, info, action, plan, track, text, attachment, *, active, guard, fol
         authorized = False
         authorized = (engine.pending(folder, ticket, recipient=action["to"]) is True
                       and ledger.reserved(history, job.url, None, reservation, email=True) is True
+                      and plans.read_cv(track) == (text, attachment)
                       and time.time() < due)
         return authorized
 
     try:
+        if (track not in plan["tracks"] or action not in plan["email_applications"]
+                or ("tailor" in track and not _tailored(track)) or _tailored(track) != (package is not None)):
+            return "held", _HELD
+        if package is not None:
+            _check_message(action, True)
         if active() is not True or engine.pending(folder, ticket, recipient=action["to"]) is not True:
             return "held", _HELD
         job = apply._verified(info)
         if (job.url != row["url"] or job.title != row["title"] or job.location != row["location"]
                 or action["provider"] != info["provider"] or action["company"] != platforms.board(info)
-                or action["title"] != track["title"] or job.title.casefold() != track["title"].casefold()
-                or job.location != track["location"] or not _instructions(job.description, action)):
+                or action["title"] != track["title"] or not _matches_title(job.title, track)
+                or job.location != track["location"] or not _instructions(job.description, action, track)
+                or not _eligible(action, job, text, attachment)):
             return "held", _HELD
-        decision = priority.evaluate(fit.profile(text), job.title, job.description, provider=info["provider"],
-                                     status="open", location=job.location)
-        if info["provider"] == "workday":
-            platforms.verified_workday(decision, job.description)
-        if (not _ready(action, decision, suitability.assess(text, job.title, job.description),
-                       ats.assess(text, job.description, attachment=attachment)) or active() is not True):
+        body, cv = action["body"], attachment
+        if package is not None:
+            body, cv = _selected(package, action, job, text, attachment)
+        if active() is not True:
             return "held", _HELD
         mail = plan["mail"]
         sent = delivery.email_application(mail["account"], mail["service"], action["to"], action["subject"],
-                                          action["body"], attachment, guard=authorize, recheck=recheck)
+                                          body, cv, guard=authorize, recheck=recheck)
         if authorized and sent is True:
             return "sent", "Mail service reported the CV email sent. Employer receipt remains unconfirmed."
     except Exception as exc:

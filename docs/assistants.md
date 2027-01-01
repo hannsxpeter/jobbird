@@ -14,7 +14,9 @@ request credentials. Keep MCP and assistant schedules read-only. The applicant
 can record external submissions using [the local log](assisted-apply.md#application-log).
 
 For continuing applications, explain [local Autopilot](autopilot.md).
-Only the applicant enables and starts it. Read a completed report when
+Explain the separate [tailoring option](autopilot.md#tailor-each-application)
+if they want a job-specific CV and cover letter. Only the applicant
+enables and starts it. Read a completed report when
 the person shares it. Separate form receipts from emailed CVs and introductions. Summarize uncertain
 attempts, missed requirements and which version of each file to use.
 The offline `profile_dna` MCP tool takes supplied `resume_text`, optional

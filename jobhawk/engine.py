@@ -14,7 +14,7 @@ import sys
 from threading import Lock
 import time
 
-from . import apply, approval, ledger, resume
+from . import apply, approval, ledger, preparation, resume
 from .platforms import BROWSER, board, enrollment
 
 
@@ -62,9 +62,35 @@ def _inputs(contacts, attachment, guest):
     return values, file
 
 
+def _selection(package, text, attachment, contacts, guest):
+    """Bind the selected inputs and copy any generated document before the first board read."""
+    description = package.description
+    if (type(description) is not str or not 0 < len(description) <= 100000 or not description.strip()
+            or type(package.text) is not str or package.text != text
+            or type(package.attachment) is not dict or package.attachment != attachment
+            or package.variant not in ("original", "tailored")
+            or type(package.ats) is not dict or package.ats.get("status") != "ready"
+            or type(package.suitability) is not dict or package.suitability.get("ready") is not True):
+        raise ValueError
+    letter, body = package.letter, package.body
+    if letter is None:
+        if body is not None:
+            raise ValueError
+        return description, None
+    _, letter = _inputs(contacts, letter, guest)
+    if (letter["mimeType"] != apply._TYPES[".docx"] or not letter["buffer"].startswith(b"PK\x03\x04")
+            or letter["name"].casefold() == attachment["name"].casefold()
+            or letter["buffer"] == attachment["buffer"]
+            or type(body) is not str or not 0 < len(body) <= resume._MAX_TEXT or not body.strip()
+            or body.casefold().split() == text.casefold().split()
+            or resume._docx(letter["buffer"]).split() != body.split()):
+        raise ValueError
+    return description, letter if guest else None
+
+
 def submit(url: str, text: str, attachment: dict, contacts: dict, *, allowed, role: str,
-           location: str, days=7, platforms=None, dispatch=None) -> tuple[str, str]:
-    """The caller owns pacing and supplies a locked dispatch(check) context for guest forms."""
+           location: str, days=7, platforms=None, dispatch=None, package=None, on_letter=None) -> tuple[str, str]:
+    """The caller supplies a locked dispatch(check) context for guest and tailored forms."""
     grant = None
     try:
         if (not _days(days) or type(text) is not str or not 0 < len(text) <= resume._MAX_TEXT
@@ -74,15 +100,30 @@ def submit(url: str, text: str, attachment: dict, contacts: dict, *, allowed, ro
             return _HELD
         info = _target(url, platforms)
         guest = info["provider"] != "lever"
-        if guest and not callable(dispatch):
+        if (guest or package is not None) and not callable(dispatch):
             return _HELD
         contacts, attachment = _inputs(contacts, attachment, guest)
-        if guest:
+        if guest and package is None:
             from . import ats
             if ats.assess(text, attachment=attachment)["status"] == "blocked":
                 return _HELD
         if allowed() is not True:
             return "held", "The recurring authorization is not active."
+        eligibility = {}
+        description = letter = None
+        letter_required = False
+        if package is not None:
+            letter_required = getattr(package, "letter_required", False)
+            if type(letter_required) is not bool or (letter_required and (not guest or not callable(on_letter))):
+                return _HELD
+            description, letter = _selection(package, text, attachment, contacts, guest)
+            if on_letter is not None and not callable(on_letter):
+                return _HELD
+            # An optional upload control can accept a mandatory letter. A contrary
+            # instruction in the posting itself requires manual review.
+            if letter_required and (letter is None or "optional" in preparation._directions(description)):
+                return _HELD
+            eligibility = dict(selected=attachment, allow_letter=letter is not None)
         try:
             ledger.check(apply._folder(), url)
         except ledger.Blocked as exc:
@@ -94,11 +135,12 @@ def submit(url: str, text: str, attachment: dict, contacts: dict, *, allowed, ro
             if allowed() is not True:
                 return _HELD
             with redirect_stdout(StringIO()):
-                job = apply._eligible(info, text, auto=True, discovered=True)
+                job = apply._eligible(info, text, auto=True, discovered=True, **eligibility)
         if (job is None or job.url != url or job.title.casefold() != role.casefold()
-                or job.location != location):
+                or job.location != location or (package is not None and job.description != description)):
             return "held", "The public posting did not meet all authorized application requirements."
-        grant = approval._Recurring(info, job, contacts, attachment, days, allowed, guest=guest, dispatch=dispatch)
+        grant = approval._Recurring(info, job, contacts, attachment, days, allowed, guest=guest, dispatch=dispatch,
+                                    letter=letter, on_letter=on_letter, letter_required=letter_required)
         code = grant.submit()
         if grant.attempted and type(code) is int and code == 0:
             return "submitted", BROWSER[info["provider"]] + " confirmed the application."

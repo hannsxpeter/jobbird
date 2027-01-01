@@ -6,6 +6,7 @@ import re
 from secrets import token_hex
 
 from . import links
+from .approval import _RecurringPost
 
 
 _STOP = "Could not verify the Lever form. Stop and review manually."
@@ -40,6 +41,7 @@ class _Gate:
         self.attachment = None
         self.auto_parts = None
         self.still_authorized = None
+        self.release = None
         self.sent = None
         self.invalid = False
 
@@ -88,6 +90,9 @@ class _Gate:
                         and (upload := self._upload(request))):
                     self.ticket = None
                     self.require_authorization()
+                    if isinstance(self.still_authorized, _RecurringPost):
+                        if self.release.enter_context(self.still_authorized.dispatch()) is not True or self.invalid:
+                            raise ValueError(_STOP)
                     self.sent = request
                     return route.fallback(post_data=upload)
                 self.invalid = True
@@ -553,7 +558,11 @@ class LeverForm:
         gate.ticket = token_hex(24)
         gate.still_authorized = still_authorized
         try:
-            with self._page.expect_navigation(wait_until="domcontentloaded", timeout=_TIMEOUT) as nav:
+            # The checked POST enters the guard. Keep it across fallback's
+            # downstream handlers until navigation completes or times out.
+            with ExitStack() as release, self._page.expect_navigation(
+                    wait_until="domcontentloaded", timeout=_TIMEOUT) as nav:
+                gate.release = release
                 gate.require_authorization()
                 if not self._run("submit", {"state": snapshot, "ticket": gate.ticket}):
                     raise RuntimeError
@@ -573,6 +582,7 @@ class LeverForm:
         finally:
             gate.ticket = None
             gate.still_authorized = None
+            gate.release = None
 
 
 @contextmanager

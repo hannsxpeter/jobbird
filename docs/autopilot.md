@@ -86,6 +86,63 @@ a waiting result. Schedule checks every few minutes to avoid missing the
 hourly boundary. Use either this or the loop. Restart the loop after changing
 your plan. A chat-only assistant or an MCP connection cannot run this service.
 
+## Tailor each application
+
+Prefer a different resume for each job? Add `--tailor` to the form setup
+command. Start with a master CV you would be happy to send unchanged.
+Tailoring needs a DOCX with standard headings, clear dates, your name,
+email and phone near the top, and separate bullets for accomplishments.
+Keep notes out of the file. Follow [first setup](#first-setup) to install
+the browser and verification tools.
+
+Starting from a text PDF? [Create a Word copy](resume-builder.md) with
+`jobhawk resume "master.pdf" --out "master.docx"`. Check every line before
+approving the copy. JobHawk can't verify the reading order of the original
+PDF for automatic rewrites. Fixed CV plans still accept text PDFs.
+
+```sh
+jobhawk autopilot setup --cv "$HOME/Documents/master.docx" \
+  --title "Data Analyst" --location "Remote" --apply --tailor \
+  --platform lever --platform greenhouse --platform ashby \
+  --platform workable --platform workday
+```
+
+Remove any sites you don't want. Review the permissions in your own
+terminal, including `TAILOR` for that role. Then start
+`jobhawk autopilot run --loop`. This lets JobHawk send new versions
+without showing you each one first. Existing plans keep using their
+approved documents until you repeat setup. To revoke the plan, use
+`jobhawk autopilot stop`.
+
+1. **Choose evidence.** JobHawk refreshes [Profile DNA](profile-dna.md)
+   for the approved file and role. It compares the verified job description
+   with examples from your CV. For a reporting job, a bullet about building
+   sales dashboards can move above a training example from the same job.
+   Your titles, employers and results stay intact. Research, answers you
+   saved separately and other profiles can't supply new claims.
+2. **Pick a version.** JobHawk compares the original with a reordered
+   Word document. It prefers the original on a tie. The new version can
+   win when it moves stronger evidence up or fixes a supported layout
+   issue. JobHawk checks the selected file for readable text, missing
+   skills and job requirements. These local ATS checks cannot predict
+   an employer's decision.
+3. **Include a letter where it fits.** JobHawk can turn matching CV
+   examples into a short letter. Greenhouse, Ashby, Workable and Workday
+   guest forms need a compatible, clearly labeled Word file upload.
+   The Lever form route takes the CV alone. If a required letter can't
+   be prepared or delivered, the application waits for you. A saved
+   `letter` file stays for your own review.
+4. **Send once.** The ordinary eligibility, permission, hourly limit,
+   company cooldown and duplicate checks still apply. Open
+   `jobhawk autopilot report` for highlights. Use `jobhawk autopilot report --json`
+   for every job, document version and hold. Keep your master unchanged.
+   Editing it requires setup again.
+
+For [multiple roles](#multiple-roles-and-file-versions), put `"tailor": true`
+inside each track you want to tailor in your plan file. Use `--plan`
+on its own for setup. You can also tailor [applications by email](#apply-by-email)
+without enabling forms.
+
 ## Track employer replies
 
 You can keep your application log up to date even while job searches
@@ -263,9 +320,9 @@ from the directory.
   can try a verified single-page guest form. It leaves sign-in,
   verification and multi-page flows to you. [See the form rules](assisted-apply.md).
 - [Screening and ATS checks](profile-dna.md) can hold an application. A
-  keyword match is insufficient. JobHawk uses only the approved DOCX or
-  text PDF and contact fields. Cover letters are for manual follow-up.
-  Required letters, unknown questions and challenges stay manual.
+  keyword match is insufficient. By default JobHawk sends your approved
+  DOCX or text PDF and leaves letters to you. [Tailoring](#tailor-each-application)
+  needs separate approval. Unknown questions and challenges stay manual.
 - JobHawk checks for previous attempts and allows at most **one employer
   action per rolling hour**, across both applications and outreach. The
   default company cooldown is seven days. JobHawk checks board accounts
@@ -404,9 +461,14 @@ private profile notes. Neither the selection list nor the notes go into
 emailed summaries or spreadsheet rows.
 
 A version label normally shows the filename and the first ten
-characters of its SHA-256 digest. For roles with CV email rules,
-reports use `CV` or `LETTER` and the fingerprint to keep personal
-filenames private. The local JSON includes detailed gaps.
+characters of its SHA-256 digest. For roles with CV email rules or
+tailoring enabled, the report hides personal filenames. The run summary
+identifies the master. The local digest shows selected versions for the
+tailored applications it lists. Check the job row in the full report
+for the selected CV and any letter used. `Cover letter.txt` identifies the plain text sent as an email
+body. Generated documents stay in memory apart from the temporary copy
+for email delivery. A fingerprint identifies a version but can't recreate
+it. The local JSON includes detailed gaps.
 
 ### Review what needs your attention
 
@@ -482,6 +544,15 @@ Run `jobhawk autopilot setup --plan "$HOME/Documents/plan.json"`
 with your private file’s location. Confirm only the routes you want,
 then start `jobhawk autopilot run --loop`.
 
+To tailor the attachment, add `"tailor": true` to the matching track.
+For tailored emails the job title must also match the approved capitalization.
+The message stays exactly as written. To use a generated letter as the
+message instead, set the entire `body` of that `email_applications` rule
+to `"{{cover_letter}}"` and approve it during setup. This works for
+applications and cold pitches with a CV. The subject, address and account
+remain fixed. Only the CV is attached. If a requested letter is unavailable,
+JobHawk holds the email. Text-only outreach has no tailoring option.
+
 - **Application** (`application`) sends the approved CV when the verified
   vacancy directs applicants to that exact address. Check any extra
   requirements yourself.
@@ -498,7 +569,7 @@ The runner takes one route. It does not follow an email with a form
 submission. A mail receipt means the connector reported a send. Check
 Sent and any employer reply before deciding what remains to do.
 JobHawk gives Composio a private temporary copy named `CV.docx` or
-`CV.pdf`. The approved document contents and embedded metadata pass
+`CV.pdf`. The selected document contents and embedded metadata pass
 through Composio and your mail provider. The application history stays
 unconfirmed because the employer has not issued a form receipt.
 

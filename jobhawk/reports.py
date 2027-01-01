@@ -51,6 +51,18 @@ def _items(values):
     return values.copy()
 
 
+def _selected_versions(raw):
+    # A fixed plan can have a filename identical to a generated version label.
+    if raw.get("selected_documents") is not True:
+        return ""
+    cv, letter = raw.get("cv", ""), raw.get("letter", "")
+    if not re.fullmatch(r"(?:Original CV|Tailored CV\.docx) \[[0-9a-f]{10}\]", cv):
+        return ""
+    if re.fullmatch(r"Cover letter\.(?:docx|txt) \[[0-9a-f]{10}\]", letter):
+        return cv + " | " + letter
+    return cv
+
+
 def _snapshot(report, *, local=False):
     if type(report) is not dict:
         raise ValueError("Expected a JobHawk report.")
@@ -67,10 +79,13 @@ def _snapshot(report, *, local=False):
         size += sum(map(len, job.values()))
         if size > 2_000_000:
             raise ValueError("Report exceeds two million characters.")
-        # Only the local digest can see this field. All spreadsheet formats
+        # Only the local digest can see these additions. All spreadsheet formats
         # and the email digest share the fixed column projection above.
-        if local is True and "salary" in raw:
-            job["salary"] = raw["salary"]
+        if local is True:
+            if "salary" in raw:
+                job["salary"] = raw["salary"]
+            if versions := _selected_versions(raw):
+                job["versions"] = versions
         jobs.append(job)
     return info, jobs
 
@@ -109,6 +124,8 @@ def _details(job):
         facts.append(_short(job["approach"], 72))
     if facts:
         lines.append(" | ".join(facts))
+    if "versions" in job:
+        lines.append("Selected | " + job["versions"])
     if job["reason"]:
         lines.append(_short(job["reason"], 105))
     step = _short(job["next_step"])

@@ -106,8 +106,8 @@ _GREENHOUSE_LABELS = {
 }
 
 
-def _greenhouse_requirements(row):
-    """Only simple identity fields and a CV can be required by both applicant routes."""
+def _greenhouse_requirements(row, *, allow_letter=False):
+    """A required letter is supported only by the enrolled guest route."""
     if (not isinstance(row, dict) or row.keys() - {
             "id", "title", "absolute_url", "location", "content", "contentPlain", "company_name",
             "questions", "location_questions", "compliance", "data_compliance", "demographic_questions",
@@ -130,7 +130,8 @@ def _greenhouse_requirements(row):
             raise ValueError
         name = fields[0].get("name")
         if (type(name) is not str or name in seen or label.lower() not in _GREENHOUSE_LABELS.get(name, ())
-                or (required and name in ("cover_letter", "phone", "location"))):
+                or (required and name in ("phone", "location"))
+                or (required and name == "cover_letter" and not allow_letter)):
             raise ValueError
         if name in ("resume", "cover_letter"):
             upload = {"name": name, "type": "input_file"}
@@ -145,15 +146,35 @@ def _greenhouse_requirements(row):
     return tuple(snapshot)
 
 
-def _verified(info, *, employer_api=False):
+def _verified(info, *, employer_api=False, allow_letter=False):
     job, row = review._public_job(info)
     if (links.identify(job.url) != info or
             (not employer_api and info["provider"] != "lever" and job.url != info["url"])):
         raise ValueError
     if not employer_api and info["provider"] == "greenhouse":
         return _GreenhousePosting(job.title, job.location, job.url, job.description, job.external_id,
-                                  _greenhouse_requirements(row))
+                                  _greenhouse_requirements(row, allow_letter=allow_letter))
     return job
+
+
+def _letter_directions(job):
+    directions = set(preparation._directions(job.description))
+    if isinstance(job, _GreenhousePosting):
+        for _, required, fields in job.requirements:
+            if fields[0][0] == "cover_letter":
+                directions.add("required" if required else "optional")
+    return directions
+
+
+def _without_letter_request(description):
+    """Separate whole, recognized upload instructions from applicant qualifications."""
+    def retain(match):
+        clause = match[0]
+        if "letter" in clause.casefold() and list(preparation._directions(clause)) == ["required"]:
+            return ""
+        return clause
+
+    return re.sub(r"[^.!;\n]+", retain, description)
 
 
 def _terminal():
@@ -333,8 +354,11 @@ def _scout(text):
                 yield info
 
 
-def _eligible(info, text, auto, discovered, *, employer_api=False):
-    job = _verified(info, employer_api=employer_api)
+def _eligible(info, text, auto, discovered, *, employer_api=False, selected=None, allow_letter=False):
+    guest = not employer_api and info["provider"] != "lever"
+    if allow_letter and not (auto and discovered and guest and selected is not None):
+        return None
+    job = _verified(info, employer_api=employer_api, allow_letter=allow_letter)
     decision = priority.evaluate(fit.profile(text), job.title, job.description, provider=info["provider"],
                                  status="open", location=job.location)
     if info["provider"] == "workday":
@@ -346,25 +370,35 @@ def _eligible(info, text, auto, discovered, *, employer_api=False):
         print("Check the employer's instructions. JobHawk could not recommend the hosted form.")
         return None
     from . import suitability, ats
+    directions = _letter_directions(job) if allow_letter else None
     screen = suitability.assess(text, job.title, job.description)
-    parsing = ats.assess(text, job.description)
+    if directions == {"required"} and not screen["ready"]:
+        # The general screen treats an explicit document requirement as an unknown qualification.
+        remaining = _without_letter_request(job.description)
+        if remaining != job.description:
+            screen = suitability.assess(text, job.title, remaining)
+    parsing = ats.assess(text, job.description, attachment=selected)
     print("Screening outlook |", screen["outlook"], "|", screen["explanation"])
     for gap in screen["gaps"]:
         print("Required check" if gap["blocking"] else "Optional", "|", gap["requirement"], "|", gap["action"])
     print("ATS terms missing |", ", ".join(parsing["missing"]) or "None detected")
     if auto:
-        if not screen["ready"] or any(gap["blocking"] for gap in screen["gaps"]) or parsing["status"] == "blocked":
+        if (not screen["ready"] or any(gap["blocking"] for gap in screen["gaps"]) or parsing["status"] == "blocked"
+                or (selected is not None and (screen["ready"] is not True or parsing["status"] != "ready"))):
             print("Held for review. Check the job requirements and evidence with profile --job.")
             return None
-        directions = set(preparation._directions(job.description))
+        if directions is None:
+            directions = set(preparation._directions(job.description))
+        supported = {"optional", "omit"} if selected is None else {"optional"}
+        if allow_letter:
+            supported.add("required")
         if _DECLARATION.search(job.description):
             print("Held for manual review. Check the declaration in the posting.")
             return None
-        guest = not employer_api and info["provider"] != "lever"
         if (decision["constraints"] != "clear" or not job.description.strip()
                 or (guest and (not job.location or len(job.description) > 100000))
                 or decision["fit"] not in (("strong",) if discovered or guest else ("strong", "moderate"))
-                or directions - {"optional", "omit"} or len(directions) > 1):
+                or directions - supported or len(directions) > 1):
             print("Held for manual review. Check fit, required documents and eligibility.")
             return None
     elif decision["constraints"] == "check":

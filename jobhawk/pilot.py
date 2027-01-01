@@ -1,7 +1,9 @@
 """Explicitly enrolled local runner. No external writes from ordinary search or MCP."""
 
+from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -12,8 +14,9 @@ import sys
 from tempfile import NamedTemporaryFile
 import time
 
-from . import (apply, ats, boards, engine, fit, hunt, ledger, mailapply, pay, plans, platforms, priority,
-               profiles, reports, research_sources, routing, storage, suitability)
+from . import (apply, approval, ats, boards, companies, engine, fit, hunt, ledger, mailapply, pay, plans,
+               platforms, preparation, priority, profiles, reports, research_sources, resume, routing, storage,
+               suitability)
 
 _NO_CONTACT = re.compile(
     r"\b(?:no|do not|don['’]t|refrain from|without|avoid|not accept|discourage|prohibit)"
@@ -27,6 +30,7 @@ _NO_CONTACT = re.compile(
     r"|\b(?:only|exclusively)\b.{0,240}\b(?:apply|accept|submit|website|portal|online|form|applications?)\b",
     re.I)
 _UNKNOWN = "Check the employer portal or Sent before taking any further action. Never retry automatically."
+_LETTER_BODY = "{{cover_letter}}"
 
 
 def _blank(mode):
@@ -38,11 +42,12 @@ def _row(job, track, file_check=None):
     decision = job["decision"]
     step = job["application"]
     skip = step["mode"] == "stop" or decision.get("priority") == "skip"
+    tailored = track.get("tailor") == plans.TAILOR
     letter = plans.version(track["letter"]) if track["letter"] else "No saved letter"
     row = dict(title=job["title"], company=job["company"], url=job["url"], location=job["location"],
                status="skipped" if skip else "manual", fit=decision["fit"], effort=decision["effort"],
                approach=decision.get("approach", decision["route"]), reason=decision["fit_reason"],
-               next_step=step["instructions"], cv=plans.version(track["cv"]), letter=letter)
+               next_step=step["instructions"], cv=plans.version(track["cv"]), letter="None" if tailored else letter)
     if decision.get("minutes"):
         row["effort"] += f" ({decision['minutes']} min)"
     if skip:
@@ -54,13 +59,14 @@ def _row(job, track, file_check=None):
           and decision["constraints"] == "clear" and decision["route"] == "form"
           and job["title"].casefold() == track["title"].casefold()):
         name = platforms.BROWSER[job["provider"]]
-        row.update(status="recommended", next_step=f"Check the {name} form for automatic eligibility. CV only.")
+        row.update(status="recommended", next_step=f"Check the {name} form for automatic eligibility."
+                   + ("" if tailored else " CV only."))
     if row["status"] == "manual":
         row["next_step"] += " Review the listed CV and include a letter only if requested."
     if job["url"].startswith("https://himalayas.app/"):
         row["approach"] = reports.HIMALAYAS
     check, parse = job["suitability"], job["ats"]
-    if file_check and file_check["status"] != "ready":
+    if file_check and file_check["status"] != "ready" and not (tailored and parse["status"] == "blocked"):
         parse = dict(parse, status=file_check["status"], fixes=file_check["fixes"] + parse["fixes"])
     row.update(suitability=check, ats=parse)
     row["fit"] += " / " + check["outlook"]
@@ -103,7 +109,105 @@ def _outreach(row, info, action, mail, text, active, guard):
     return "uncertain", _UNKNOWN
 
 
-def _actions(report, plan, track, text, attachment, active, guard, *, emails):
+def _verified_postings(jobs, evidence):
+    """Only unique, open board postings from this bounded discovery pass."""
+    if len(jobs) > 50 or len(evidence) > 50:
+        return
+    counts = Counter(job["url"] for job in jobs)
+    postings = ((body if type(body) is str else "", url) for body, url in evidence)
+    for job, body, account in companies.verified(jobs, postings):
+        if counts[job["url"]] == 1:
+            yield job, body, account
+
+
+def _guest_screen(row, text, body):
+    """Recheck a document-only hold without treating an upload as a qualification."""
+    check = row["suitability"]
+    if (row["status"] != "held" or row["ats"]["status"] not in ("ready", "review")
+            or check["ready"] is not False):
+        return None
+    blockers = [(gap["kind"], gap["requirement"]) for gap in check["gaps"] if gap["blocking"]]
+    if blockers != [suitability._REVIEW] or set(preparation._directions(body)) != {"required"}:
+        return None
+    remaining = apply._without_letter_request(body)
+    if remaining == body:
+        return None
+    screen = suitability.assess(text, row["title"], remaining)
+    if screen["ready"] is True and not any(gap["blocking"] for gap in screen["gaps"]):
+        return screen
+    return None
+
+
+def _document(file, *, original=None):
+    if (type(file) is not dict or file.keys() != {"name", "mimeType", "buffer"}
+            or type(file["buffer"]) is not bytes or not 0 < len(file["buffer"]) <= resume._MAX_FILE
+            or type(file["name"]) is not str or not file["name"].isprintable()
+            or not 1 <= len(file["name"]) <= 255 or re.search(r'[/\\"<>:|?*]', file["name"])):
+        raise ValueError
+    suffix = Path(file["name"]).suffix.lower()
+    if original is not None:
+        if file["buffer"] != original["buffer"] or file["mimeType"] != original["mimeType"]:
+            raise ValueError
+    elif suffix != ".docx":
+        raise ValueError
+    if suffix not in apply._TYPES or file["mimeType"] != apply._TYPES[suffix]:
+        raise ValueError
+
+
+def _select(row, text, attachment, track, profile, descriptions, email, *, screen_requires_letter, guest_form):
+    from . import tailor
+
+    if (track.get("tailor") != plans.TAILOR or row["title"].casefold() != track["title"].casefold()
+            or row["location"] != track["location"] or row["ats"]["status"] not in ("ready", "review")
+            or row["suitability"]["ready"] is not True):
+        raise ValueError
+    body = descriptions[row["url"]]
+    packet = tailor.select(text, attachment, track, profile, body)
+    letter_required = getattr(packet, "letter_required", False)
+    if (type(letter_required) is not bool or packet.description != body
+            or packet.variant not in ("original", "tailored")
+            or type(packet.text) is not str or not 0 < len(packet.text) <= resume._MAX_TEXT
+            or not packet.text.strip() or type(packet.ats) is not dict or type(packet.suitability) is not dict
+            or packet.ats["status"] != "ready"
+            or packet.suitability["ready"] is not True or packet.ats.get("missing")
+            or any(gap["blocking"] for gap in packet.suitability.get("gaps", ()))
+            or (email and packet.suitability.get("gaps"))):
+        raise ValueError
+    original = packet.variant == "original"
+    if original and packet.text != text:
+        raise ValueError
+    _document(packet.attachment, original=attachment if original else None)
+    required = screen_requires_letter or letter_required
+    if required or packet.letter is not None:
+        _document(packet.letter)
+    if email and email["body"] == _LETTER_BODY:
+        if type(packet.body) is not str or not 0 < len(packet.body) <= resume._MAX_TEXT or not packet.body.strip():
+            raise ValueError
+    elif required and not guest_form:
+        raise ValueError
+    return packet
+
+
+def _version(label, data):
+    return plans.version(dict(path=label, sha256=sha256(data).hexdigest()))
+
+
+def _actions(report, plan, track, text, attachment, active, guard, *, emails, profile=None, descriptions=None,
+             required_letters=()):
+    def pinned():
+        try:
+            return plans.read_cv(track) == (text, attachment)
+        except (ValueError, OSError):
+            return False
+
+    def current():
+        return pinned() and active() is True
+
+    @contextmanager
+    def pinned_guard():
+        with guard() as enabled:
+            yield enabled is True and pinned() and time.time() < report["next_check"]
+
     used = False
     enrolled = platforms.enrollment(plan.get("platforms", ["lever"])) if plan["apply"] else []
     for row in report["jobs"]:
@@ -138,6 +242,19 @@ def _actions(report, plan, track, text, attachment, active, guard, *, emails):
         if used or not active():
             row.update(status="deferred", next_step="Recheck on a later authorized run.")
             continue
+        packet = None
+        if "tailor" in track and kind != "outreach":
+            try:
+                packet = _select(row, text, attachment, track, profile, descriptions, email,
+                                 screen_requires_letter=row["url"] in required_letters,
+                                 guest_form=kind == "application" and provider != "lever")
+                if not current():
+                    raise ValueError
+            except Exception as error:
+                approval._propagate_interrupt(error)
+                row.update(status="held", reason="Could not verify the selected documents and final ATS readiness.",
+                           next_step="Review the verified posting, approved documents and tailoring settings.")
+                continue
         folder = plans.root() / "pacing"
         try:
             ticket = engine.reserve(folder, kind, row["url"], slug, recipient=recipient,
@@ -147,10 +264,25 @@ def _actions(report, plan, track, text, attachment, active, guard, *, emails):
             continue
         used = True
         interrupted = False
+        letter = None
         try:
-            if email:
-                status, reason = mailapply.send(row, info, email, plan, track, text, attachment, active=active,
-                                                guard=guard, folder=folder, ticket=ticket, due=report["next_check"])
+            options = {}
+            if packet is not None:
+                options["package"] = packet
+                label = "Original CV" if packet.variant == "original" else "Tailored CV.docx"
+                # Keep the original fit assessment. Only the final ATS status and
+                # document fingerprints belong in the report, never packet details.
+                row.update(cv=_version(label, packet.attachment["buffer"]), selected_documents=True,
+                           ats=dict(status=packet.ats["status"], fixes=[]))
+            if packet is not None and not current():
+                status, reason = "held", "Authorization or the approved documents changed."
+            elif email:
+                if packet is not None and email["body"] == _LETTER_BODY:
+                    letter = _version("Cover letter.txt", packet.body.encode())
+                status, reason = mailapply.send(row, info, email, plan, track, text, attachment,
+                                                active=current if packet is not None else active,
+                                                guard=pinned_guard if packet is not None else guard,
+                                                folder=folder, ticket=ticket, due=report["next_check"], **options)
             elif action:
                 status, reason = _outreach(row, info, action, plan["mail"], text, active, guard)
             else:
@@ -160,9 +292,11 @@ def _actions(report, plan, track, text, attachment, active, guard, *, emails):
                 if provider == "lever":
                     contacts.pop("first_name", None)
                     contacts.pop("last_name", None)
-                else:
+                if provider != "lever" or packet is not None:
+                    valid = current if packet is not None else active
+
                     def allowed(folder=folder, ticket=ticket):
-                        return engine.pending(folder, ticket) and active()
+                        return engine.pending(folder, ticket) is True and valid()
 
                     @contextmanager
                     def dispatch(check, folder=folder, ticket=ticket, due=report["next_check"]):
@@ -170,19 +304,31 @@ def _actions(report, plan, track, text, attachment, active, guard, *, emails):
                         # active() here would try to lock it a second time.
                         with guard() as enabled:
                             yield (enabled is True and engine.pending(folder, ticket) is True
-                                   and check() is True and time.time() < due)
+                                   and check() is True and (packet is None or pinned()) and time.time() < due)
 
-                status, reason = engine.submit(row["url"], text, attachment, contacts, allowed=allowed,
+                selected_text, selected_file = text, attachment
+                if packet is not None:
+                    selected_text, selected_file = packet.text, packet.attachment
+
+                    def on_letter():
+                        nonlocal letter
+                        letter = _version("Cover letter.docx", packet.letter["buffer"])
+
+                    options["on_letter"] = on_letter
+                status, reason = engine.submit(row["url"], selected_text, selected_file, contacts, allowed=allowed,
                                                role=track["title"], location=track["location"], days=plan["days"],
-                                               platforms=enrolled, dispatch=dispatch)
+                                               platforms=enrolled, dispatch=dispatch, **options)
         except KeyboardInterrupt:
             interrupted = True
             status, reason = "uncertain", _UNKNOWN
         except Exception:
             status, reason = "uncertain", _UNKNOWN
         # Record the observed outcome before the interruptible pacing commit.
+        if letter and status in ("submitted", "sent", "uncertain"):
+            row["letter"] = letter
         row.update(status=status, reason=reason + " ATS " + row["ats"]["status"] + ".", next_step={
-            "submitted": "Keep the receipt. Only the CV and approved contact fields were submitted.",
+            "submitted": ("Keep the receipt for the CV, cover letter and approved contact fields." if letter else
+                          "Keep the receipt. Only the CV and approved contact fields were submitted."),
             "sent": ("Check Sent and wait for employer confirmation. Do not resubmit." if email else
                      "Check Sent. The employer may still require a separate application."),
             "held": "Review the posting and local records yourself. This attempt will not repeat.",
@@ -264,7 +410,7 @@ def once(expected=None):
     index = slot % len(tracks)
     track = working["tracks"][index]
     rules = mailapply.for_track(working, track)
-    display = mailapply.report_track(track) if rules else track
+    display = mailapply.report_track(track) if rules or "tailor" in track else track
     report = _blank("automatic" if plan["apply"] or plan["outreach"] or plan.get("email_applications") else "review")
     report["next_check"] = due
     report["target"] = track["title"]
@@ -285,6 +431,7 @@ def once(expected=None):
         _deliver(report, token, plan, active)
         raise ValueError("Check the saved report.") from None
     evidence, gaps, verified, emails = [], [], [], {}
+    descriptions, required_letters = {}, set()
     research = {}
     if "research_providers" in plan:
         research = dict(research_providers=plan["research_providers"], unavailable=[])
@@ -322,6 +469,19 @@ def once(expected=None):
         rows = [_row(job, display, file_check) for job in result["jobs"]]
         if not crawl:
             evidence = []
+        elif track.get("tailor") == plans.TAILOR:
+            by_url = {row["url"]: row for row in rows}
+            for job, body, account in _verified_postings(result["jobs"], evidence):
+                provider, url = job["provider"], job["url"]
+                descriptions[url] = body
+                # A mail rule owns its route even if mail preparation later refuses it.
+                if provider == "lever" or provider not in enrolled or (provider, account) in rules:
+                    continue
+                row = by_url[url]
+                screen = _guest_screen(row, text, body)
+                if screen is not None:
+                    row.update(_row(dict(job, suitability=screen), display, file_check))
+                    required_letters.add(url)
         emails = mailapply.prepare(rules, track, result["jobs"], rows, evidence)
         report["jobs"] = rows
         if crawl:
@@ -347,7 +507,10 @@ def once(expected=None):
     if profile["confirmed"]:
         report["recommendations"].append("Review your confirmed details for the next CV revision.")
     try:
-        _actions(report, working, track, text, attachment, active, guard, emails=emails)
+        selection = {}
+        if "tailor" in track:
+            selection = dict(profile=profile, descriptions=descriptions, required_letters=required_letters)
+        _actions(report, working, track, text, attachment, active, guard, emails=emails, **selection)
     except KeyboardInterrupt:
         report["errors"].append("Interrupted. Check the local record before taking another action.")
         _deliver(report, token, plan, active, local_only=True)
@@ -436,6 +599,8 @@ def arguments(commands):
                         "Omitting search_providers keeps Exa only")
     search_arguments(setup, search)
     setup.add_argument("--apply", action="store_true")
+    setup.add_argument("--tailor", action="store_true",
+                       help="with --apply and a DOCX master CV, review tailoring for verified openings")
     setup.add_argument("--cooldown-days", type=_days, metavar="N",
                        help="with a CV, days to wait per company after an attempt (1 to 365, default 7)")
     setup.add_argument("--platform", choices=tuple(platforms.BROWSER), action="append",
@@ -540,7 +705,7 @@ def command(args):
             reports.export(report, args.out)
         print(json.dumps(report) if args.json else reports.render(report))
         return 0
-    except storage.UpgradeRequired as exc:
+    except (storage.UpgradeRequired, plans.TailoringRequiresDocx) as exc:
         print(str(exc), file=sys.stderr)
         return 2
     except (ValueError, KeyError, IndexError, TypeError, OSError, sqlite3.Error, engine.Blocked,

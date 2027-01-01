@@ -95,6 +95,12 @@ profile. Answers for an unchanged CV can be useful in multiple roles.
 Use `--json` for the source lines, profile and detailed checks. Review
 that output before sharing it.
 
+With [Autopilot tailoring](autopilot.md#tailor-each-application), your
+role profile helps choose which evidence to lead with for each opening.
+A registered folder can contain many profiles. Registering it only updates
+local information. To use a newly recovered achievement in an application,
+add it to the master CV, check the wording and approve that file in setup.
+
 ### Refresh saved profiles
 
 If you keep a private folder of JobHawk profiles, you can update their

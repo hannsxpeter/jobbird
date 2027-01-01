@@ -16,6 +16,7 @@
       "title": "Systems Analyst",
       "location": "Remote",
       "cv": "analyst-v2.docx",
+      "tailor": false,
       "salary": {"hours_per_week": 40}
     },
     {
