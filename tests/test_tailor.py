@@ -59,7 +59,8 @@ class TailorTests(unittest.TestCase):
         self.assertEqual(packet.suitability, suitability.assess(expected, TITLE, posting))
         self.assertEqual(packet.ats["status"], "ready")
         self.assertIs(packet.suitability["ready"], True)
-        self.assertNotRegex(str((packet, packet.ats, packet.suitability)), "Robin|Pine|Master|stores|555|example.test")
+        self.assertIs(type(packet).__repr__, object.__repr__)
+        self.assertNotRegex(str((packet.ats, packet.suitability)), "Robin|Pine|Master|stores|555|example.test")
         for file in (packet.attachment, packet.letter):
             self.assertEqual(set(file), {"name", "buffer", "mimeType"})
             self.assertEqual(file["mimeType"], MIME)

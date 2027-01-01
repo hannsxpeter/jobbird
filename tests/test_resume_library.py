@@ -84,7 +84,10 @@ class ResumeLibrary(unittest.TestCase):
             text, data, _ = expected[path]
             self.assertEqual((entry.pin, entry.text), (self.pin(path), text))
             self.assertEqual(entry.attachment, dict(buffer=data, name=path.name, mimeType=MIME))
-        self.assertNotRegex(repr((pool, pool.entries)), r"source folder|Robin|Pine|stores|docx|555")
+        # A memory address can contain the same digits as the fictional phone number.
+        # Require a representation that omits every field, including paths and CV text.
+        for record in (pool, *pool.entries):
+            self.assertIs(type(record).__repr__, object.__repr__)
         self.assertEqual({p: (p.read_bytes(), p.stat().st_mtime_ns)
                           for p in self.home.rglob("*") if p.is_file()},
                          {p: row[1:] for p, row in expected.items()})
