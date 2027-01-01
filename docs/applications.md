@@ -80,6 +80,10 @@ required or adds evidence, draft it in my voice and explain what it adds.
 Flag any questions I must answer myself. Leave submission to me.
 ```
 
+To make a copy for one posting, use the [offline resume builder](resume-builder.md).
+Review which examples it selects first and what still needs evidence. Open
+the saved file before using it with `prepare`. Keep the original as your master.
+
 In a [local checkout](../README.md#run-a-local-search), use the employer
 posting URL from the shortlist, preferably `review_url`. These commands
 use illustrative paths. Replace the example URL with the employer listing.

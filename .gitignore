@@ -5,6 +5,9 @@ jobbird.toml
 *.docx
 [Rr]esume*.txt
 [Rr]esume*.md
+!docs/resume-builder.md
+[Rr]esume*.json
+[Cc][Vv]*.json
 [Cc][Vv].txt
 [Cc][Vv].md
 alerts*.json

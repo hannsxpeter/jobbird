@@ -24,6 +24,21 @@ Share the [instructions](skills/jobhawk/SKILL.md) and a copy of your resume with
 
 Without live search, paste listings for comparison. [Chat and connected JobHawk tools](docs/assistants.md) can help you decide and draft. They can't apply or turn on Autopilot.
 
+## Build a resume
+
+Keep one master resume and make a copy for each job. In chat, try asking
+
+> Use this posting to put my strongest examples first. Show what moved, flag missing evidence and ask me before adding a claim.
+
+To work privately, [try the offline builder](docs/resume-builder.md). Review a fictional example first, then save a new Word file if you like the result.
+
+```sh
+python3 -m jobhawk resume --demo --tailor
+python3 -m jobhawk resume --demo --tailor --out "example-analyst.docx"
+```
+
+You can also save a PDF, an editable master, Markdown or plain text. A new draft leaves your Autopilot settings alone.
+
 ## Run a local search
 
 Prefer to keep your resume on your computer? With Python 3.11 or later, unzip the [download](https://github.com/hannsxpeter/jobhawk/archive/refs/heads/main.zip) and open a terminal in that folder. Replace the quoted path with your own. See the [local guide](docs/local.md#try-a-search) for Windows, PDFs and an offline demo.

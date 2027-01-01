@@ -10,9 +10,9 @@ def make_server(config: Path, resume_path: Path | None = None, *, use_reach=Fals
     from mcp.server import MCPServer
     from mcp.server.mcpserver.exceptions import ToolError
     from pydantic import Field, StrictBool, StrictInt
-    from typing import Annotated
+    from typing import Annotated, get_args
 
-    from . import cli, research
+    from . import cli, cv_command, research
 
     def response(report, code):
         return types.CallToolResult(
@@ -25,7 +25,15 @@ def make_server(config: Path, resume_path: Path | None = None, *, use_reach=Fals
         async def call_tool(self, name, arguments, context=None):
             # Check the original arguments before the SDK decodes JSON strings
             # into arrays or drops unknown fields. Keep validation errors local.
-            if name == "practice_interview":
+            if name == "review_resume":
+                mode = "resume"
+                valid = (type(arguments) is dict
+                         and arguments.keys() <= {"resume_text", "job_text", "tailor", "first", "style"}
+                         and type(arguments.get("tailor", False)) is bool
+                         and ("first" not in arguments or arguments["first"] in get_args(cv_command.First))
+                         and arguments.get("style", "classic") in get_args(cv_command.Style)
+                         and all(type(value) is str for key, value in arguments.items() if key != "tailor"))
+            elif name == "practice_interview":
                 mode = "practice"
                 valid = arguments.keys() <= {"resume_text", "title", "job_text", "minutes"}
             elif name == "review_pipeline":
@@ -60,6 +68,8 @@ def make_server(config: Path, resume_path: Path | None = None, *, use_reach=Fals
         report = {}
         if mode == "autoresearch":
             code = research.command(report.update, **kwargs)
+        elif mode == "resume":
+            code = cv_command.command(report.update, **kwargs)
         elif mode in ("practice", "pipeline"):
             code = cli.guidance_command(mode, report.update, **kwargs)
         elif mode == "scout":
@@ -183,6 +193,20 @@ def make_server(config: Path, resume_path: Path | None = None, *, use_reach=Fals
     def demo_jobs() -> types.CallToolResult:
         """Show a fictional sample shortlist offline. No network or history changes."""
         return result("demo")
+
+    @server.tool(annotations=types.ToolAnnotations(readOnlyHint=True, openWorldHint=False))
+    def review_resume(
+        resume_text: Annotated[str, Field(min_length=1, max_length=100000)],
+        job_text: Annotated[str, Field(min_length=1, max_length=100000)] | None = None,
+        first: cv_command.First | None = None,
+        style: cv_command.Style = "classic",
+        tailor: StrictBool = False,
+    ) -> types.CallToolResult:
+        """Review redacted inline resume text offline. Include redacted posting text to tailor.
+        Return guidance only. No paths, startup resume, history or saved files.
+        """
+        return result("resume", resume_text=resume_text, job_text=job_text, first=first,
+                      style=style, tailor=tailor)
 
     @server.tool()
     def practice_interview(

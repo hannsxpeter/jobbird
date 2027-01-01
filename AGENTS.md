@@ -69,6 +69,10 @@ searches or schedules. Test Hunter with fictional, mocked calls only.
   Only the applicant workflow can verify a canonical public Workday job
   on an approved tenant or access a supported hosted form. Mock network
   access in tests. Keep profiles, history and actual search results out of commits.
+- Keep the [resume builder](docs/resume-builder.md) offline and read-only
+  by default. Only the local `resume --out` option may save a new draft
+  from this workflow. Keep MCP review inline. A draft never changes an
+  approved application file, profile or plan.
 - Practice and pipeline reports are offline and read-only. Never count
   emailed CVs as confirmed applications. Skill trends cannot change fit
   scores or application eligibility. Keep CV comparisons local. Only
@@ -83,6 +87,7 @@ searches or schedules. Test Hunter with fictional, mocked calls only.
 ```sh
 python3 -m unittest discover -s tests -v
 python3 -m jobhawk demo --json
+python3 -m jobhawk resume --demo --tailor --json
 python3 -m jobhawk practice --demo --json
 python3 -m jobhawk pipeline --demo --json
 python3 -m jobhawk autopilot demo --json
@@ -96,10 +101,11 @@ python3 -m jobhawk hunter pattern --demo --json
 Run in a fresh Python 3.11+ virtual environment from the project root.
 
 ```sh
-python -m pip install '.[mcp,pdf,apply,crawl]'
+python -m pip install '.[mcp,pdf,apply,crawl,builder]'
 python -m playwright install chromium --only-shell
 python -m unittest discover -s tests -v
 jobhawk demo --json
+jobhawk resume --demo --tailor --json
 jobhawk practice --demo --json
 jobhawk pipeline --demo --json
 jobhawk autopilot demo --json

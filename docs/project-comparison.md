@@ -24,7 +24,36 @@ what happens after applying.
 | [FreeHire's career index](https://github.com/strelov1/freehire/blob/62a90dcd71d50eadd487fd66126916bebcbf1dad/internal/api/handler/search.go) and [JobSpy's filters](https://github.com/speedyapply/JobSpy/blob/c3faa19e3cfbf509b623e15f0add276a36986822/jobspy/__init__.py#L63-L87) | [Choose extra sources](platforms.md#check-recent-listings), filter listings by age and rank them locally. Each lead retains its source and link. | One batch per selected provider. The applicant checks that a job is still open. Neither FreeHire nor JobSpy runs inside JobHawk. |
 | Repeating sections in [FormFilla](https://github.com/AhmadHassan-BTed/FormFilla) and multiple pages in [Workday Autofill](https://github.com/HarshadLambate/workday-autofill) | [Review questions by page and entry](review.md#read-a-form-offline), including repeated positions or degrees, changed fields and missing answers. | The checklist works from supplied information. The applicant handles ambiguous answers, consent, sign-in and complex pages. |
 | [AIHawk](https://github.com/feder-cr/Jobs_Applier_AI_Agent) links an application to a resume version in its [sender](https://github.com/feder-cr/Jobs_Applier_AI_Agent/blob/a0ed6e1d30ec79c73b411659baf17ccd4a1dc3c7/crates/server/src/applications/send.rs#L25-L54). | [Compare a local CV](next-steps.md#check-the-cv-version) with the version listed for a reported attempt. Check changed files before applying elsewhere. | A short version label can help identify a file. It cannot prove an employer received it. AIHawk's separate submission service is outside this project. |
-| Longer-term tracking in [Career Ops](https://github.com/career-ops-hq/career-ops) and [AI Job Search](https://github.com/ai-job-search-dev/ai-job-search) | [Save anonymous stage changes](next-steps.md#keep-a-private-timeline), count outcomes by route and see upcoming checks. | No automatic mailbox reconciliation, follow-up messages or hiring predictions. A person records the outcome. |
+| Longer-term tracking in [Career Ops](https://github.com/career-ops-hq/career-ops) and [AI Job Search](https://github.com/ai-job-search-dev/ai-job-search) | [Save anonymous stage changes](next-steps.md#keep-a-private-timeline), count outcomes by route and see upcoming checks. | The timeline stays manual. A separate [Autopilot inbox check](autopilot.md#track-employer-replies) can update the connected application log and ledger. |
+
+## Resume builders
+
+Before this change, JobHawk could check a CV against a posting, ask for
+missing facts and append approved answers to a Word draft. Someone with
+a good CV still had to rearrange the evidence, rebuild each version and
+check the result. The [resume builder](resume-builder.md) connects those
+steps. We used the [resume builder](https://github.com/topics/resume-builder),
+[resume maker](https://github.com/topics/resume-maker),
+[online builders](https://github.com/topics/online-resume-builder) and
+[LaTeX builders](https://github.com/topics/latex-resume-builder) directories
+to compare the following workflows.
+
+| Project | Strength we studied | What JobHawk uses |
+| --- | --- | --- |
+| [Reactive Resume](https://github.com/reactive-resume/reactive-resume) | Visual editing, reversible versions, application tracking and [PDF character checks](https://github.com/reactive-resume/reactive-resume/blob/d7c902319476e79859281678d5dfef2f4325ede7/apps/web/src/features/resume/export/render.ts). | Keep a master copy, show the proposed moves before writing, identify the exported file and check its text. The applicant chooses which file to use. |
+| [RenderCV](https://github.com/rendercv/rendercv) | [Validated sections](https://github.com/rendercv/rendercv/blob/d7414127c931a3b6095017bcf95e44d0e61798bd/src/rendercv/schema/models/cv/cv.py) and a design independent of the content. | Edit the same structured source across roles and switch spacing without changing facts. JobHawk uses its own small JSON format. |
+| [OpenResume](https://github.com/xitanggg/open-resume) | A local [PDF parser](https://github.com/xitanggg/open-resume/blob/4f8255a2c763479837f69f1dccf2a3338730cd79/src/app/lib/parse-resume-from-pdf/index.ts) groups text into lines and sections. | Show what survived extraction from the original. Check the generated Word or PDF text against the intended order. |
+| [sadanandpai/resume-builder](https://github.com/sadanandpai/resume-builder/blob/a056c1757cdd04104adb17a84493528060b3f254/USER_GUIDE.md) | Quick template selection and [editable imports](https://github.com/sadanandpai/resume-builder/blob/a056c1757cdd04104adb17a84493528060b3f254/src/modules/builder/nav-bar/normalizeImportedResume.ts). | Offer a compact layout and make it easy to reopen a draft. Keep all content even when it takes a second page. |
+| [ResumeSkills](https://github.com/Paramchoudhary/ResumeSkills) | Separate prompts for bullet writing, evidence, tailoring and [managing versions](https://github.com/Paramchoudhary/ResumeSkills/blob/74ae19e7c62b0516d1c298328e5544976c12da5d/skills/resume-version-manager/SKILL.md). | Show which source lines might support a requirement, ask about unclear outcomes and leave unsupported claims out. |
+| [YAMLResume](https://github.com/yamlresume/yamlresume) and [EasyLaTeXResume](https://github.com/aniketbankapur02/LaTeX-Resume-Builder) | Consistent typesetting across versions and a choice of layouts. | One document supplies every output. Neither a TeX installation nor a hosted editor is needed. |
+| [CVAurum](https://github.com/akhil-dara/CVAurum) and [SimpleResu.me](https://github.com/vydyas/Free-Resume-Builder-Simple-Resume) | Switching between the document, layout options and parsing checks. | Compare source and draft checks, then inspect the actual file. A successful text check cannot establish how an employer will rank someone. |
+
+JobHawk leaves free-form editing to your preferred editor or assistant.
+The local builder supports two single-column designs. It does not include
+a drag-and-drop editor, shared public links, OCR, automatic cloud backups
+or imports of other builders' proprietary formats. We examined source
+and documentation. We did not measure hiring outcomes or copy builder
+code, templates or agent instructions.
 
 ## What remains open
 

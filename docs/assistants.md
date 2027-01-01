@@ -242,6 +242,28 @@ directly if local MCP is unavailable. Use `inspect_job` for public ATS
 listings, form questions and resume terms. In web chat, follow the same
 procedure in the portable skill with public search or supplied text.
 
+## Build a resume
+
+Give the assistant a redacted master and, if available, the job posting.
+For example, ask it to make a version for an analyst job, explain the
+changes and flag anything that needs your confirmation. Without a tool,
+the assistant can put the draft in chat. Check it against your original.
+
+With MCP, `review_resume` takes `resume_text` and optional `job_text`,
+`tailor`, `first` and `style`. It ignores startup files, accepts no paths
+or save requests and returns review guidance. Your chat provider can see
+the text you supply. Use the [local builder](resume-builder.md) to keep
+your full details on your computer and save the actual file.
+
+```json
+{
+  "resume_text": "Analyst\nExperience\nReporting team\n- Trained six colleagues.\n- Wrote SQL queries to flag duplicate orders.",
+  "job_text": "Use SQL to check customer orders.",
+  "tailor": true,
+  "style": "classic"
+}
+```
+
 ## Prepare an application
 
 For a selected role, call `prepare_application` with the public employer

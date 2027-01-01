@@ -16,6 +16,7 @@ from . import resume, review, routing, search, shortlist, storage, watch
 
 _DEFAULT_LIMIT = object()
 _GUIDANCE_ERRORS = {
+    "resume": "Check the resume, posting, section and style. Tailoring requires a posting.",
     "practice": "Check the resume, title, posting and duration. Use 10, 20 or 45 minutes.",
     "pipeline": "Check the pipeline records and dates. Use YYYY-MM-DD for dates.",
     "feeds": "Check the resume, selected sources, age and result limit.",
@@ -75,8 +76,9 @@ def _arguments(argv):
 
     parser = Parser(prog="jobhawk", allow_abbrev=False)
     commands = parser.add_subparsers(dest="mode", required=True)
-    from . import feeds, pilot, timeline
+    from . import cv_command, feeds, pilot, timeline
     pilot.arguments(commands)
+    cv_command.arguments(commands)
     feeds.arguments(commands)
     timeline.arguments(commands)
     demo = commands.add_parser("demo", help="show fictional jobs offline", allow_abbrev=False)
@@ -542,9 +544,12 @@ def review_command(mode, output, *, resume_path=None, resume_text=None, url=None
 
 
 def _render(report):
-    if report["mode"] in ("practice", "pipeline"):
+    if report["mode"] in ("resume", "practice", "pipeline"):
         if report.get("errors"):
             return "\n".join(report["errors"])
+        if report["mode"] == "resume":
+            from . import cv_command
+            return cv_command.render(report)
         from . import coach, pipeline
         return (coach if report["mode"] == "practice" else pipeline).render(report)
     if report["mode"] == "autoresearch":
@@ -700,6 +705,12 @@ def main(argv=None, *, on_report=None) -> int:
         return (feeds if args.mode == "feeds" else timeline).command(args)
     if args.mode in ("linkedin-lab", "hunter"):
         return _outreach(args, on_report)
+    if args.mode == "resume":
+        from . import cv_command
+        if args.out is not None and on_report is not None:
+            return 2
+        return cv_command.command(on_report or output, source=args.source, text=args.text, demo=args.demo,
+                                  tailor=args.tailor, first=args.first, style=args.style or "classic", out=args.out)
     if args.mode == "practice":
         return guidance_command("practice", on_report or output, demo=args.demo, resume_path=args.resume,
                                 title=args.title, text_path=args.text,

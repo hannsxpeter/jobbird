@@ -1,15 +1,21 @@
 # JobHawk architecture map
 
-A CV starts two connected paths. Profile DNA helps the applicant recover
-missing examples. Search finds jobs and checks the approved version of the CV
-against each opening. The applicant controls what can leave the computer.
+Search finds openings. Profile DNA helps recover missing examples.
+The resume builder turns the applicant's own evidence into a separate
+draft for a specific role. The applicant controls which file to use
+and what can leave the computer.
 
 ```mermaid
 flowchart TD
   CV["CV or profile export"] --> P["Profile DNA by role"]
-  CV --> T["Identify search roles locally"]
-  T --> Q["Search approved sources"]
-  T --> X
+  CV --> ROLE["Identify search roles locally"]
+  ROLE --> Q["Search approved sources"]
+  ROLE --> X
+  CV --> EDIT["Offline resume review"]
+  POST["Optional supplied posting"] --> EDIT
+  W -->|Applicant chooses draft| EDIT
+  EDIT -->|Local CLI with output path| NEW["New resume file"]
+  NEW -->|Review and select separately| U
   U["Applicant setup"] -->|Choose role, files and sources| Q
   P --> X["Past employers and responsibilities"]
   U -->|Approve history sources and exact queries| X
@@ -86,6 +92,7 @@ A search, assistant prompt or MCP call cannot grant permission. One-off
 | Public LinkedIn jobs and hiring posts | `linkedin` | `linkedin_scout` |
 | Compare supplied jobs offline | `rank` | `rank_jobs` |
 | Check a link and application form | `inspect` | `inspect_job` |
+| Build a resume | `resume` | `review_resume` reviews inline text only |
 | Review application materials | `prepare` | `prepare_application` |
 | Practice for an interview | `practice` | `practice_interview` uses supplied text |
 | Review application stages | `pipeline` | `review_pipeline` uses anonymous rows |
@@ -96,6 +103,20 @@ The four MCP prompts are `application_draft`, `cold_email`, `linkedin_lab`
 and `hunter_contact`. They guide the assistant. The local commands
 `autopilot`, `linkedin-lab`, `hunter`, `apply`, `applications`, `feeds`
 and `timeline` have no MCP tool. File comparisons also stay local.
+
+## From a master CV to a job-specific draft
+
+1. [Local inputs](../jobhawk/cv_command.py) use the existing document reader
+   or a versioned JobHawk JSON file. MCP takes redacted text inline.
+2. [The builder](../jobhawk/cv.py) separates header and sections, compares
+   the posting to the applicant's words and checks the original and draft
+   with [the ATS rules](../jobhawk/ats.py). It returns a private document
+   and a separate report of line numbers, skill labels and review questions.
+   Optional tailoring moves eligible bullets within an entry.
+3. Only `resume --out` passes the document to [the exporter](../jobhawk/cv_export.py).
+   [The renderer](../jobhawk/cv_render.py) checks Word and PDF reading order
+   before the exporter creates a new file. The applicant can reopen JobHawk
+   JSON for editing or select a reviewed document for an existing workflow.
 
 ## From a shortlist to an interview
 
@@ -310,6 +331,7 @@ never combines the two directories.
 
 | Boundary | What happens |
 | --- | --- |
+| [Resume builder](resume-builder.md) | No network or history. Only a local `--out` request saves a new file containing applicant details. No approval, profile or plan changes. |
 | [Pay guidance](salary.md) | JobHawk automatically estimates a private range and suggested ask from reliable posted pay or government wage quartiles. Explicit amounts take priority. Pay preferences and suggestions stay out of remote queries, forms, email, Sheets, CSV files and workbooks. |
 | Interview practice and pipeline | The new reports are computed on demand. They write no profile, settings or application records. MCP accepts inline inputs for these tools. The chat host can retain what it receives. |
 | Optional listings | [Feeds](../jobhawk/feeds.py) fetches one batch per selected provider. Role matching and age filters run locally. No feed request carries a CV, a role or personal details. |

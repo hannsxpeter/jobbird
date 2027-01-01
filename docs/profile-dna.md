@@ -80,6 +80,11 @@ On the next due search, JobHawk evaluates live openings again. A hold before
 reservation can clear if the evidence now fits. A recorded attempt is never
 retried automatically.
 
+After checking the draft, use the [resume builder](resume-builder.md)
+to reorder examples for a job, compare ATS checks and export a separate
+version. Confirm that every example sits under the right employer.
+Selecting a new version in Autopilot is a separate decision.
+
 ## What happens in the background
 
 Autopilot builds profiles at setup and refreshes the selected role during

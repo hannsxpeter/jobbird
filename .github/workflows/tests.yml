@@ -32,10 +32,11 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
-      - run: python -m pip install '.[mcp,pdf,apply,crawl]'
+      - run: python -m pip install '.[mcp,pdf,apply,crawl,builder]'
       - run: python -m playwright install chromium --only-shell
       - run: python -m unittest discover -s tests -v
       - run: jobhawk demo --json
+      - run: jobhawk resume --demo --tailor --json
       - run: jobhawk autopilot demo --json
       - run: jobhawk profile --help
       - run: jobhawk autoresearch --demo --json

@@ -36,6 +36,8 @@ account setup in JobHawk.
 
 ## After your shortlist
 
+- [Build a resume](resume-builder.md) from one master, prioritize examples for a job and save a copy locally.
+
 - [Try interview practice, review a CV version or check upcoming dates](next-steps.md).
 - [Keep a private timeline](next-steps.md#keep-a-private-timeline) of applications, interviews and offers.
 - [How JobHawk compares with other projects](project-comparison.md) separates the ideas in this release from possible improvements.

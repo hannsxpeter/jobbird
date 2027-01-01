@@ -147,6 +147,57 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(report["experiment"], result.structured_content["experiment"])
         self.assertEqual(providers[-1].call_args_list, [call("Data Analyst", k) for k in ("job", "post", "web")] * 2)
 
+    async def test_review_resume_is_inline_only_and_preserves_arguments(self):
+        from unittest.mock import patch
+        import jobhawk
+        from jobhawk import cli
+        from jobhawk.mcp import make_server
+
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        server = make_server(root / "private.toml", root / "private_cv.txt")
+        core = self.enterContext(patch.object(jobhawk, "cv", create=True))
+        exporter = self.enterContext(patch.object(jobhawk, "cv_export", create=True))
+        report = {"mode": "resume", "errors": [], "style": "classic", "source_ats": {}, "ats": {}}
+        for target in ("jobhawk.config.load", "jobhawk.resume.read_document", "jobhawk.cli._guidance_text",
+                       "pathlib.Path.home", "sqlite3.connect", "socket.getaddrinfo", "socket.socket.connect"):
+            self.enterContext(patch(target, side_effect=AssertionError(target)))
+        text = "Data Analyst\nExperience\n- Built private_reports."
+        job = "SQL for private_project"
+        async with asyncio.timeout(10):
+            for options in ({}, {"style": "compact", "first": "projects", "job_text": job, "tailor": True}):
+                expected = dict(report, style=options.get("style", "classic"))
+                core.build.return_value = {"header": ["private_name"]}, expected
+                reply = await server.call_tool("review_resume", dict(options, resume_text=text))
+                self.assertFalse(reply.is_error)
+                self.assertEqual(reply.structured_content, expected)
+                self.assertEqual(json.loads(reply.content[0].text), expected)
+                core.build.assert_called_with(text, options.get("job_text", ""), style=expected["style"],
+                                              tailor=bool(options), first=options.get("first"), attachment=None)
+            core.build.reset_mock()
+            invalid = [{}, {"resume_text": None}, {"resume_text": ["private_text"]}, {"resume_text": " "},
+                       {"resume_text": "x" * 100001}, {"job_text": ""}, {"job_text": "x" * 100001},
+                       {"job_text": None}, {"first": None}, {"first": "null"}, {"first": "private_section"},
+                       {"style": "private_style"}, {"tailor": True},
+                       {"out": "private_copy.pdf"}, {"--out": "private_copy.md"}, {"out": None},
+                       {"out": {"path": "private_copy.pdf"}}, {"export": True},
+                       *({"job_text": job, "tailor": bad} for bad in (1, 0, None, "true", "false")),
+                       *({key: "private_value"} for key in ("source", "resume_path", "text_path", "demo",
+                                                           "history", "output", "attachment", "unknown"))]
+            for options in invalid:
+                args = dict({"resume_text": text}, **options) if options else {}
+                reply = await server.call_tool("review_resume", args)
+                self.assertTrue(reply.is_error)
+                self.assertEqual(reply.structured_content, cli.guidance_error("resume"))
+                self.assertEqual(json.loads(reply.content[0].text), reply.structured_content)
+            core.build.assert_not_called()
+            core.build.side_effect = ValueError("private_exception")
+            reply = await server.call_tool("review_resume", {"resume_text": text})
+            self.assertTrue(reply.is_error)
+            self.assertEqual(reply.structured_content, cli.guidance_error("resume"))
+            self.assertEqual(json.loads(reply.content[0].text), reply.structured_content)
+        exporter.export.assert_not_called()
+        self.assertEqual(list(root.iterdir()), [])
+
     async def test_stdio_tools(self):
         from mcp import ClientSession, StdioServerParameters
         from mcp.client.stdio import stdio_client
@@ -164,7 +215,19 @@ class McpTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(set(tools), {"search_jobs", "demo_jobs", "discover_jobs",
                                                   "inspect_job", "linkedin_scout", "rank_jobs", "watch_jobs", "autoresearch",
                                                   "prepare_application", "scout_jobs", "profile_dna",
-                                                  "practice_interview", "review_pipeline"})
+                                                  "practice_interview", "review_pipeline", "review_resume"})
+                    resume = tools["review_resume"]
+                    self.assertTrue(resume.annotations.read_only_hint)
+                    self.assertFalse(resume.annotations.open_world_hint)
+                    self.assertEqual(set(resume.input_schema["properties"]),
+                                     {"resume_text", "job_text", "style", "first", "tailor"})
+                    self.assertEqual(resume.input_schema["required"], ["resume_text"])
+                    self.assertEqual(resume.input_schema["properties"]["style"]["default"], "classic")
+                    self.assertIs(resume.input_schema["properties"]["tailor"]["default"], False)
+                    rejected = await client.call_tool("review_resume", {"resume_path": missing})
+                    self.assertTrue(rejected.is_error)
+                    self.assertEqual(rejected.structured_content["mode"], "resume")
+                    self.assertNotIn(missing, rejected.content[0].text)
                     practice = tools["practice_interview"].input_schema
                     self.assertEqual(set(practice["properties"]), {"resume_text", "title", "job_text", "minutes"})
                     self.assertEqual(set(practice["required"]), {"resume_text", "title", "job_text"})

@@ -113,6 +113,13 @@ an employer check. For form review, [inspect a link](review.md#inspect-a-link).
 
 ## Work offline
 
+[Build a resume](resume-builder.md) and review which examples match a job.
+Previewing works without an installation. Only `--out` creates a file.
+
+```sh
+python3 -m jobhawk resume --demo --tailor
+```
+
 JobHawk can automatically suggest a [private pay range and an amount to ask for](salary.md)
 from reliable posted pay or government wage quartiles. Your stated
 amounts take priority. The suggestion stays out of forms, email, Google
@@ -144,6 +151,10 @@ py -m venv .venv
 .venv\Scripts\python.exe -m pip install '.[pdf]'
 .venv\Scripts\jobhawk.exe scout "$HOME\Documents\resume.pdf"
 ```
+
+To create PDFs as well as read them, use `'.[builder]'` in place of
+`'.[pdf]'` in the installation command above. Word, JSON, Markdown and text
+exports work with Python alone.
 
 Other optional features have separate instructions for
 [board verification](platforms.md#verify-the-shortlist-with-crawlee),

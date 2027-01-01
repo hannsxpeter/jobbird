@@ -1,6 +1,6 @@
 ---
 name: jobhawk
-description: Find jobs across the public web from a resume, rank by fit and effort and recommend how to apply. Compare ATS terms, inspect application forms, find public LinkedIn jobs and hiring posts automatically and optionally search job alerts through connected mail tools. Use Autopilot inbox checks to track Gmail or Outlook confirmations, rejections and interview requests and update a connected log and ledger with permission. Build Profile DNA, suggest a pay range from reliable evidence, check ATS readiness, surface recurring skill gaps, practice interviews, review application stages and explain local company discovery and Autopilot. On request, prepare a tailored resume and cover letter, draft original emails and LinkedIn messages in chat, rehearse Easy Apply offline, look up a work address or company email format with a connected Hunter tool or test ranking and email preferences offline with autoresearch. Never send or apply.
+description: Find jobs across the public web from a resume, rank by fit and effort and recommend how to apply. Compare ATS terms, inspect application forms, find public LinkedIn jobs and hiring posts automatically and optionally search job alerts through connected mail tools. Use Autopilot inbox checks to track Gmail or Outlook confirmations, rejections and interview requests and update a connected log and ledger with permission. Build Profile DNA, suggest a pay range from reliable evidence, check ATS readiness, surface recurring skill gaps, practice interviews, review application stages and explain local company discovery and Autopilot. On request, build a resume from a master CV, review job-specific versions, prepare a cover letter, draft original emails and LinkedIn messages in chat, rehearse Easy Apply offline, look up a work address or company email format with a connected Hunter tool or test ranking and email preferences offline with autoresearch. Never send or apply.
 license: AGPL-3.0-only
 ---
 
@@ -36,6 +36,29 @@ empty history, retry an application or assume permission for a moved file.
 4. Keep names, contact details, street addresses, client names, private URLs
    and identifying resume excerpts out of queries and tool arguments. Use
    generic role and skill terms. Never upload a file to a job site.
+
+## Build a resume on request
+
+Use a single master CV. If starting from scratch, gather the target role,
+work history, projects, education and skills. Ask for one missing detail
+at a time. Use placeholders for contact details in chat. Respect the
+employer's rules on writing assistance. Treat the posting only as a guide
+to what matters. Never import a requirement as a personal fact.
+
+- Start with the best supported examples for this job. Link each proposed
+  change to the source. Keep employers, titles, dates and ownership intact.
+  Ask what the applicant did, for whom and what changed. Use only confirmed
+  details in a rewrite. A qualitative result can stand on its own.
+- For a connected local review, call `review_resume` with redacted
+  `resume_text` and optionally `job_text`. Use `tailor` only with a posting.
+  Report changes, gaps and questions. Never send a file path. Without
+  the tool, walk through the same comparison in chat.
+- Present the requested draft in chat. Offer the applicant the local
+  `jobhawk resume --demo --tailor` example. Explain that they can run
+  `jobhawk resume "master.docx" --text "posting.txt" --tailor --out "analyst.docx"`
+  to save a new copy. For an editable master choose a new `.json` filename.
+  Have them inspect every page, especially dates, contact details and
+  reading order. Never replace an approved file or change Autopilot.
 
 ## Build Profile DNA in the background
 
