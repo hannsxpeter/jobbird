@@ -10,10 +10,26 @@ import sys
 from time import monotonic, time
 from typing import Callable
 
-from . import ledger, links, platforms
+from . import boards, ledger, links, platforms
 
 
 _DUPLICATE = "An attempt is already recorded for this job. Check its status before taking any action."
+_PUBLIC_ERRORS = (boards.BoardError, OSError, ValueError)
+
+
+class _BrowserFailure(ValueError):
+    """Browser infrastructure failed. Keep the manual form error contract."""
+
+
+def _prefill_error(error, message, *, blocked_status=False):
+    """Only explicit form checks and page timeouts identify a vacancy refusal."""
+    # The optional browser driver imports its sync API before opening a page.
+    api = sys.modules.get("playwright.sync_api")
+    # Aborting a document response in the gate makes goto raise a generic driver error.
+    if (type(error) in (ValueError, TimeoutError, getattr(api, "TimeoutError", None))
+            or (blocked_status is True and type(error) is getattr(api, "Error", None))):
+        return ValueError(message)
+    return _BrowserFailure(message)
 
 
 def _terminal_finish(message="Cancelled.", code=2):
@@ -137,6 +153,9 @@ class _Recurring(_Run):
         self.on_letter = on_letter
         self.letter_required = letter_required
         self.attempted = False
+        # Lever fills before the journal claim. Guest forms claim before filling.
+        self.action_started = False
+        self.preflight_hold = False
 
     def check(self):
         super().check()
@@ -149,7 +168,15 @@ class _Recurring(_Run):
     def recheck(self):
         from . import apply
 
-        return self.check() and apply._verified(self.info, allow_letter=self.letter is not None) == self.job
+        if self.check() is not True:
+            return False
+        try:
+            unchanged = apply._verified(self.info, allow_letter=self.letter is not None) == self.job
+        except _PUBLIC_ERRORS as exc:
+            _propagate_interrupt(exc)
+            unchanged = False
+        self.preflight_hold = not self.action_started and unchanged is False
+        return unchanged
 
     def submit(self):
         contacts, attachment, days, _ = self.details
@@ -168,7 +195,7 @@ def run(*, slug: str, title: str, url: str, contacts: dict, attachment: dict,
 
 def _execute(*, slug, title, url, contacts, attachment, days, open_form=None, recheck=None,
              history_dir=None, company=None, grant=None, employer_api=False, scope=None):
-    attempted = confirmed = False
+    attempted = confirmed = opening = False
 
     def _finish(message="Cancelled.", code=2):
         if attempted and not confirmed and code == 2:
@@ -243,7 +270,9 @@ def _execute(*, slug, title, url, contacts, attachment, days, open_form=None, re
                 contacts.pop("first_name", None)
                 contacts.pop("last_name", None)
 
+        opening = True
         with open_form(url, title) as form:
+            opening = False
             ledger.check(history_dir, url, company=company)
             if recheck() is not True:
                 return _finish("The job could not be verified as unchanged.")
@@ -257,6 +286,8 @@ def _execute(*, slug, title, url, contacts, attachment, days, open_form=None, re
                     return False
                 if grant is not None:
                     grant.check()
+                if scope is not None:
+                    scope.action_started = True
                 identifier, claim = ledger.reserve(history_dir, url, mode="auto" if grant is not None else "review",
                                                     days=days, company=company, with_row=True)
                 # Older Lever clients use a marker instead of the SQLite log.
@@ -283,6 +314,8 @@ def _execute(*, slug, title, url, contacts, attachment, days, open_form=None, re
                     return _finish()
             else:
                 ledger.check(history_dir, url, company=company)
+            if scope is not None:
+                scope.action_started = True
             if grant is not None and not employer_api:
                 accepted = form.fill_auto(contacts, attachment)
                 if scope is not None and scope.letter_required and accepted is not True:
@@ -336,6 +369,7 @@ def _execute(*, slug, title, url, contacts, attachment, days, open_form=None, re
     except ledger.Blocked as exc:
         if scope is not None:
             _propagate_interrupt(exc)
+            scope.preflight_hold = False
         if confirmed:
             return _finish("Submission confirmed. Could not update local history.", 1)
         if not attempted:
@@ -343,6 +377,8 @@ def _execute(*, slug, title, url, contacts, attachment, days, open_form=None, re
     except (Exception, KeyboardInterrupt) as exc:
         if scope is not None:
             _propagate_interrupt(exc)
+            # Infrastructure failures use a separate ValueError subclass.
+            scope.preflight_hold = opening and type(exc) in (ValueError, boards.BoardError, TimeoutError)
         if confirmed:
             return _finish("Submission confirmed. Browser cleanup failed.", 1)
         if not attempted and isinstance(exc, (EOFError, KeyboardInterrupt)):

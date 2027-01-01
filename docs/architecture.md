@@ -71,7 +71,12 @@ flowchart TD
   G --> H["Reserve one shared hourly slot"]
   H -->|Form| L["Check guest form and receipt"]
   H -->|Mail| O["Email a CV or send a text introduction"]
+  H -->|Verified blocker before action| WAIT["Hold opening and release unused slot"]
+  WAIT -->|Next distinct eligible job| G
+  WAIT --> R
   M --> R["Local run report"]
+  R -->|Advisory timing only| HOLDS["Private hold list"]
+  HOLDS -->|Delay only on fresh discovery| A
   L --> R
   O --> R
   R --> D["Chat, CSV or Excel"]
@@ -115,8 +120,13 @@ A search, assistant prompt or MCP call cannot grant permission. One-off
 
 The four MCP prompts are `application_draft`, `cold_email`, `linkedin_lab`
 and `hunter_contact`. They guide the assistant. The local commands
-`autopilot`, `linkedin-lab`, `hunter`, `apply`, `applications`, `feeds`
+`autopilot`, `harness`, `linkedin-lab`, `hunter`, `apply`, `applications`, `feeds`
 and `timeline` have no MCP tool. File comparisons also stay local.
+
+[Harness templates](../jobhawk/harness.py) generate instructions offline.
+The [host guide](harnesses.md) links the downloadable copies. Hosts own
+their schedules. They can search with available tools or, when authorized,
+read local hold counts. The templates never grant employer actions.
 
 ## From a master CV to a job-specific draft
 
@@ -325,6 +335,13 @@ an approved plan or calls a provider. MCP accepts supplied text only.
    For tailored Lever submissions, guest forms and CV emails, final dispatch shares a lock
    with plan changes and cancellation. A send receipt and a confirmed
    form submission have distinct outcomes.
+   An explicit `PreflightHold` means the posting failed before any
+   application claim, form fill or mail handoff. The runner rechecks the
+   plan and files before releasing just the matching pending ticket
+   under the pacing lock. Ordinary holds, uncertain outcomes and
+   completed actions consume the turn. The same posting cannot run twice
+   in a pass. [Continuation tests](../tests/test_hold_journey.py) exercise
+   interrupted searches for a form and an email application.
 5. [Reports](../jobhawk/reports.py) export the local record before optional
    [Composio delivery](../jobhawk/delivery.py). A report failure cannot start
    another application. [The offline journey](../tests/test_pilot_browser.py)
@@ -332,6 +349,12 @@ an approved plan or calls a provider. MCP accepts supplied text only.
    [Guest form tests](../tests/test_guest_journey.py) check the other four
    providers through the same workflow and a second pass. [Mail tests](../tests/test_mailapply.py)
    intercept the connector and verify the exact attachment and recipient.
+
+[Holds](../jobhawk/holds.py) carry forward at most 200 job summaries in
+the latest private report for the configured plan. A timed hold can delay
+a freshly verified posting. It cannot initiate an action or override the
+pacing ledger, application log, fit or consent checks. The counts-only
+view omits titles, companies, application links and document details.
 
 ## Salary estimates
 

@@ -10,7 +10,7 @@ from secrets import token_hex
 from urllib.parse import urlsplit
 
 from . import ledger, links, resume, workable
-from .approval import _Recurring, _RecurringPost
+from .approval import _BrowserFailure, _Recurring, _RecurringPost, _prefill_error
 
 
 _STOP = "Could not verify the hosted application. Stop and review manually."
@@ -131,6 +131,7 @@ class _Gate:
         self.origin = "https://" + urlsplit(target).netloc
         self.pending = target
         self.loading = True
+        self.blocked_status = False
         self.assets = 0
         self.invalid = False
         self.ticket = None
@@ -207,6 +208,8 @@ class _Gate:
         except Exception:
             self.invalid = True
             self.session.send("Fetch.failRequest", {**args, "errorReason": "BlockedByClient"})
+            self.blocked_status = (event.get("resourceType") == "Document" and type(status) is int
+                                   and 100 <= status <= 599 and status != 200)
 
     def _upload(self, request):
         if (request.headers.keys() - _POST_HEADERS or request.headers.get("origin") != self.origin
@@ -275,6 +278,25 @@ class _Gate:
         result = self.session.send("Runtime.evaluate", {
             "contextId": self.world_id, "returnByValue": True, "timeout": _TIMEOUT,
             "expression": f"globalThis.guest.{method}({json.dumps(args)})"})
+        if method in ("init", "apply", "preflight"):
+            if (type(result) is not dict or "exceptionDetails" in result
+                    or type(result.get("result")) is not dict):
+                raise _BrowserFailure(_STOP)
+            reply = result["result"].get("value")
+            if reply == ["unsupported"]:
+                raise ValueError
+            if type(reply) is not list or len(reply) != 2 or reply[0] != "ok":
+                raise _BrowserFailure(_STOP)
+            value = reply[1]
+            if method == "init":
+                if (type(value) is not list or not 3 <= len(value) <= 7
+                        or not all(type(name) is str and name for name in value)):
+                    raise _BrowserFailure(_STOP)
+            elif value is not True:
+                raise _BrowserFailure(_STOP)
+            if self.invalid:
+                raise ValueError
+            return value
         if self.invalid or "exceptionDetails" in result:
             raise ValueError
         return result["result"].get("value")
@@ -285,7 +307,17 @@ class _Gate:
 _GUARD = r"""
 (() => {
   if (window !== top) return
-  const require = ok => { if (!ok) throw Error('Unsupported guest form') }
+  const unsupported = Error('Unsupported guest form')
+  const require = ok => { if (!ok) throw unsupported }
+  function checked(fn) {
+    return args => {
+      try { return ['ok', fn(args)] }
+      catch (error) {
+        if (error !== unsupported) throw error
+        return ['unsupported']
+      }
+    }
+  }
   const all = selector => Array.from(document.querySelectorAll(selector))
   function one(selector) {
     const matches = all(selector)
@@ -591,11 +623,11 @@ _GUARD = r"""
     return success
   }
   globalThis.guest = {
-    init(args) {
+    init: checked(args => {
       configure(args)
       return inspect(args.allowLetter)
-    },
-    apply(args) {
+    }),
+    apply: checked(args => {
       configure(args)
       structure(true)
       require(!document.querySelector('input,label,form'))
@@ -607,8 +639,8 @@ _GUARD = r"""
       opener = link
       try { link.click() } finally { opener = null }
       return true
-    },
-    preflight, fill, check,
+    }),
+    preflight: checked(preflight), fill, check,
     snapshot() {
       require(!attempted && check())
       reviewed = true
@@ -771,9 +803,18 @@ class HostedForm:
             gate.ticket = gate.authorize = None
 
 
-def _open(context, provider, target, posting, title, tenant, description, *, allow_letter=False):
-    page = context.new_page()
-    gate = _Gate(page, target)
+def _one_visible(page, selector):
+    matches = page.locator(selector)
+    if matches.count() > 1:
+        raise ValueError
+    # Wait on the document so a page rendering multiple matches never picks one.
+    page.locator(f":root:has(:is({selector}):visible)").wait_for(state="attached", timeout=_TIMEOUT)
+    if matches.count() != 1:
+        raise ValueError
+    return matches
+
+
+def _open(page, gate, provider, target, posting, title, tenant, description, *, allow_letter=False):
     response = page.goto(target, wait_until="load", timeout=_TIMEOUT)
     if not response or response.status != 200 or response.url != target:
         raise ValueError
@@ -783,8 +824,7 @@ def _open(context, provider, target, posting, title, tenant, description, *, all
     if provider == "workday":
         # Never guess a guest link or navigate directly to a workflow. The
         # public Apply control must open in place or link to this job's /apply.
-        opener = page.locator("button,a")
-        opener.wait_for(state="visible", timeout=_TIMEOUT)
+        opener = _one_visible(page, "button,a")
         next_url = target.rstrip("/") + "/apply"
         args = {**details, "target": target, "next": next_url}
         if opener.get_attribute("href", timeout=_TIMEOUT) is not None:
@@ -797,7 +837,7 @@ def _open(context, provider, target, posting, title, tenant, description, *, all
             gate.world()
         else:
             gate.run("apply", args)
-    page.locator("form").wait_for(state="visible", timeout=_TIMEOUT)
+    _one_visible(page, "form")
     gate.loading = False
     names = gate.run("init", {**details, "target": gate.target, "allowLetter": allow_letter})
     gate.guard_shadows()
@@ -827,8 +867,16 @@ def open_form(url: str, title: str, *, headless=False, description="", required_
                     r"\b(?:consent|captcha|sign in|log in|already applied|application (?:has been )?"
                     r"(?:successfully )?(?:submitted|received)|received your application)\b", description, re.I)):
                 raise ValueError
+        except Exception as exc:
+            raise _prefill_error(exc, _STOP) from None
+        try:
             context = stack.enter_context(_browser(urlsplit(target).hostname, headless=headless))
-            form = _open(context, provider, target, url, title, tenant, description,
+            page = context.new_page()
+            gate = _Gate(page, target)
+        except Exception:
+            raise _BrowserFailure(_STOP) from None
+        try:
+            form = _open(page, gate, provider, target, url, title, tenant, description,
                          allow_letter=letter_scope is not None)
             # The caller reserves the attempt immediately after entering this context.
             if required_fields or letter_scope is not None:
@@ -837,11 +885,11 @@ def open_form(url: str, title: str, *, headless=False, description="", required_
                     raise ValueError
                 if letter_scope is not None:
                     form._preflight(letter_scope, fields)
-        except Exception:
-            raise ValueError(_STOP) from None
+        except Exception as exc:
+            raise _prefill_error(exc, _STOP, blocked_status=gate.blocked_status) from None
         yield form
     finally:
         try:
             stack.close()
         except Exception:
-            raise ValueError(_STOP) from None
+            raise _BrowserFailure(_STOP) from None

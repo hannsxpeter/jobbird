@@ -205,6 +205,20 @@ jobs. Never retry an uncertain action or treat outreach as an application.
 
 ## Run on a schedule when requested
 
+Use the [assistant guide](https://github.com/hannsxpeter/jobhawk/blob/main/docs/harnesses.md)
+or `jobhawk harness` to choose the host's task or skill. A host schedule
+can search and report. Only the separately approved local Autopilot
+runner can apply on a schedule. Never start a second loop from a task.
+
+When one listing is blocked, record the blocker and keep checking the
+remaining listings. Do not cancel a recurring search over a single job.
+Report any coverage failures and flag uncertain actions for the applicant.
+The local runner may move to another job before any disclosure. Never
+manually retry a held application or clear history. For monitoring, only
+with explicit local permission, read `jobhawk autopilot holds --summary --json`
+once and report the counts. Do not share job details or infer that the
+runner is online from a saved report.
+
 For an ongoing search, use the host's scheduler if it has one. Check
 for an existing JobHawk schedule first. Set the requested cadence and time
 zone. If unspecified, use 8 AM local time daily. Confirm the next run and

@@ -22,6 +22,15 @@ class Blocked(Exception):
     """Safe to report without disclosing local details."""
 
 
+class PreflightHold(tuple):
+    """A vacancy refusal before any application claim, fill or delivery."""
+
+    __slots__ = ()
+
+    def __new__(cls, reason: str):
+        return super().__new__(cls, ("held", reason))
+
+
 _ELIGIBILITY = Lock()
 _HELD = ("held", "Could not verify the posting, authorization or application details.")
 _UNCERTAIN = ("uncertain", "Submission or local confirmation is uncertain. Do not retry.")
@@ -91,6 +100,13 @@ def _selection(package, text, attachment, contacts, guest):
 def submit(url: str, text: str, attachment: dict, contacts: dict, *, allowed, role: str,
            location: str, days=7, platforms=None, dispatch=None, package=None, on_letter=None) -> tuple[str, str]:
     """The caller supplies a locked dispatch(check) context for guest and tailored forms."""
+    def preflight_hold(check):
+        # A vacancy refusal cannot override a concurrent revocation or history failure.
+        ledger.check(apply._folder(), url)
+        if check() is True:
+            return PreflightHold("The public posting or form did not meet all authorized application requirements.")
+        return _HELD
+
     grant = None
     try:
         if (not _days(days) or type(text) is not str or not 0 < len(text) <= resume._MAX_TEXT
@@ -135,15 +151,21 @@ def submit(url: str, text: str, attachment: dict, contacts: dict, *, allowed, ro
             if allowed() is not True:
                 return _HELD
             with redirect_stdout(StringIO()):
-                job = apply._eligible(info, text, auto=True, discovered=True, **eligibility)
+                try:
+                    job = apply._eligible(info, text, auto=True, discovered=True, **eligibility)
+                except approval._PUBLIC_ERRORS as exc:
+                    approval._propagate_interrupt(exc)
+                    job = None
         if (job is None or job.url != url or job.title.casefold() != role.casefold()
                 or job.location != location or (package is not None and job.description != description)):
-            return "held", "The public posting did not meet all authorized application requirements."
+            return preflight_hold(allowed)
         grant = approval._Recurring(info, job, contacts, attachment, days, allowed, guest=guest, dispatch=dispatch,
                                     letter=letter, on_letter=on_letter, letter_required=letter_required)
         code = grant.submit()
         if grant.attempted and type(code) is int and code == 0:
             return "submitted", BROWSER[info["provider"]] + " confirmed the application."
+        if grant.preflight_hold is True and grant.action_started is False and grant.attempted is False:
+            return preflight_hold(grant.check)
     except Exception as exc:
         # Never expose board text, browser errors, local paths or callback details.
         approval._propagate_interrupt(exc)
@@ -392,7 +414,7 @@ def pending(folder, ticket, *, recipient=None):
 
 
 def finish(folder: Path, ticket: str, status: str) -> None:
-    """Finalize once. Even pre-dispatch holds consume the slot and deduplication keys."""
+    """Finalize once. All finalized outcomes consume the slot and deduplication keys."""
     if (type(ticket) is not str or not re.fullmatch("[0-9a-f]{48}", ticket)
             or type(status) is not str or status not in ("submitted", "sent", "held", "uncertain")):
         raise Blocked(_INVALID)
@@ -401,4 +423,17 @@ def finish(folder: Path, ticket: str, status: str) -> None:
             WHERE ticket=? AND status='pending'
             AND (? IN ('held', 'uncertain') OR (?='sent') = (recipient IS NOT NULL))""",
                              (now, status, ticket, status, status))
+        _require(changed.rowcount == 1)
+
+
+def release_preflight(folder: Path, ticket: str, result: PreflightHold) -> None:
+    """Undo only the matching pending reservation, under the shared writer lock."""
+    if (type(ticket) is not str or not re.fullmatch("[0-9a-f]{48}", ticket)
+            or type(result) is not PreflightHold or len(result) != 2
+            or type(result[0]) is not str or result[0] != "held"
+            or type(result[1]) is not str or not result[1].strip() or not result[1].isprintable()):
+        raise Blocked(_INVALID)
+    with _transaction(folder) as (db, _, _, _):
+        changed = db.execute("""DELETE FROM actions WHERE ticket=? AND status='pending'
+                                AND seq=(SELECT MAX(seq) FROM actions)""", (ticket,))
         _require(changed.rowcount == 1)

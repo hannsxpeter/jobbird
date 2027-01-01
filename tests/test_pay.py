@@ -413,6 +413,7 @@ class PayTests(unittest.TestCase):
             return dict(source="exa", jobs=[job], errors=[], coverage={"web": {"status": "ok"}})
 
         claim = self.enterContext(patch.object(plans, "claim", return_value=("fictional", plan, 0, 4_000_000_000)))
+        self.enterContext(patch.object(plans, "current", return_value=("fictional", None, 1, 4_000_000_000, None)))
         self.enterContext(patch.object(plans, "allowed", return_value=True))
         self.enterContext(patch.object(plans, "remember"))
         self.enterContext(patch.object(hunt, "report", side_effect=discover))

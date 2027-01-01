@@ -221,6 +221,8 @@ def render(report: dict, *, local=True) -> str:
         lines.append("Coverage | " + coverage)
         if used_himalayas(report["coverage"]):
             lines.append(HIMALAYAS)
+    if local and report.get("holds"):
+        lines.append(f"On hold | {len(report['holds'])} across recent runs | jobhawk autopilot holds")
     if local and "directory" in report:
         lines.append(directory_summary(report["directory"]))
     if local and (research := report.get("research")):

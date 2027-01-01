@@ -274,7 +274,8 @@ def _eligible(action, job, text, attachment, *, selected=False):
 
 
 def _selected(package, action, job, text, attachment, *, library=None):
-    if (type(package.description) is not str or package.description != job.description
+    description = package.description
+    if (type(description) is not str or not 0 < len(description) <= ats._MAX_POSTING or not description.strip()
             or package.variant not in ("original", "tailored")
             or type(package.ats) is not dict or package.ats["status"] != "ready" or package.ats.get("missing")
             or type(package.suitability) is not dict or package.suitability["ready"] is not True
@@ -284,6 +285,11 @@ def _selected(package, action, job, text, attachment, *, library=None):
     if type(selected) is not str or type(file) is not dict or file.keys() != {"name", "mimeType", "buffer"}:
         raise ValueError
     file = file.copy()
+    name = file["name"]
+    if (type(name) is not str or not 0 < len(name) <= 255 or not name.isprintable()
+            or re.search(r'[/\\"<>:|?*]', name) or type(file["mimeType"]) is not str
+            or file["mimeType"] != apply._TYPES.get(Path(name).suffix.lower())):
+        raise ValueError
     if library is not None:
         if (package.variant != "tailored" or file["name"] != "Resume.docx"
                 or file["mimeType"] != apply._TYPES[".docx"] or type(file["buffer"]) is not bytes
@@ -301,7 +307,7 @@ def _selected(package, action, job, text, attachment, *, library=None):
         body = package.body
         if type(body) is not str or not 1 <= len(body) <= 65536 or not body.strip() or _LETTER in body:
             raise ValueError
-    return body, file
+    return description, body, file
 
 
 def send(row, info, action, plan, track, text, attachment, *, active, guard, folder, ticket, due, package=None):
@@ -313,11 +319,20 @@ def send(row, info, action, plan, track, text, attachment, *, active, guard, fol
 
     def bound():
         return (_bound(plan, track) and action in plan["email_applications"]
-                and action["title"] == track["title"])
+                and action["title"] == track["title"] and action["provider"] == info["provider"]
+                and action["company"] == platforms.board(info) and info["url"] == row["url"])
 
     def pinned():
         plans._check_resumes(track)
         return plans.read_cv(track) == (text, attachment)
+
+    def preflight_hold():
+        # Only a public refusal before entering delivery can release a mail ticket.
+        ledger.check(apply._folder(), row["url"])
+        if (active() is True and engine.pending(folder, ticket, recipient=action["to"]) is True
+                and bound() and pinned() and time.time() < due):
+            return engine.PreflightHold(_HELD)
+        return "held", _HELD
 
     @contextmanager
     def authorize():
@@ -359,16 +374,22 @@ def send(row, info, action, plan, track, text, attachment, *, active, guard, fol
             _check_message(action, True)
         if active() is not True or engine.pending(folder, ticket, recipient=action["to"]) is not True:
             return "held", _HELD
-        job = apply._verified(info)
-        if (job.url != row["url"] or job.title != row["title"] or job.location != row["location"]
-                or action["provider"] != info["provider"] or action["company"] != platforms.board(info)
+        try:
+            job = apply._verified(info)
+        except approval._PUBLIC_ERRORS as exc:
+            approval._propagate_interrupt(exc)
+            job = None
+        if (job is None or job.url != row["url"] or job.title != row["title"] or job.location != row["location"]
                 or not _matches_title(job.title, track)
                 or job.location != track["location"] or not _instructions(job.description, action, track)
                 or not _eligible(action, job, text, attachment)):
-            return "held", _HELD
+            return preflight_hold()
         body, cv = action["body"], attachment
         if package is not None:
-            body, cv = _selected(package, action, job, text, attachment, library=track.get("resume_library"))
+            description, body, cv = _selected(package, action, job, text, attachment,
+                                              library=track.get("resume_library"))
+            if description != job.description:
+                return preflight_hold()
         if active() is not True:
             return "held", _HELD
         mail = plan["mail"]

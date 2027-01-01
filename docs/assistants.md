@@ -338,6 +338,12 @@ support can use the plain-language instructions directly.
 
 ## Repeat a search
 
+Use the [assistant setup guide](harnesses.md) for Dot, Muse, OpenClaw,
+Hermes, Claude Cowork, Claude Code, Grok Bot and Google Antigravity.
+`jobhawk harness` lists the available templates. If the user asks to
+monitor an existing local runner, see [private hold counts](harnesses.md#see-which-applications-need-help).
+An assistant schedule must never act on a held application.
+
 For a daily shortlist in chat, give a host with scheduling support the
 [skill](../skills/jobhawk/SKILL.md) and a resume it can access privately
 on each run. Specify when to check, where to show results, and any limits.

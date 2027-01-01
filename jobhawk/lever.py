@@ -6,7 +6,7 @@ import re
 from secrets import token_hex
 
 from . import links
-from .approval import _RecurringPost
+from .approval import _BrowserFailure, _RecurringPost, _prefill_error
 
 
 _STOP = "Could not verify the Lever form. Stop and review manually."
@@ -37,6 +37,7 @@ class _Gate:
         self.target = target
         self.initial = True
         self.loading = True
+        self.blocked_status = False
         self.ticket = None
         self.attachment = None
         self.auto_parts = None
@@ -120,6 +121,7 @@ class _Gate:
                 if 300 <= event.get("responseStatusCode", 0) < 400:
                     self.invalid = True
                     session.send("Fetch.failRequest", {**args, "errorReason": "BlockedByClient"})
+                    self.blocked_status = event.get("resourceType") == "Document"
                 else:
                     session.send("Fetch.continueResponse", args)
             except Exception:
@@ -135,7 +137,8 @@ class _Gate:
 _INIT = r"""
 (key => {
   if (window !== top) return
-  const require = ok => { if (!ok) throw Error('Unsupported form') }
+  const unsupported = Error('Unsupported form')
+  const require = ok => { if (!ok) throw unsupported }
   const all = selector => Array.from(document.querySelectorAll(selector))
   function one(selector) {
     const nodes = all(selector)
@@ -445,7 +448,13 @@ _INIT = r"""
       init(args) {
         target = args.target
         title = args.title
-        original = verify().form
+        try {
+          original = verify().form
+          return true
+        } catch (error) {
+          if (error !== unsupported) throw error
+          return false
+        }
       },
       fill,
       snapshot() {
@@ -505,13 +514,15 @@ class LeverForm:
         self._handle = handle
 
     def _run(self, method, args=None):
+        if self._gate.invalid:
+            raise ValueError(_STOP)
         try:
-            if not self._gate.invalid:
-                return self._handle.evaluate("(form, a) => form[a.method](a.args)",
-                                             {"method": method, "args": args})
-        except Exception:
-            pass
-        raise ValueError(_STOP) from None
+            return self._handle.evaluate("(form, a) => form[a.method](a.args)",
+                                         {"method": method, "args": args})
+        except Exception as exc:
+            if method == "init":
+                raise _prefill_error(exc, _STOP) from None
+            raise ValueError(_STOP) from None
 
     def fill(self, contacts: dict, attachment: dict):
         self._fill(contacts, attachment, auto=False)
@@ -602,18 +613,25 @@ def open_form(url: str, title: str, *, headless=False):
             page.on("framenavigated", gate.navigated)
             context.route("**/*", gate)
             gate.block_redirects(context.new_cdp_session(page))
+        except Exception:
+            raise _BrowserFailure(_STOP) from None
+        try:
             response = page.goto(gate.target, wait_until="load", timeout=_TIMEOUT)
             gate.loading = False
             if not response or response.status != 200 or gate.invalid or gate.initial:
                 raise ValueError
             handle = page.evaluate_handle("key => window.__jobhawk(key)", key)
             form = LeverForm(page, gate, handle)
-            form._run("init", {"target": gate.target, "title": title})
-        except Exception:
-            raise ValueError(_STOP) from None
+            ready = form._run("init", {"target": gate.target, "title": title})
+            if ready is False:
+                raise ValueError
+            if ready is not True:
+                raise _BrowserFailure(_STOP)
+        except Exception as exc:
+            raise _prefill_error(exc, _STOP, blocked_status=gate.blocked_status) from None
         yield form
     finally:
         try:
             stack.close()
         except Exception:
-            raise ValueError(_STOP) from None
+            raise _BrowserFailure(_STOP) from None

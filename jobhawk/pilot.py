@@ -84,10 +84,14 @@ def _row(job, track, file_check=None):
 
 
 def _outreach(row, info, action, mail, text, active, guard):
+    if info["provider"] != "lever" or active() is not True:
+        return "held", "Authorization ended."
     try:
-        if info["provider"] != "lever":
-            raise ValueError
         job = apply._verified(info)
+    except (boards.BoardError, OSError, ValueError) as error:
+        approval._propagate_interrupt(error)
+        return engine.PreflightHold("Could not verify the current public posting.")
+    try:
         decision = priority.evaluate(fit.profile(text), job.title, job.description, provider="lever",
                                      status="open", location=job.location)
         # Scope restrictions to their own sentence. Keep dots inside URLs intact.
@@ -97,11 +101,12 @@ def _outreach(row, info, action, mail, text, active, guard):
                 or not suitability.assess(text, job.title, job.description)["ready"]
                 or decision["fit"] != "strong" or decision["status"] != "open"
                 or decision["constraints"] != "clear" or decision["route"] != "form"):
-            return "held", "Check the current listing and its contact instructions."
+            return engine.PreflightHold("Check the current listing and its contact instructions.")
         ledger.check(apply._folder(), job.url)
-        if not active():
+        if active() is not True:
             return "held", "Authorization ended."
-    except (ledger.Blocked, ValueError, boards.BoardError, OSError):
+    except (ledger.Blocked, ValueError, OSError) as error:
+        approval._propagate_interrupt(error)
         return "held", "Could not verify the posting or history."
     if reports.email(mail["account"], mail["service"], action["to"], action["subject"], action["body"],
                      guard=guard):
@@ -214,30 +219,58 @@ def _guest_screen(row, text, body):
     return None
 
 
-def _profile_rows(jobs, evidence, catalog, plan, track, text, file_check, enrolled, *, pool=None, selected=None):
+def _listing_rows(jobs, display, file_check, *, automatic):
+    """Keep malformed listings visible without feeding them to matching or dispatch."""
+    valid, rows, rejected, excluded = [], [], {}, set()
+    for index, job in enumerate(jobs):
+        try:
+            if (not boards._link(job["url"]) or type(job["provider"]) is not str
+                    or any(type(job[k]) is not str or len(job[k]) > 500 or not job[k].isprintable()
+                           for k in ("title", "company", "location"))
+                    or job["decision"]["status"] not in ("open", "unverified", "closed")
+                    or job["decision"]["constraints"] not in ("clear", "check", "conflict")
+                    or type(job["suitability"]["gaps"]) is not list):
+                raise ValueError
+            if display is None:
+                # A resume library's discovery seed cannot make a recommendation.
+                row = dict(title=job["title"], company=job["company"], url=job["url"], location=job["location"],
+                           status="held", cv="None", letter="None", fit="Not assessed", effort="", approach="",
+                           reason="No verified resume selection.",
+                           next_step="Review the posting, profile and approved resumes locally.")
+            else:
+                target = dict(display, title=job["title"]) if automatic else display
+                row = _row(job, target, file_check)
+                if any(type(row[k]) is not str for k in ("fit", "effort", "approach", "reason", "next_step")):
+                    raise ValueError
+        except (AttributeError, KeyError, IndexError, TypeError, ValueError) as error:
+            approval._propagate_interrupt(error)
+            # Removing a bad duplicate must not make its evidence unique.
+            if type(job) is dict and type(job.get("url")) is str:
+                excluded.add(job["url"])
+            rejected[index] = dict(status="held", title="Unverified listing", company="", location="", url="",
+                                   reason="Could not read this listing.", next_step="Check the source manually.")
+            continue
+        valid.append(job)
+        rows.append(row)
+    return valid, rows, rejected, excluded
+
+
+def _profile_rows(jobs, rows, evidence, catalog, plan, track, text, file_check, enrolled, *, pool=None, selected=None):
     """Bind each verified URL to its own role and proof. Only counts go in the report."""
     from . import profile_match
 
     registered = {p.key: p.families for p in catalog.profiles}
     postings = {job["url"]: (body, account) for job, body, account in _verified_postings(jobs, evidence)}
-    rows, matches, descriptions, emails, required_letters = [], {}, {}, {}, set()
+    matches, descriptions, emails, required_letters = {}, {}, {}, set()
     if selected is None:
         selected = {}
     ranks = {}
-    for job in jobs:
+    for job, row in zip(jobs, rows, strict=True):
         title, url, provider = job["title"], job["url"], job["provider"]
         local = dict(track, title=title)
         if pool is None:
             display = mailapply.report_track(local)
             source_text, source_check = text, file_check
-            row = _row(job, display, source_check)
-        else:
-            # The discovery seed has no standing as a recommendation or a fallback.
-            row = dict(title=title, company=job["company"], url=url, location=job["location"],
-                       status="held", cv="None", letter="None", fit="Not assessed", effort="", approach="",
-                       reason="No verified resume selection.",
-                       next_step="Review the posting, profile and approved resumes locally.")
-        rows.append(row)
         try:
             body, account = postings[url]
             match = profile_match.choose(catalog, title, body)
@@ -373,7 +406,8 @@ def _actions(report, plan, base, text, attachment, active, guard, *, emails, pro
             if "auto_profile" in base:
                 _catalog(base["auto_profile"])
             return True
-        except (ValueError, OSError, ImportError):
+        except (ValueError, OSError, ImportError) as error:
+            approval._propagate_interrupt(error)
             return False
 
     def current():
@@ -385,6 +419,7 @@ def _actions(report, plan, base, text, attachment, active, guard, *, emails, pro
             yield enabled is True and pinned() and time.time() < report["next_check"]
 
     used = False
+    seen = set()
     enrolled = platforms.enrollment(plan.get("platforms", ["lever"])) if plan["apply"] else []
     for row in report["jobs"]:
         if row["status"] != "recommended":
@@ -403,10 +438,23 @@ def _actions(report, plan, base, text, attachment, active, guard, *, emails, pro
                     or row["title"].casefold() != track["title"].casefold()
                     or (track["location"] and row["location"] != track["location"])):
                 raise ValueError
+            # Match the journal's job identity even after releasing a pacing ticket.
+            source, number, company = ledger.identity(row["url"])
+            key = (source, number, company if source == "workday" else None)
+            if not used and key in seen:
+                row.update(status="held", reason="Already screened this posting in this pass.",
+                           next_step="Review the first listing for this opening.")
+                continue
+            seen.add(key)
             ledger.check(apply._folder(), row["url"])
-        except (ValueError, ledger.Blocked):
+        except storage.UpgradeRequired:
+            raise
+        except (ValueError, ledger.Blocked) as error:
+            approval._propagate_interrupt(error)
             row.update(status="held", reason="Check the application history, company cooldown or job link.",
                        next_step="Check local records before proceeding.")
+            if error.args == (ledger._UNAVAILABLE,):
+                raise engine.Blocked from None
             continue
         action = next((a for a in plan["outreach"] if provider == "lever" and a["company"] == slug
                        and a["title"] == track["title"]), None)
@@ -420,7 +468,8 @@ def _actions(report, plan, base, text, attachment, active, guard, *, emails, pro
         else:
             kind, recipient, scope = "application", "", enrolled
             row["approach"] = f"Automatic {platforms.BROWSER[provider]} application"
-        if used or not active():
+        if used or active() is not True:
+            used = True
             row.update(status="deferred", next_step="Recheck on a later authorized run.")
             continue
         packet = None
@@ -440,6 +489,7 @@ def _actions(report, plan, base, text, attachment, active, guard, *, emails, pro
                                  screen_requires_letter=row["url"] in required_letters,
                                  guest_form=kind == "application" and provider != "lever")
                 if not current():
+                    used = True
                     raise ValueError
             except Exception as error:
                 approval._propagate_interrupt(error)
@@ -451,11 +501,18 @@ def _actions(report, plan, base, text, attachment, active, guard, *, emails, pro
             ticket = engine.reserve(folder, kind, row["url"], slug, recipient=recipient,
                                     hours=plan["hours"], days=plan["days"], platforms=scope)
         except engine.Blocked as error:
-            reason = "The local action limit blocked this attempt." if library else str(error)
+            approval._propagate_interrupt(error)
+            reason = "The local action limit blocked this attempt."
+            if not library and error.args in (("Company cooldown.",),
+                                              ("The shared employer cooldown is still active.",)):
+                reason = "Company cooldown."
             row.update(status="held", reason=reason, next_step="Review the local history and waiting period.")
+            if error.args == (engine._UNAVAILABLE,):
+                raise
             continue
         used = True
         interrupted = False
+        started = False
         letter = None
         try:
             options = {}
@@ -467,16 +524,23 @@ def _actions(report, plan, base, text, attachment, active, guard, *, emails, pro
                 row.update(cv=_version(label, packet.attachment["buffer"]), selected_documents=True,
                            ats=dict(status=packet.ats["status"], fixes=[]))
             if packet is not None and not current():
-                status, reason = "held", "Authorization or the approved documents changed."
+                result = "held", "Authorization or the approved documents changed."
             elif email:
                 if packet is not None and email["body"] == _LETTER_BODY:
                     letter = _version("Cover letter.txt", packet.body.encode())
-                status, reason = mailapply.send(row, info, email, plan, track, text, attachment,
-                                                active=current if packet is not None else active,
-                                                guard=pinned_guard if packet is not None else guard,
-                                                folder=folder, ticket=ticket, due=report["next_check"], **options)
+
+                @contextmanager
+                def exchange():
+                    nonlocal started
+                    started = True
+                    with (pinned_guard() if packet is not None else guard()) as enabled:
+                        yield enabled
+
+                result = mailapply.send(row, info, email, plan, track, text, attachment,
+                                        active=current if packet is not None else active, guard=exchange,
+                                        folder=folder, ticket=ticket, due=report["next_check"], **options)
             elif action:
-                status, reason = _outreach(row, info, action, plan["mail"], text, active, guard)
+                result = _outreach(row, info, action, plan["mail"], text, active, guard)
             else:
                 contacts = track["contacts"].copy()
                 allowed = active
@@ -492,6 +556,8 @@ def _actions(report, plan, base, text, attachment, active, guard, *, emails, pro
 
                     @contextmanager
                     def dispatch(check, folder=folder, ticket=ticket, due=report["next_check"]):
+                        nonlocal started
+                        started = True
                         # The guard already owns the plan transaction. Calling
                         # active() here would try to lock it a second time.
                         with guard() as enabled:
@@ -503,19 +569,32 @@ def _actions(report, plan, base, text, attachment, active, guard, *, emails, pro
                     selected_text, selected_file = packet.text, packet.attachment
 
                     def on_letter():
-                        nonlocal letter
+                        nonlocal letter, started
+                        started = True
                         letter = _version("Cover letter.docx", packet.letter["buffer"])
 
                     options["on_letter"] = on_letter
-                status, reason = engine.submit(row["url"], selected_text, selected_file, contacts, allowed=allowed,
-                                               role=track["title"], location=track["location"], days=plan["days"],
-                                               platforms=enrolled, dispatch=dispatch, **options)
-        except KeyboardInterrupt:
-            interrupted = True
+                result = engine.submit(row["url"], selected_text, selected_file, contacts, allowed=allowed,
+                                       role=track["title"], location=track["location"], days=plan["days"],
+                                       platforms=enrolled, dispatch=dispatch, **options)
+            success = "submitted" if kind == "application" else "sent"
+            if not isinstance(result, tuple):
+                raise ValueError
+            status, reason = result
+            if (type(status) is not str or status not in (success, "held", "uncertain")
+                    or type(reason) is not str or len(reason) > 500 or not reason.isprintable()
+                    or (type(result) is engine.PreflightHold and (started or status != "held"))):
+                raise ValueError
+        except (Exception, KeyboardInterrupt) as error:
+            result = None
             status, reason = "uncertain", _UNKNOWN
-        except Exception:
-            status, reason = "uncertain", _UNKNOWN
+            try:
+                approval._propagate_interrupt(error)
+            except KeyboardInterrupt:
+                interrupted = True
         # Record the observed outcome before the interruptible pacing commit.
+        if status in ("held", "uncertain"):
+            row["hold_kind"] = "review"
         if letter and status in ("submitted", "sent", "uncertain"):
             row["letter"] = letter
         row.update(status=status, reason=reason + " ATS " + row["ats"]["status"] + ".", next_step={
@@ -527,9 +606,25 @@ def _actions(report, plan, base, text, attachment, active, guard, *, emails, pro
             "uncertain": _UNKNOWN,
         }[status])
         try:
+            if type(result) is engine.PreflightHold and active() is True:
+                # Keep revocation serialized with the release. Never call active()
+                # while the plan lock is held.
+                released = False
+                with pinned_guard() as enabled:
+                    if enabled:
+                        if engine.release_preflight(folder, ticket, result) is not None:
+                            raise engine.Blocked
+                        released = True
+                if released:
+                    row.update(hold_kind="recheck", next_step="Recheck this posting on a later authorized run.")
+                    used = False
+                    continue
             engine.finish(folder, ticket, status)
-        except engine.Blocked:
+        except (engine.Blocked, OSError, ValueError, sqlite3.Error) as error:
+            approval._propagate_interrupt(error)
             report["errors"].append("Could not finalize the local action log. Check history before continuing.")
+            if not interrupted:
+                raise engine.Blocked from None
         if interrupted:
             raise KeyboardInterrupt
 
@@ -622,6 +717,7 @@ def once(expected=None):
         role = families[slot % rotation]
         if "resume_library" in track:
             pool = _resume_pool(track)
+            display = None
         else:
             display = mailapply.report_track(track)
         workday_tenants = {r["company"] for r in working.get("email_applications", ()) if r["provider"] == "workday"}
@@ -648,7 +744,8 @@ def once(expected=None):
             text, attachment = plans.read_cv(track)
         else:
             text, attachment = pool.entries[0].text, None
-    except (ValueError, OSError):
+    except (ValueError, OSError) as error:
+        approval._propagate_interrupt(error)
         report["errors"].append("Document changed or unavailable. Review the CV and letter in setup.")
         _deliver(report, token, plan, active)
         raise ValueError("Check the saved report.") from None
@@ -659,25 +756,27 @@ def once(expected=None):
     research = {}
     if "research_providers" in plan:
         research = dict(research_providers=plan["research_providers"], unavailable=[])
+    if not active():
+        raise ValueError
+    enrolled = platforms.enrollment(plan.get("platforms", ["lever"])) if plan["apply"] else []
+    crawl = hunt.find_spec("crawlee") is not None
+
+    def verify_workday(tenant, url):
+        return ("workday" in enrolled or tenant in workday_tenants) and active()
+
+    search = {}
+    if "search_providers" in plan:
+        search = dict(providers=plan["search_providers"], board_ids=plan["fallback_boards"], active=active)
+        if "directory" in plan["search_providers"]:
+            search["directory_round"] = slot // rotation
+    workday = verify_workday if "workday" in enrolled or workday_tenants else None
+    confirmed = () if catalog is not None else profiles.confirmed(track)
     try:
-        if not active():
-            raise ValueError
-        enrolled = platforms.enrollment(plan.get("platforms", ["lever"])) if plan["apply"] else []
-        crawl = hunt.find_spec("crawlee") is not None
-
-        def verify_workday(tenant, url):
-            return ("workday" in enrolled or tenant in workday_tenants) and active()
-
-        search = {}
-        if "search_providers" in plan:
-            search = dict(providers=plan["search_providers"], board_ids=plan["fallback_boards"], active=active)
-            if "directory" in plan["search_providers"]:
-                search["directory_round"] = slot // rotation
-        workday = verify_workday if "workday" in enrolled or workday_tenants else None
-        confirmed = () if catalog is not None else profiles.confirmed(track)
         result = hunt.report(text, role=role, crawl=crawl, limit=50, evidence=evidence, confirmed=confirmed,
                              verify_workday=workday, **search)
         report["coverage"], limited = _coverage(result, plan.get("search_providers"))
+        if type(result["jobs"]) is not list or len(result["jobs"]) > 50:
+            raise ValueError
         if "directory" in report["coverage"] and "directory" in result:
             report["directory"] = result["directory"]
         if research:
@@ -688,18 +787,31 @@ def once(expected=None):
         if reports.used_himalayas(report["coverage"]):
             report["attribution"] = reports.HIMALAYAS
         report["errors"].extend(result["errors"])
+    except storage.UpgradeRequired:
+        raise
+    except (boards.BoardError, OSError, ValueError, KeyError, TypeError, IndexError, AttributeError) as error:
+        approval._propagate_interrupt(error)
+        limited = True
+        evidence = []
+        report["errors"].append("Could not complete discovery. Check your network and installation.")
+    else:
         file_check = ats.assess(text, attachment=attachment) if pool is None else None
-        if not crawl:
+        jobs, rows, rejected, excluded = _listing_rows(result["jobs"], display, file_check,
+                                                      automatic=catalog is not None)
+        if not crawl or len(evidence) > 50:
             evidence = []
+        else:
+            evidence = [(pair[0] if type(pair[0]) is str else "", pair[1]) for pair in evidence
+                        if type(pair) in (tuple, list) and len(pair) == 2 and type(pair[1]) is str
+                        and pair[1] not in excluded]
         if catalog is not None:
             rows, matches, descriptions, emails, required_letters = _profile_rows(
-                result["jobs"], evidence, catalog, working, track, text, file_check, enrolled,
+                jobs, rows, evidence, catalog, working, track, text, file_check, enrolled,
                 pool=pool, selected=selected)
         else:
-            rows = [_row(job, display, file_check) for job in result["jobs"]]
             if crawl and track.get("tailor") == plans.TAILOR:
                 by_url = {row["url"]: row for row in rows}
-                for job, body, account in _verified_postings(result["jobs"], evidence):
+                for job, body, account in _verified_postings(jobs, evidence):
                     provider, url = job["provider"], job["url"]
                     descriptions[url] = body
                     # A mail rule owns its route even if mail preparation later refuses it.
@@ -710,22 +822,21 @@ def once(expected=None):
                     if screen is not None:
                         row.update(_row(dict(job, suitability=screen), display, file_check))
                         required_letters.add(url)
-            emails = mailapply.prepare(rules, track, result["jobs"], rows, evidence)
-        report["jobs"] = rows
+            emails = mailapply.prepare(rules, track, jobs, rows, evidence)
         if crawl:
-            verified = result["jobs"]
+            verified = jobs
         else:
             for row in rows:
                 if row["status"] == "recommended":
                     row.update(status="held", next_step="Restore the crawl extra before automatic actions.")
         if pool is None:
-            gaps = [(gap, row["url"]) for row in report["jobs"] if row["status"] == "held"
+            gaps = [(gap, row["url"]) for row in rows if row["status"] == "held"
                     for gap in row["suitability"]["gaps"] if gap["blocking"]][:8]
             if file_check["fixes"]:
                 report["recommendations"].append("ATS check | " + file_check["fixes"][0])
-    except (boards.BoardError, ValueError, OSError):
-        limited = True
-        report["errors"].append("Could not complete discovery. Check your network and installation.")
+        for position, rejected_row in rejected.items():
+            rows.insert(position, rejected_row)
+        report["jobs"] = rows
     profile = None
     if pool is None:
         if catalog is not None:
@@ -740,19 +851,28 @@ def once(expected=None):
             report["recommendations"].append("Review possible missing responsibilities locally with profile --review.")
         if profile["confirmed"]:
             report["recommendations"].append("Review your confirmed details for the next CV revision.")
+    selection = {}
+    if "tailor" in track:
+        selection = dict(profile=profile, descriptions=descriptions, required_letters=required_letters)
+        if catalog is not None:
+            selection["matches"] = matches
+        if pool is not None:
+            selection["selected"] = selected
+    from . import holds
+
+    prior = holds.previous(token)
+    holds.defer(report, prior, time.time())
     try:
-        selection = {}
-        if "tailor" in track:
-            selection = dict(profile=profile, descriptions=descriptions, required_letters=required_letters)
-            if catalog is not None:
-                selection["matches"] = matches
-            if pool is not None:
-                selection["selected"] = selected
         _actions(report, working, track, text, attachment, active, guard, emails=emails, **selection)
-    except KeyboardInterrupt:
-        report["errors"].append("Interrupted. Check the local record before taking another action.")
+    except (KeyboardInterrupt, engine.Blocked) as error:
+        if isinstance(error, KeyboardInterrupt):
+            report["errors"].append("Interrupted. Check the local record before taking another action.")
+        elif not report["errors"]:
+            report["errors"].append("Could not verify local action history. Check it before continuing.")
+        holds.update(report, prior, time.time())
         _deliver(report, token, plan, active, local_only=True)
         raise
+    holds.update(report, prior, time.time())
     salary = tracks[index].get("salary", {})
     if pool is None:
         report = dict(report, jobs=pay.annotate(report["jobs"], text, salary, evidence))
@@ -866,10 +986,12 @@ def arguments(commands):
     resumes = sub.add_parser("resumes", allow_abbrev=False, help="preview eligible DOCX resumes locally")
     resumes.add_argument("directory", type=Path, metavar="DIRECTORY")
     resumes.add_argument("--json", action="store_true")
-    for name in ("run", "demo", "report", "status", "stop"):
+    for name in ("run", "demo", "report", "holds", "status", "stop"):
         item = sub.add_parser(name, allow_abbrev=False)
         if name == "run":
             item.add_argument("--loop", action="store_true", help="stay open and repeat while authorized")
+        if name == "holds":
+            item.add_argument("--summary", action="store_true", help="show hold counts only")
         if name in ("demo", "report"):
             item.add_argument("--out", type=Path, help="new .csv or .xlsx file")
         if name != "stop":
@@ -943,6 +1065,12 @@ def command(args):
             return profiles.command(args)
         if args.action == "inbox":
             return _inbox(args)
+        if args.action == "holds":
+            from . import holds
+
+            if args.summary:
+                return holds.show(args.json, summary=True)
+            return holds.show(args.json)
         if args.action == "profiles":
             return _inventory(args.json)
         if args.action == "resumes":

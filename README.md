@@ -24,6 +24,8 @@ Share the [instructions](skills/jobhawk/SKILL.md) and a copy of your resume with
 
 Without live search, paste listings for comparison. [Chat and connected JobHawk tools](docs/assistants.md) can help you decide and draft. They can't apply or turn on Autopilot.
 
+**[Choose your assistant](docs/harnesses.md).** Get a ready-to-use task or skill for ChatGPT Dot, Meta Muse, OpenClaw, Hermes, Claude Cowork, Claude Code, Grok Bot or Google Antigravity. Try one search, then schedule a private shortlist in your assistant.
+
 ## Build a resume
 
 Keep one master resume and make a copy for each job. In chat, try asking
@@ -62,6 +64,8 @@ Without the flag, `scout` searches the web through Exa. [Compare sources and see
 **[Tailor each application](docs/autopilot.md#tailor-each-application).** Use one approved resume per job. For each eligible job, Profile DNA helps JobHawk put relevant experience first. It checks the selected resume for ATS readability and can send a matching cover letter where the employer accepts one. Missing evidence or an unsupported requirement puts the job on hold.
 
 [Supported forms](docs/platforms.md#what-jobhawk-can-verify-and-submit) and [email applications](docs/autopilot.md#apply-by-email) each need your approval. The [report](docs/autopilot.md#reports) separates confirmed submissions, emails sent and steps that need you.
+
+**[One blocked form doesn't end the search](docs/autopilot.md#when-one-job-is-blocked).** If nothing was filled or sent, Autopilot can put the opening aside and try the next eligible job in the same run. Use `jobhawk autopilot holds` to see what needs attention. A possible submission stays protected against duplicates.
 
 **Avoid repeat applications.** JobHawk waits seven days between applications to the same employer by default. You can choose 1 to 365 days. [Connect an existing application log](docs/assisted-apply.md#connect-a-markdown-log) and [reserve a job before using a separate browser](docs/assisted-apply.md#apply-in-a-separate-browser). JobHawk cannot see clicks in unrelated tabs.
 

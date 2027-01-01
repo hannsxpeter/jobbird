@@ -20,6 +20,7 @@ _GUIDANCE_ERRORS = {
     "practice": "Check the resume, title, posting and duration. Use 10, 20 or 45 minutes.",
     "pipeline": "Check the pipeline records and dates. Use YYYY-MM-DD for dates.",
     "feeds": "Check the resume, selected sources, age and result limit.",
+    "harness": "Run jobhawk harness to list names. Choose one format. --prompt and --skill require a name.",
     "timeline": "Check the timeline action and its arguments.",
 }
 
@@ -76,10 +77,11 @@ def _arguments(argv):
 
     parser = Parser(prog="jobhawk", allow_abbrev=False)
     commands = parser.add_subparsers(dest="mode", required=True)
-    from . import cv_command, feeds, pilot, timeline
+    from . import cv_command, feeds, harness, pilot, timeline
     pilot.arguments(commands)
     cv_command.arguments(commands)
     feeds.arguments(commands)
+    harness.arguments(commands)
     timeline.arguments(commands)
     demo = commands.add_parser("demo", help="show fictional jobs offline", allow_abbrev=False)
     lab = commands.add_parser("autoresearch", help="test ranking or email preferences offline", allow_abbrev=False)
@@ -200,6 +202,8 @@ def _arguments(argv):
         command.add_argument("--new", action="store_true", help="skip jobs previously shown from this directory")
         command.add_argument("--limit", type=_limit, default=20, help="show 1 to 100 jobs (default 20)")
     args = parser.parse_args(argv)
+    if args.mode == "harness" and args.name is None and (args.prompt or args.skill):
+        parser.error(_GUIDANCE_ERRORS["harness"])
     if args.mode == "autopilot" and args.action == "inbox":
         if (len(args.plan or args.sync) != 1 or args.json != 1 or args.dry_run > 1
                 or args.plan and args.dry_run):
@@ -698,6 +702,9 @@ def main(argv=None, *, on_report=None) -> int:
     if args.mode in ("autopilot", "profile"):
         from . import pilot
         return 2 if on_report is not None else pilot.command(args)
+    if args.mode == "harness":
+        from . import harness
+        return 2 if on_report is not None else harness.command(args)
     if args.mode in ("feeds", "timeline"):
         from . import feeds, timeline
         if on_report is not None:

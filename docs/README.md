@@ -6,7 +6,12 @@ account setup in JobHawk.
 
 ![How JobHawk works, from your resume to a shortlist and optional Autopilot applications](brand/how-it-works.webp)
 
+[Choose an assistant](harnesses.md) for scheduled shortlists and private
+hold counts. Download the task or skill that matches your host.
+
 ## Apply while you’re away
+
+- [Blocked applications](autopilot.md#when-one-job-is-blocked) explains when the runner moves on, waits or needs your help.
 
 - [Autopilot](autopilot.md) covers setup, [per-job tailoring](autopilot.md#tailor-each-application), hourly limits, results, email, Sheets and stopping.
 - [Apply by email](autopilot.md#apply-by-email) explains how to approve a CV and recipient for a posted vacancy or a cold pitch.

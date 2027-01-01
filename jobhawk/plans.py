@@ -752,7 +752,7 @@ def setup(args):
         if profile_track is not None:
             _check_resumes(profile_track)
         db.execute("INSERT INTO plan VALUES(1,?,?,0,0,NULL) ON CONFLICT(id) DO UPDATE SET "
-                   "token=excluded.token, settings=excluded.settings, slot=0",
+                   "token=excluded.token, settings=excluded.settings, slot=0, last=NULL",
                    (token, json.dumps(plan)))
     print("Configured. Run jobhawk autopilot run --loop to keep checking, or schedule jobhawk autopilot run.")
     return 0

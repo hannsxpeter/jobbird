@@ -84,6 +84,10 @@ searches or schedules. Test Hunter with fictional, mocked calls only.
   [automatic resume selection](docs/autopilot.md#let-jobhawk-choose-the-resume).
   Recheck approved files before disclosure. Never combine claims across
   resumes or attach old files from the folder directly.
+- Keep [holds](docs/autopilot.md#when-one-job-is-blocked) advisory. Release
+  only an untouched pending slot on explicit proof before any claim, fill
+  or send. Never dispatch from a saved report. Keep [assistant templates](docs/harnesses.md)
+  read-only and in sync with `jobhawk harness`.
 - Practice and pipeline reports are offline and read-only. Never count
   emailed CVs as confirmed applications. Skill trends cannot change fit
   scores or application eligibility. Keep CV comparisons local. Only

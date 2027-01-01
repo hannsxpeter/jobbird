@@ -86,6 +86,65 @@ a waiting result. Schedule checks every few minutes to avoid missing the
 hourly boundary. Use either this or the loop. Restart the loop after changing
 your plan. A chat-only assistant or an MCP connection cannot run this service.
 
+## When one job is blocked
+
+Autopilot moves through the ranked list. Suppose the first employer has
+taken down its application form. If the form never opened for filling and
+JobHawk can verify that no attempt started, it puts the job on hold and
+checks the next eligible job **in the same pass**. This works with a
+scheduled `autopilot run` and with `autopilot run --loop`. No new plan
+or second schedule is needed. Restart an already running loop after
+updating the installed software.
+
+A later run may encounter that job again. JobHawk will only consider it
+from a fresh search with the usual verification, document checks,
+permissions and duplicate checks. It never opens a link from a saved
+hold list. A vacancy that disappears from search may never be seen again.
+
+```sh
+jobhawk autopilot holds
+jobhawk autopilot holds --json
+jobhawk autopilot holds --summary --json
+```
+
+The last command returns counts only. Use it for a private status check
+without exposing which companies you are pursuing. For example, one
+blocked opening and one uncertain result might produce this summary.
+
+```json
+{"total": 2, "screen": 0, "review": 1, "recheck": 1}
+```
+
+| Hold | What happens next |
+| --- | --- |
+| `screen` | The opening did not clear a check such as job fit, approved documents, history or a cooldown. Look at the job row in the run report. JobHawk checks current requirements when it finds the role again. |
+| `recheck` | A form or posting failed before filling or delivery. JobHawk waits at least one hour before reconsidering it, then six hours after a second blocker and 24 hours for further blockers. Your schedule can make the wait longer. |
+| `review` | JobHawk cannot safely rule out an attempt. Check the employer portal or Sent. Never submit a second application to find out whether the first went through. |
+
+An automated action still uses the shared hourly allowance and company
+cooldown. Beginning to fill a form can disclose information before clicking
+Submit. A possible disclosure, a recorded application attempt or an unclear
+response keeps the reservation. Other eligible jobs wait until the next
+authorized opportunity. A vacancy never switches from an approved email
+rule to a form just because the email was blocked.
+
+The private list carries up to 200 recent supported postings from one
+report to the next, including across job families. Entries age out after
+30 days without an update. Replacing a plan resets the latest report and
+hold list. Previous files, application history and the waiting period stay
+in place. The hold list becomes available after the first report.
+Missing reports cannot authorize a repeat submission. The rolling list
+stays out of emailed reports, CSV, Excel and Sheets. Current job rows
+still show their individual status.
+Manual listings and unreadable postings without a stable job ID stay in
+the run report.
+
+A temporary search outage can leave a pass with no results. Check
+`coverage` and `errors` and let the next scheduled pass run. A revoked
+plan, changed approved documents, an interrupt or an unreliable local
+journal can still stop the runner. Resolve the underlying issue before
+restarting it. Never erase a pending reservation to resume work.
+
 ## Let JobHawk choose the resume
 
 Already have different resumes for different kinds of work? You can
@@ -474,9 +533,10 @@ from the directory.
   and recorded employer aliases. [Connect your application log](assisted-apply.md#connect-a-markdown-log)
   to include applications you made elsewhere. A second brand or hiring
   account can make the same employer hard to recognize.
-  The same posting or outreach recipient is never automatically tried twice.
-  Reserving a slot before sending protects against simultaneous runners.
-  Even a hold after reservation consumes that slot and attempt.
+  Reserving a slot protects against simultaneous runners. Only a
+  [verified blocker before any attempt](#when-one-job-is-blocked) can
+  release that slot. Automatic submissions and messages never repeat
+  for the same attempted posting or recipient.
 - `submitted` needs a receipt. `sent` means the mail service reported a
   send. `uncertain` means check the portal or Sent yourself. A crash can
   leave a pending reservation that blocks later actions. Never clear history
@@ -594,7 +654,8 @@ jobhawk autopilot report --json
 
 `recommended` identifies a possible automatic match subject to final checks.
 `deferred` waits for a later opportunity if the job appears again.
-`manual` and `held` need attention. Check `errors` and `coverage` even
+`manual` needs attention. See [held jobs](#when-one-job-is-blocked) for
+what JobHawk can check again. Check `errors` and `coverage` even
 when there are no results. Plans with `search_providers` show a status and
 an `accepted` lead count for each source. A source can be `ok`, `partial`,
 `empty`, `failed`, `rate_limited` or `skipped`. An accepted lead can still
