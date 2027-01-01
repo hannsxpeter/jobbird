@@ -15,7 +15,9 @@ can record external submissions using [the local log](assisted-apply.md#applicat
 
 For continuing applications, explain [local Autopilot](autopilot.md).
 Explain the separate [tailoring option](autopilot.md#tailor-each-application)
-if they want a job-specific CV and cover letter. Only the applicant
+if they want a job-specific CV and cover letter. With registered profiles,
+explain [automatic selection](autopilot.md#choose-a-profile-automatically)
+instead of requiring a title. Only the applicant
 enables and starts it. Read a completed report when
 the person shares it. Separate form receipts from emailed CVs and introductions. Summarize uncertain
 attempts, missed requirements and which version of each file to use.

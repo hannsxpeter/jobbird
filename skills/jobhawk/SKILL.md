@@ -160,6 +160,15 @@ explain these choices separately from discovery.
   match the approved account. Enter skips either optional lookup.
   Old permissions never authorize new queries or providers.
 
+For [automatic selection](https://github.com/hannsxpeter/jobhawk/blob/main/docs/autopilot.md#choose-a-profile-automatically),
+avoid asking for a target title. Explain `jobhawk autopilot profiles`
+and `--auto-profile` in local setup. The applicant checks the count and
+all job families and approves `PROFILES`. One search family rotates per
+pass. Every verified opening is compared with the full approved library.
+Only the approved master can supply facts. Weak or ambiguous matches wait.
+Changes to the registered profiles need fresh approval. Never approve a
+plan from chat or ask for private profile files to run the comparison.
+
 For [per-job tailoring](https://github.com/hannsxpeter/jobhawk/blob/main/docs/autopilot.md#tailor-each-application),
 explain `autopilot setup --apply --tailor` or `"tailor": true` on a plan
 track. Only the applicant can approve `TAILOR` and start the runner.

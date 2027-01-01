@@ -76,6 +76,10 @@ searches or schedules. Test Hunter with fictional, mocked calls only.
   Autopilot tailoring grant can authorize per-job derivatives in memory.
   Keep applicant claims tied to the approved master and check the selected
   file and verified posting before dispatch. Test with fictional data only.
+- Keep [automatic profile selection](docs/autopilot.md#choose-a-profile-automatically)
+  local, opt-in and read-only against the approved registered library.
+  Never broaden a fixed plan, infer an email destination, copy claims from
+  stored profiles or send profile evidence to discovery providers.
 - Practice and pipeline reports are offline and read-only. Never count
   emailed CVs as confirmed applications. Skill trends cannot change fit
   scores or application eligibility. Keep CV comparisons local. Only

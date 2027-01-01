@@ -16,7 +16,7 @@ flowchart TD
   W -->|Applicant chooses draft| EDIT
   EDIT -->|Local CLI with output path| NEW["New resume file"]
   NEW -->|Review and select separately| U
-  U["Applicant setup"] -->|Choose role, files and sources| Q
+  U["Applicant setup"] -->|Approve roles, files and sources| Q
   P --> X["Past employers and responsibilities"]
   U -->|Approve history sources and exact queries| X
   X --> E["Questions about missing experience"]
@@ -33,9 +33,9 @@ flowchart TD
   P --> PAY["Private pay range and suggested ask"]
   V -->|Reliable posted pay| PAY
   PAY --> PR["Local estimate in CLI and private JSON"]
-  V --> T["Hiring company and current needs"]
-  U -->|Approve prospect sources and exact queries| T
-  T --> N["Private profile notes"]
+  V --> HIRING["Hiring company and current needs"]
+  U -->|Approve prospect sources and exact queries| HIRING
+  HIRING --> N["Private profile notes"]
   N -->|Questions for the applicant| E
   N -->|Progress only| R
   V --> F["Fit, effort and eligibility"]
@@ -47,6 +47,11 @@ flowchart TD
   A -->|Fixed documents| G["Check consent and history"]
   A -->|Tailoring approved| T["Compare CVs and prepare a letter"]
   P -->|Approved source lines| T
+  P -->|Registered library| MATCH["Match a profile to each verified opening"]
+  U -->|Approve job families| MATCH
+  V --> MATCH
+  MATCH -->|Master CV priorities| T
+  MATCH -->|Weak or ambiguous| M
   T -->|Check selected files| G
   T -->|Unresolved requirement| M
   U -->|Separate permissions| G
@@ -281,6 +286,19 @@ an approved plan or calls a provider. MCP accepts supplied text only.
    verified description to rank examples within a job. The approved master
    supplies the facts. The selected CV, posting text and optional letter
    travel together in memory. Delivery rechecks the posting and the master.
+   For [automatic selection](autopilot.md#choose-a-profile-automatically),
+   the [library reader](../jobhawk/profile_library.py) checks registered
+   files against the approved snapshot. Search rotates by family. The
+   [matcher](../jobhawk/profile_match.py) compares each verified job with
+   every profile locally. It uses the job family and shared duties, skills
+   and transferable experience to prioritize lines in the master. The
+   strongest matches cover at least two distinct actions. A profile with
+   just one recorded action can rank behind those matches for its primary
+   family when the duty and at least two supporting skills or strengths
+   overlap, including a transferable strength. This cannot relax screening
+   against the master. The first family anchors setup and research.
+   The verified job title drives
+   screening and delivery. No profile text goes to search or employers.
    [Offline tests](../tests/test_tailored_journey.py) inspect the actual
    multipart uploads and the email connector payload.
 4. [Autopilot](../jobhawk/pilot.py) runs the approved search, then checks the
@@ -424,6 +442,8 @@ cover delayed replies, ambiguous roles and repeated checks.
 closure evidence. `test_discovery_setup.py` checks the preview, setup
 prompts and approved destinations. [Runner tests](../tests/test_pilot_search.py)
 cover older plans, rotation by track and discovery failures.
+[Automatic selection tests](../tests/test_auto_profile_journey.py) check a
+fictional library, enrollment, document uploads and approved CV email.
 `test_research_sources.py` covers exact queries, denied lookups, provider
 failures and separate caches. [Resume tests](../tests/test_resume.py)
 check specialist job titles and aliases.

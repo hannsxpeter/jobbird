@@ -86,6 +86,62 @@ a waiting result. Schedule checks every few minutes to avoid missing the
 hourly boundary. Use either this or the loop. Restart the loop after changing
 your plan. A chat-only assistant or an MCP connection cannot run this service.
 
+## Choose a profile automatically
+
+If you have [registered saved profiles](profile-dna.md#refresh-saved-profiles),
+you can skip the job title. Preview the profiles and job families on your
+computer. This command reads the library without changing it or starting a search.
+
+```sh
+jobhawk autopilot profiles
+```
+
+Check that the count and **all** the listed job families look right.
+Several profiles can represent the same family. To try matching in
+review mode, leave out `--apply` and the `--platform` options below.
+For automatic applications, use a [master Word resume](#tailor-each-application),
+replace `Remote` with your target location and keep only the sites you approve.
+
+```sh
+jobhawk autopilot setup --cv "$HOME/Documents/master.docx" \
+  --auto-profile --location "Remote" --discover-companies --apply \
+  --platform lever --platform greenhouse --platform ashby \
+  --platform workable --platform workday
+```
+
+Approve `PROFILES` once for this library. Search, applications and
+tailoring have separate prompts. Start `jobhawk autopilot run --loop`
+when you want the plan to run. Use `jobhawk autopilot stop` to revoke it.
+
+- **Search rotates.** Each scheduled pass searches one family. A library
+  with 25 families takes 25 passes to search each once. The normal
+  [fallback order](#choose-search-sources) still applies.
+- **Selection happens per opening.** A search for accounting jobs can
+  uncover a data analyst role. JobHawk checks the employer's verified
+  title and duties against the full library and considers skills and
+  transferable experience. A profile from any approved family can win.
+  An unclear title, weak evidence or a tie between different profiles
+  leaves the job for review.
+- **Your master supplies the facts.** The chosen profile helps prioritize
+  relevant examples in the CV and letter. A fact that only appears in
+  another file cannot be added. The same ATS, fit, location, duplicate
+  and company checks still apply. Optional online research stays limited
+  to the queries you reviewed in setup.
+- **Check the result locally.** Use `jobhawk autopilot report --json`
+  to see the selected profile ID, family and match counts in `profile_match`.
+  Cross-reference the ID with `jobhawk autopilot profiles` for that library.
+  These details stay out of emailed summaries and spreadsheets.
+
+This mode reads the registered files without refreshing them. If your
+registration, a profile or the master changes, review the new scope
+and repeat setup. Older plans keep their original permissions.
+
+For a plan file, start with the [review-only example](../autopilot.profiles.example.json).
+Use a single track with `"auto_profile": true` and omit `title` and `search`.
+When sending applications, this mode includes tailoring. Each
+[email rule](#apply-by-email) still needs its own exact job title, board
+and recipient. Use a fixed plan for text-only outreach.
+
 ## Tailor each application
 
 Prefer a different resume for each job? Add `--tailor` to the form setup
@@ -312,9 +368,10 @@ from the directory.
   checks of up to six boards for indexed leads. Automatic applications
   require it. The fixed boards don't restrict which employers can qualify
   through other approved sources.
-- Only a **verified opening on an approved site** with the approved title
-  (case-insensitive), exact location, strong fit and clear constraints can
-  proceed. A broad label like Remote still needs a check for geographic
+- Only a **verified opening on an approved site** can proceed.
+  It needs the approved title (case-insensitive) or an unambiguous
+  [automatic profile match](#choose-a-profile-automatically), the exact
+  location, strong fit and clear constraints. A broad label like Remote still needs a check for geographic
   restrictions. Custom forms, declarations and unresolved requirements
   may need you. Workday often requires an applicant account. JobHawk
   can try a verified single-page guest form. It leaves sign-in,
@@ -347,7 +404,7 @@ Edit the example to match your documents, then run
 `jobhawk autopilot setup --plan "$HOME/Documents/plan.json"`.
 A plan alone grants no permission. Changes require setup again.
 
-- Use one to eight tracks. Each pass checks one track in rotation.
+- For fixed targets, use one to eight tracks. Each pass checks one track in rotation.
   Keep your exact target in `title`. JobHawk can suggest a
   [search role](boards.md#start-with-a-resume) for a specialized title.
   Set `search` to a supported role to override that choice. Review any

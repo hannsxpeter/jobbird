@@ -104,25 +104,78 @@ def version(item):
     return Path(item["path"]).name + " [" + item["sha256"][:10] + "]"
 
 
+def _profile_families(grant):
+    _fields(grant, ("version", "count", "digest", "families"))
+    _bounded(grant["count"], 1, 512)
+    families = grant["families"]
+    if (grant["version"] != "profiles-v1" or type(grant["digest"]) is not str
+            or not re.fullmatch("[0-9a-f]{64}", grant["digest"])
+            or type(families) is not list or not 1 <= len(families) <= len(resume.ROLE_TITLES)
+            or any(type(role) is not str or role not in resume.ROLE_TITLES for role in families)
+            or len(set(families)) != len(families)):
+        raise ValueError
+    return families
+
+
+def _load_profile_grant(expected=None):
+    from . import profile_library
+
+    try:
+        catalog = profile_library.load() if expected is None else profile_library.load(expected)
+    except ValueError:
+        raise ValueError("Check the approved profile library and repeat setup.") from None
+    families = _profile_families(catalog.grant)
+    if expected is not None and catalog.grant != expected:
+        raise ValueError
+    return dict(catalog.grant, families=families.copy())
+
+
+def _profile_track(plan):
+    """Only the enrolled track has the fixed internal title and search anchor."""
+    tracks = plan.get("tracks")
+    if ("auto_profile" in plan or type(tracks) is not list or not 1 <= len(tracks) <= 8
+            or any(type(t) is not dict for t in tracks)):
+        raise ValueError
+    if not any("auto_profile" in t for t in tracks):
+        return None
+    if len(tracks) != 1 or plan.get("outreach") != []:
+        raise ValueError
+    track = tracks[0]
+    anchor = _profile_families(track["auto_profile"])[0]
+    if track.get("title") != anchor or track.get("search") != anchor:
+        raise ValueError
+    return track
+
+
 def _track(raw, base, auto, acting, research, guest):
-    _fields(raw, ("cv",), ("title", "location", "letter", "search", "salary", "tailor"))
+    _fields(raw, ("cv",), ("title", "location", "letter", "search", "salary", "tailor", "auto_profile"))
     if type(raw.get("tailor", False)) is not bool:
         raise ValueError("Use true or false for per-track tailoring.")
+    automatic = "auto_profile" in raw
+    if automatic and (raw["auto_profile"] is not True or "title" in raw or "search" in raw):
+        raise ValueError
+    tailor = raw.get("tailor", False) or (automatic and acting)
     salary = pay.validate(raw["salary"]) if "salary" in raw else None
-    cv, text = _file(base / _line(raw["cv"], 1024), auto, tailor=raw.get("tailor", False))
-    default = resume.infer(text, require_title=False).titles
-    title = _line(raw.get("title") or (default[0] if default else ""))
-    search = raw.get("search")
-    if "search" not in raw:
-        search = next(iter(resume.resolve_title(title)), None)
+    cv, text = _file(base / _line(raw["cv"], 1024), auto, tailor=tailor)
+    if automatic:
+        grant = _load_profile_grant()
+        title = search = grant["families"][0]
+    else:
+        default = resume.infer(text, require_title=False).titles
+        title = _line(raw.get("title") or (default[0] if default else ""))
+        search = raw.get("search")
+        if "search" not in raw:
+            search = next(iter(resume.resolve_title(title)), None)
     if type(search) is not str or search not in resume.ROLE_TITLES:
         raise ValueError("Choose a known search role.")
     location = raw.get("location", "")
-    if acting or location:
+    if acting or location != "":
         _line(location, 240)
     letter = _file(base / _line(raw["letter"], 1024))[0] if "letter" in raw else None
     result = dict(cv=cv, title=title, location=location, search=search, letter=letter)
-    if raw.get("tailor"):
+    if automatic:
+        result["auto_profile"] = grant
+    if tailor:
         result["tailor"] = True  # Proposal only, never a stored grant.
     if salary is not None:
         result["salary"] = salary
@@ -186,9 +239,63 @@ def _search(raw):
     return dict(search_providers=providers.copy(), fallback_boards=ids.copy())
 
 
+def _check_files(files):
+    if (type(files) is not list or len(files) > 2 or any(f not in ("csv", "xlsx") for f in files)
+            or len(set(files)) != len(files)):
+        raise ValueError
+
+
+def _check_profile_settings(plan, track):
+    """Reject malformed stored scopes before reserving a search or reading a library."""
+    _fields(plan, ("apply", "platforms", "research", "tracks", "files", "hours", "days", "mail", "sheet",
+                   "outreach", "prospects"),
+            ("email_applications", "search_providers", "fallback_boards", "research_providers"))
+    _fields(track, ("cv", "title", "search", "location", "letter", "queries", "auto_profile"),
+            ("tailor", "contacts", "salary", "research_grant"))
+    _bounded(plan["hours"], 1, 168)
+    _bounded(plan["days"], 1, 365)
+    _check_files(plan["files"])
+    if (type(plan["research"]) is not bool or type(track["queries"]) is not list
+            or len(track["queries"]) > 12 or (track["queries"] and not plan["research"])
+            or any(type(q) is not str or not q for q in track["queries"])
+            or ("contacts" in track) != plan["apply"] or (not plan["apply"] and plan["platforms"] != [])):
+        raise ValueError
+    providers = plan.get("research_providers")
+    if providers is None and "exa" not in plan.get("search_providers", ["exa"]):
+        if plan["research"] or plan["prospects"] is not None:
+            raise ValueError
+    if plan["prospects"] is not None and not companies._approved(plan["prospects"], providers):
+        raise ValueError
+    if plan["apply"]:
+        contacts = track["contacts"]
+        _fields(contacts, ("name", "email"), ("phone", "location", "first_name", "last_name"))
+        for value in contacts.values():
+            _line(value, 254)
+    if track["location"] != "":
+        _line(track["location"], 240)
+    if "salary" in track:
+        pay.validate(track["salary"])
+    for key in ("cv", "letter"):
+        item = track[key]
+        if key == "letter" and item is None:
+            continue
+        _fields(item, ("path", "sha256"))
+        if (type(item["path"]) is not str or not Path(item["path"]).is_absolute()
+                or type(item["sha256"]) is not str or not re.fullmatch("[0-9a-f]{64}", item["sha256"])):
+            raise ValueError
+    _destinations(plan, plan.copy())
+
+
 def _check_tailoring(plan, *, proposal=False):
     if "tailor" in plan:
         raise ValueError
+    automatic = _profile_track(plan)
+    if automatic is not None:
+        acting = bool(plan.get("apply") or plan.get("email_applications"))
+        if type(plan.get("apply")) is not bool or ("tailor" in automatic) != acting:
+            raise ValueError
+        if not proposal:
+            _check_profile_settings(plan, automatic)
     selected = [track for track in plan["tracks"] if "tailor" in track]
     if not selected:
         return
@@ -196,7 +303,7 @@ def _check_tailoring(plan, *, proposal=False):
         raise ValueError
     if plan["apply"]:
         platforms.enrollment(plan.get("platforms"))
-    if not proposal and "email_applications" in plan:
+    if not proposal and automatic is None and "email_applications" in plan:
         # Revalidate the exact recipients and their unique track bindings.
         mailapply.enroll(plan["email_applications"], plan.copy())
     for track in selected:
@@ -205,7 +312,7 @@ def _check_tailoring(plan, *, proposal=False):
         _require_docx(Path(track["cv"]["path"]))
         _line(track["title"])
         _line(track["location"], 240)
-        if not plan["apply"] and not mailapply.for_track(plan, track):
+        if not plan["apply"] and automatic is None and not mailapply.for_track(plan, track):
             raise ValueError("Tailoring requires an approved application route for this track.")
 
 
@@ -229,16 +336,19 @@ def configure(raw, base, *, offer_research=False):
         raise ValueError("Platforms require application enrollment.")
     destinations = platforms.enrollment(raw.get("platforms", ["lever"])) if auto else []
     files = raw.get("files", ["csv"])
-    if (type(files) is not list or len(files) > 2 or len(set(files)) != len(files)
-            or set(files) - {"csv", "xlsx"}):
-        raise ValueError
+    _check_files(files)
     if auto or raw.get("outreach") or raw.get("email_applications"):
         from .hunt import find_spec
         if find_spec("crawlee") is None:
             raise ValueError("Install the crawl extra.")
-    if type(raw["tracks"]) is not list or not 1 <= len(raw["tracks"]) <= 8:
+    if (type(raw["tracks"]) is not list or not 1 <= len(raw["tracks"]) <= 8
+            or any(type(t) is not dict for t in raw["tracks"])):
         raise ValueError
-    tracks = [_track(t, base, auto, auto or raw.get("outreach"), research, bool(set(destinations) - {"lever"}))
+    automatic = any("auto_profile" in t for t in raw["tracks"])
+    if automatic and (len(raw["tracks"]) != 1 or raw.get("outreach", []) != []):
+        raise ValueError
+    acting = bool(auto or raw.get("outreach") or (automatic and raw.get("email_applications")))
+    tracks = [_track(t, base, auto, acting, research, bool(set(destinations) - {"lever"}))
               for t in raw["tracks"]]
     if len({(t["title"].casefold(), t["location"].casefold()) for t in tracks}) != len(tracks):
         raise ValueError
@@ -354,7 +464,9 @@ def _research(plan):
 
 def _disclose_search(plan):
     print("Recurring discovery runs in this order until stopped. Each pass uses one generic role.")
-    print("Generic roles |", ", ".join(dict.fromkeys(t["search"] for t in plan["tracks"])))
+    track = _profile_track(plan)
+    roles = track["auto_profile"]["families"] if track else dict.fromkeys(t["search"] for t in plan["tracks"])
+    print("Generic roles |", ", ".join(roles))
     for provider in plan["search_providers"]:
         if provider == "exa":
             print("Exa | Send the generic role to https://mcp.exa.ai for public searches.")
@@ -404,9 +516,12 @@ def setup(args):
         raise ValueError("Use your own interactive terminal.")
     storage.directory(Path.home().resolve())
     cv = args.cv or args.cv_path
+    automatic = getattr(args, "auto_profile", False)
+    if type(automatic) is not bool or (automatic and (args.plan or args.title is not None)):
+        raise ValueError
     defaults = not (args.plan or args.provider)
     if args.plan:
-        if (cv or args.apply or args.tailor or args.platform or args.research or args.title or args.location
+        if (cv or args.apply or args.tailor or args.platform or args.research or args.title is not None or args.location
                 or args.research_provider or args.prospect_board or args.cooldown_days is not None):
             raise ValueError
         raw = read_json(args.plan)
@@ -418,7 +533,8 @@ def setup(args):
         location = args.location or ""
         if args.apply and not location:
             location = input("Exact job location to allow, such as Remote: ").strip()
-        raw = dict(tracks=[dict(cv=str(cv), title=args.title, location=location, tailor=args.tailor)],
+        target = dict(auto_profile=True) if automatic else dict(title=args.title)
+        raw = dict(tracks=[dict(cv=str(cv), location=location, tailor=args.tailor, **target)],
                    apply=args.apply, search_providers=providers, prospect_boards=args.prospect_board)
         if args.cooldown_days is not None:
             raw["days"] = args.cooldown_days
@@ -429,12 +545,23 @@ def setup(args):
         if args.research_provider:
             raw["research_providers"] = args.research_provider
         plan = configure(raw, Path.cwd(), offer_research=True)
+    profile_track = _profile_track(plan)
     print("Proposed recurring plan. The runner can act until stopped. Local files include private information.")
     print(json.dumps(plan, indent=2, ensure_ascii=True))
     days = plan["days"]
     print(f"Company cooldown after each attempt is {days} day{'s' if days != 1 else ''}. "
           "Longer existing waits still apply.")
     print("This replaces any active local plan.")
+    if profile_track is not None:
+        grant = profile_track["auto_profile"]
+        count = grant["count"]
+        print(f"Profile DNA | {count} profile{'s' if count != 1 else ''} |", ", ".join(grant["families"]))
+        print("Search rotates through one family per pass. The first family is only a setup reference. "
+              "Compare each verified opening with all approved profiles by duties. "
+              "Only the approved master CV supplies applicant facts.")
+        print("With separate application approval, an eligible verified job in any approved family can receive "
+              "your CV at the approved location. Email still requires an exact approved rule.")
+        confirm("PROFILES")
     if "search_providers" not in plan:
         print("Searches send a generic role to the public index.")
     elif not defaults:
@@ -443,7 +570,8 @@ def setup(args):
     print("Run 'jobhawk autopilot stop' to revoke. Data already shared cannot be recalled.")
     if plan["apply"]:
         names = ", ".join(platforms.BROWSER[p] for p in plan["platforms"])
-        print(f"Any employer matching these titles and locations on verified {names} forms can receive your "
+        scope = "any approved family and the exact location" if profile_track else "these titles and locations"
+        print(f"Any employer matching {scope} on verified {names} forms can receive your "
               "approved CV and contact data without further prompts. Filling can share data immediately.")
         confirm("APPLY")
         for provider in plan["platforms"]:
@@ -458,7 +586,8 @@ def setup(args):
     mailapply.confirm(plan, confirm)
     for number, track in enumerate(plan["tracks"], 1):
         if track.get("tailor") is True:
-            print(f"Track {number} | Role {track['title']!r} | Location {track['location']!r} | "
+            scope = "All approved families" if profile_track else f"Role {track['title']!r}"
+            print(f"Track {number} | {scope} | Location {track['location']!r} | "
                   "For future verified openings, use local Profile DNA to select the "
                   "original master CV or a tailored DOCX. All generated CVs and cover letters use only "
                   "facts from the approved CV. Supported guest forms may also receive a generated DOCX "
@@ -483,7 +612,10 @@ def setup(args):
         if track.get("tailor") is True:
             track["tailor"] = TAILOR
         text, _ = read_cv(track)
-        profiles.refresh(text, pay.without_salary(track), jobs=[], prospects=plan["prospects"], **research)
+        if "auto_profile" in track:
+            _load_profile_grant(track["auto_profile"])
+        else:
+            profiles.refresh(text, pay.without_salary(track), jobs=[], prospects=plan["prospects"], **research)
     folder = root()
     if plan["apply"] or plan["outreach"] or plan.get("email_applications"):
         engine.initialize(private(folder / "pacing"))
@@ -555,17 +687,20 @@ def claim(expected=None):
                 or not re.fullmatch("[0-9a-f]{32}[.][0-9a-f]{64}", token)
                 or token[33:] != sha256((token[:32] + data).encode()).hexdigest()):
             raise ValueError("Inactive or changed plan.")
-        plan = json.loads(data)
+        plan = json.loads(data, object_pairs_hook=_unique)
         if "search_providers" in plan or "fallback_boards" in plan:
             routing.validate(plan.get("search_providers"), plan.get("fallback_boards"))
-        _check_research(plan)
         _check_tailoring(plan)
-        rotate = "directory" in plan.get("search_providers", [])
+        _check_research(plan)
+        automatic = "auto_profile" in plan["tracks"][0]
+        rotate = automatic or "directory" in plan.get("search_providers", [])
         if rotate and (type(slot) is not int or slot < 0):
             raise ValueError
         now = int(time.time())
         if now < due:
             return token, plan, None, due
+        if automatic:
+            _load_profile_grant(plan["tracks"][0]["auto_profile"])
         due = now + 1 + plan["hours"] * 3600
         db.execute("UPDATE plan SET slot=slot+1, next_run=? WHERE id=1", (due,))
         return token, plan, slot if rotate else slot % len(plan["tracks"]), due

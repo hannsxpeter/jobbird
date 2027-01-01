@@ -101,6 +101,12 @@ A registered folder can contain many profiles. Registering it only updates
 local information. To use a newly recovered achievement in an application,
 add it to the master CV, check the wording and approve that file in setup.
 
+To [let Autopilot choose a profile](autopilot.md#choose-a-profile-automatically),
+run `jobhawk autopilot profiles` to check the registered set, then use
+`--auto-profile` during setup. Profiles guide which examples to emphasize.
+Only the approved master supplies application text. Registering a folder
+alone never grants permission to apply.
+
 ### Refresh saved profiles
 
 If you keep a private folder of JobHawk profiles, you can update their
@@ -129,7 +135,8 @@ jobhawk profile --refresh-saved "$HOME/Documents/Profiles" --auto-refresh on
 ```
 
 JobHawk checks the selected profiles the next time you save or review a
-profile or Autopilot updates one. After an upgrade, the next such check
+profile or a fixed Autopilot plan updates one. Automatic selection skips
+this refresh. After an upgrade, the next refresh
 uses the new matching rules. JobHawk writes only changed results. To
 include files added later, repeat the command with `--auto-refresh on`.
 A busy file keeps its registration. Each profile can belong to only one

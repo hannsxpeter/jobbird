@@ -37,6 +37,20 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(reports.rows(dict(REPORT, jobs=[])), [HEADERS])
         self.assertEqual(reports.rows(REPORT), [HEADERS, RECORD])
 
+    def test_selected_profile_is_local_and_displays_only_controlled_fields(self):
+        match = dict(key="P033", family="Data Analyst", duties=2, skills=3, signals=1)
+        def report(**changes):
+            return dict(REPORT, jobs=[dict(JOB, profile_match=match | changes)])
+
+        digest = reports.render(report(notes="private"))
+        self.assertIn("Profile DNA | P033 | Data Analyst | 2 shared duties | 3 shared skills", digest)
+        self.assertNotIn("private", digest)
+        self.assertEqual(reports.rows(report()), [HEADERS, RECORD])
+        self.assertEqual(reports.render(report(), local=False), reports.render(REPORT, local=False))
+        for changes in (dict(key="private"), dict(family="private"), dict(duties=True),
+                        dict(skills=-1), dict(signals="private"), dict(key="P033\\private")):
+            self.assertEqual(reports.render(report(**changes)), reports.render(REPORT))
+
     def test_every_outcome_counted_once_and_actionable_jobs_surface_first(self):
         statuses = ["skipped", "sent", "submitted", "held", "deferred", "manual", "recommended", "uncertain"]
         jobs = [dict(JOB, status=s, company=s.title() + " Kite") for s in statuses]

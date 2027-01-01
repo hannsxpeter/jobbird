@@ -131,7 +131,8 @@ def confirmed(track):
 
 
 def refresh(text, track, *, active=None, postings=(), gaps=(), review=False, errors=None,
-            jobs=None, prospects=None, guard=None, limited=False, research_providers=None, unavailable=()):
+            jobs=None, prospects=None, guard=None, limited=False, research_providers=None, unavailable=(),
+            refresh_library=True):
     """Save private notes. A run may spend one approved topic on each separate stream."""
     if review and not apply._terminal():
         raise ValueError
@@ -167,8 +168,9 @@ def refresh(text, track, *, active=None, postings=(), gaps=(), review=False, err
                 prompts.append(dict(line=0, question=job["prompt"], source=job["url"],
                                     key=job["prompt"] + " | " + job["url"]))
     profile["confirmed"] = _notes(folder, prompts, review)
-    from . import profile_refresh
-    profile_refresh.automatic()
+    if refresh_library:
+        from . import profile_refresh
+        profile_refresh.automatic()
     return profile
 
 

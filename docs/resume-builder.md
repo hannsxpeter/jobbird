@@ -147,7 +147,8 @@ For [hands-off applications](autopilot.md#tailor-each-application),
 approve a master DOCX with `autopilot setup --apply --tailor`.
 JobHawk uses the builder in memory for each eligible job. It can send
 the original or a reordered version and a matching letter where supported.
-The `resume --tailor` command on this page only prepares a draft.
+To skip choosing a job title, [use your saved profiles](autopilot.md#choose-a-profile-automatically)
+with one approved master. The `resume --tailor` command on this page only prepares a draft.
 It never gives Autopilot permission to use or send it.
 
 ## Use the draft

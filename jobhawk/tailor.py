@@ -193,7 +193,7 @@ def _signoff(header, contacts):
     return name
 
 
-def _positions(profile, title, text):
+def _positions(profile, title, text, *, automatic=False):
     """Use only the refreshed target and transferable indexes, never profile prose."""
     if (type(profile) is not dict or type(profile["schema_version"]) is not int
             or profile["schema_version"] != 1 or type(profile["roles"]) is not list):
@@ -226,7 +226,13 @@ def _positions(profile, title, text):
             if not signal.search(lines[n - 1]):
                 raise ValueError
             transferable.add(n)
-    return role, transferable
+    priority = profile["_proof_priority"] if automatic else {}
+    if (type(priority) is not dict or len(priority) > len(quotes)
+            or any(type(n) is not int or type(rank) is not int or not 1 <= rank <= 3
+                   or not 1 <= n <= len(lines) or (n, " ".join(lines[n - 1].split())) not in quotes
+                   for n, rank in priority.items())):
+        raise ValueError
+    return role, transferable, priority
 
 
 _PARTIAL = re.compile(
@@ -282,7 +288,7 @@ def _statements(line):
 
 
 def _examples(text, description, positions):
-    role, transfer = positions
+    role, transfer, priority = positions
     posting = resume._clean(description)
     duties, terms = fit._duties(posting), set(resume.resume_skills(posting))
     weights, best = {}, {}
@@ -321,6 +327,7 @@ def _examples(text, description, positions):
                     continue
                 n = row.number
                 score = 4 * bool(shared) + 2 * bool(matched) + (n in role) + (n in transfer)
+                score += 8 * priority.get(n, 0)
                 weights[n] = max(score, weights.get(n, 0))
                 action = fit._ACTIONS.get(verb, verb)
                 if action not in best or score > best[action][0]:
@@ -328,7 +335,35 @@ def _examples(text, description, positions):
                     claim = verb + " " + " ".join(words).removesuffix(".") + "."
                     best[action] = score, n, index, claim, topic
     chosen = sorted(best.values(), key=lambda item: -item[0])[:2]
-    return weights, sorted(chosen, key=lambda item: item[1:3])
+    return weights, sorted(chosen, key=lambda item: (-priority.get(item[1], 0), *item[1:3]))
+
+
+def _promote(text, description, document, positions, priority):
+    """Stable promotions within the builder's eligible lists, weakest tier first."""
+    original, header, sections = cv._parse(text)
+    cv._analyze(original, header, sections, description)
+    end = len(header)
+    for section, output in zip(sections, document["sections"], strict=True):
+        start = end + 1
+        end = start + len(section.body)
+        if section.label not in cv._WORK:
+            continue
+        rows = {row.number: row for row in section.body}
+        for tier in sorted(set(priority.values())):
+            # Reuse the original boundaries, wraps, markers and evidence checks.
+            for row in rows.values():
+                if priority.get(row.number, 0) < tier:
+                    row.shared, row.examples = False, []
+            moves, _ = cv._prioritize(list(rows.values()), True, start)
+            if not moves:
+                continue
+            slots = {move["to_line"] - 1: move["source_line"] for move in moves}
+            moved = set(slots.values())
+            rest = (n for n in positions[start:end] if n not in moved)
+            order = [slots.get(i) or next(rest) for i in range(start, end)]
+            positions[start:end] = order
+            section.body = [rows[n] for n in order]
+            output["lines"] = list(section.editable_lines())
 
 
 def _file(name, data):
@@ -388,8 +423,17 @@ def _ready(screen):
 def _select(text, attachment, track, profile, description):
     original = _master(text, attachment, track)
     title = track["title"]
-    if (not context.public_title(title) or type(description) is not str
-            or not 0 < len(description) <= ats._MAX_POSTING):
+    automatic = "auto_profile" in track
+    letter_title = title
+    if automatic:
+        from .profile_match import approved_family
+
+        family = approved_family(title, track["auto_profile"])
+        if not context.public_title(title):
+            letter_title = family
+    elif not context.public_title(title):
+        raise ValueError
+    if type(description) is not str or not 0 < len(description) <= ats._MAX_POSTING:
         raise ValueError
     omit, required = _instructions(description)
     document, report = cv.build(text, description, tailor=True, attachment=original)
@@ -400,7 +444,11 @@ def _select(text, attachment, track, profile, description):
             ("ready", []), ("review", ["Move table contents into normal paragraphs in reading order."])):
         raise ValueError
     name = _signoff(document["header"], track.get("contacts"))
-    weights, examples = _examples(text, description, _positions(profile, title, text))
+    positions = _positions(profile, title, text, automatic=automatic)
+    weights, examples = _examples(text, description, positions)
+    preferred = {n: rank for n, rank in positions[2].items() if n in weights}
+    if preferred:
+        _promote(text, description, document, report["source_lines"], preferred)
     if required and not examples:
         raise ValueError
     qualifications = apply._without_letter_request(description) if required else description
@@ -422,7 +470,7 @@ def _select(text, attachment, track, profile, description):
         text, original, variant, source, screen = extracted, proposed, "tailored", checked, evaluated
     if source["status"] != "ready":
         raise ValueError
-    letter, body = (None, None) if omit or not examples else _letter(name, title, examples)
+    letter, body = (None, None) if omit or not examples else _letter(name, letter_title, examples)
     return Packet(description, text, original, letter, body, variant, source, screen, letter_required=required)
 
 

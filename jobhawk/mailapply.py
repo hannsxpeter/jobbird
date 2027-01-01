@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import time
 
-from . import alerts, apply, approval, ats, delivery, engine, fit, ledger, platforms, priority, suitability
+from . import alerts, apply, approval, ats, delivery, engine, fit, ledger, pay, platforms, priority, resume, suitability
 
 
 _FIELDS = ("provider", "company", "title", "to", "subject", "body", "kind")
@@ -45,6 +45,39 @@ def _work_address(mail, to):
         raise ValueError("Specify a verified work mailbox.")
 
 
+def _in_family(track, title):
+    roles = resume.resolve_title(title)
+    return bool(roles) and all(role in track["auto_profile"]["families"] for role in roles)
+
+
+def _rule_track(plan, title):
+    from . import plans
+
+    track = plans._profile_track(plan)
+    if track is not None:
+        if not _proposed(track) or not _in_family(track, title):
+            raise ValueError
+        plans._require_docx(Path(track["cv"]["path"]))
+        return track
+    track, = (t for t in plan["tracks"] if t["title"].casefold() == title.casefold())
+    if track["title"] != title:
+        raise ValueError
+    return track
+
+
+def _bound(plan, track):
+    """The runner removes private pay settings and substitutes only the verified title."""
+    from . import plans
+
+    enrolled = plans._profile_track(plan)
+    if enrolled is None:
+        return track in plan["tracks"]
+    # Dict equality alone would accept a float or boolean in place of a signed count.
+    plans._profile_families(track.get("auto_profile"))
+    return (_tailored(enrolled) and _in_family(enrolled, track["title"])
+            and track == dict(pay.without_salary(enrolled), title=track["title"]))
+
+
 def enroll(rules, plan):
     """Each destination must identify exactly one title, location and pinned document."""
     from . import plans
@@ -64,9 +97,8 @@ def enroll(rules, plan):
         if (item["kind"] not in ("application", "cold") or not re.fullmatch(alerts._SLUG, company)
                 or (provider == "workday" and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", company))):
             raise ValueError
-        track, = (t for t in plan["tracks"] if t["title"].casefold() == title.casefold())
-        if (track["title"] != title or not track["location"]
-                or Path(track["cv"]["path"]).suffix.lower() not in apply._TYPES):
+        track = _rule_track(plan, title)
+        if not track["location"] or Path(track["cv"]["path"]).suffix.lower() not in apply._TYPES:
             raise ValueError
         _work_address(mail, item["to"])
         plans._line(item["subject"], 150)
@@ -84,14 +116,13 @@ def enroll(rules, plan):
 
 
 def confirm(plan, ask):
-    tailored = {t["title"] for t in plan["tracks"] if _proposed(t)}
     for kind, prompt in (("application", "EMAIL APPLICATION"), ("cold", "COLD EMAIL")):
         rules = [a for a in plan.get("email_applications", ()) if a["kind"] == kind]
         if not rules:
             continue
         print(_KINDS[kind] + ". Verify each work address and permission to contact the employer.")
         mail = plan["mail"]
-        if any(a["title"] in tailored for a in rules):
+        if any(_proposed(_rule_track(plan, a["title"])) for a in rules):
             print(f"Use Composio {mail['service']} account {mail['account']} once per approved rule for a verified "
                   "opening on the listed board with the approved title and location. This replaces the form. "
                   "No follow-up.")
@@ -116,13 +147,17 @@ def confirm(plan, ask):
 
 
 def for_track(plan, track):
-    return {(a["provider"], a["company"]): a for a in plan.get("email_applications", ())
-            if a["title"] == track["title"]}
+    rules = {(a["provider"], a["company"]): a for a in plan.get("email_applications", ())
+             if a["title"] == track["title"]}
+    if rules and "auto_profile" in track and not _bound(plan, track):
+        return {}
+    return rules
 
 
 def report_track(track):
     """Keep version fingerprints, omitting names that could identify the applicant."""
     public = track.copy()
+    public.pop("auto_profile", None)
     for field in ("cv", "letter"):
         if track[field]:
             public[field] = dict(track[field], path=field.upper())
@@ -199,6 +234,7 @@ def prepare(rules, track, jobs, rows, evidence):
         row["approach"] = _KINDS[action["kind"]]
         if (row["status"] not in ("recommended", "manual")
                 or job["provider"] != info["provider"] or info["url"] != job["url"]
+                or ("auto_profile" in track and action["title"] != track["title"])
                 or not _matches_title(job["title"], track) or job["location"] != track["location"]
                 or row["ats"]["status"] not in ("ready", "review")
                 or not _ready(action, job["decision"], job["suitability"], job["ats"])
@@ -253,6 +289,10 @@ def send(row, info, action, plan, track, text, attachment, *, active, guard, fol
     authorized = False
     history = reservation = None
 
+    def bound():
+        return (_bound(plan, track) and action in plan["email_applications"]
+                and action["title"] == track["title"])
+
     @contextmanager
     def authorize():
         nonlocal authorized, history, reservation
@@ -261,6 +301,7 @@ def send(row, info, action, plan, track, text, attachment, *, active, guard, fol
             return
         with guard() as enabled:
             if (enabled is not True or engine.pending(folder, ticket, recipient=action["to"]) is not True
+                    or not bound()
                     or plans.read_cv(track) != (text, attachment) or time.time() >= due):
                 yield False
                 return
@@ -279,13 +320,16 @@ def send(row, info, action, plan, track, text, attachment, *, active, guard, fol
         authorized = False
         authorized = (engine.pending(folder, ticket, recipient=action["to"]) is True
                       and ledger.reserved(history, job.url, None, reservation, email=True) is True
+                      and bound()
                       and plans.read_cv(track) == (text, attachment)
+                      and ("auto_profile" not in track
+                           or plans._load_profile_grant(track["auto_profile"]) == track["auto_profile"])
                       and time.time() < due)
         return authorized
 
     try:
-        if (track not in plan["tracks"] or action not in plan["email_applications"]
-                or ("tailor" in track and not _tailored(track)) or _tailored(track) != (package is not None)):
+        if (not bound() or ("tailor" in track and not _tailored(track))
+                or _tailored(track) != (package is not None)):
             return "held", _HELD
         if package is not None:
             _check_message(action, True)
@@ -294,7 +338,7 @@ def send(row, info, action, plan, track, text, attachment, *, active, guard, fol
         job = apply._verified(info)
         if (job.url != row["url"] or job.title != row["title"] or job.location != row["location"]
                 or action["provider"] != info["provider"] or action["company"] != platforms.board(info)
-                or action["title"] != track["title"] or not _matches_title(job.title, track)
+                or not _matches_title(job.title, track)
                 or job.location != track["location"] or not _instructions(job.description, action, track)
                 or not _eligible(action, job, text, attachment)):
             return "held", _HELD

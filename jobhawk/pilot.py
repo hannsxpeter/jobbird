@@ -120,6 +120,33 @@ def _verified_postings(jobs, evidence):
             yield job, body, account
 
 
+def _catalog(expected):
+    from . import profile_library
+
+    if type(expected) is not dict:
+        raise ValueError
+    catalog = profile_library.load(expected)
+    if catalog.grant != expected:
+        raise ValueError
+    return catalog
+
+
+def _inventory(as_json):
+    from . import profile_library
+
+    catalog = profile_library.load()
+    summary = dict(count=catalog.grant["count"], families=catalog.grant["families"],
+                   profiles=[dict(key=p.key, families=list(p.families)) for p in catalog.profiles])
+    if as_json:
+        print(json.dumps(summary))
+    else:
+        print(f"Profiles | {summary['count']}")
+        print("Search families | " + ", ".join(summary["families"]))
+        for item in summary["profiles"]:
+            print(item["key"] + " | " + ", ".join(item["families"]))
+    return 0
+
+
 def _guest_screen(row, text, body):
     """Recheck a document-only hold without treating an upload as a qualification."""
     check = row["suitability"]
@@ -136,6 +163,53 @@ def _guest_screen(row, text, body):
     if screen["ready"] is True and not any(gap["blocking"] for gap in screen["gaps"]):
         return screen
     return None
+
+
+def _profile_rows(jobs, evidence, catalog, plan, track, text, file_check, enrolled):
+    """Bind each verified URL to its own role and proof. Only counts go in the report."""
+    from . import profile_match
+
+    registered = {p.key: p.families for p in catalog.profiles}
+    postings = {job["url"]: (body, account) for job, body, account in _verified_postings(jobs, evidence)}
+    rows, matches, descriptions, emails, required_letters = [], {}, {}, {}, set()
+    for job in jobs:
+        title, url, provider = job["title"], job["url"], job["provider"]
+        local = dict(track, title=title)
+        display = mailapply.report_track(local)
+        row = _row(job, display, file_check)
+        rows.append(row)
+        try:
+            body, account = postings[url]
+            match = profile_match.choose(catalog, title, body)
+            if (match is None or resume.resolve_title(title) != (match.family,)
+                    or match.family not in catalog.grant["families"]
+                    or match.family not in registered.get(match.key, ())):
+                raise ValueError
+            summary = dict(key=match.key, family=match.family, duties=len(match.duties),
+                           skills=len(match.skills), signals=len(match.signals))
+            rules = mailapply.for_track(plan, local)
+            route = (provider, account)
+            if provider != "lever" and provider in enrolled and route not in rules:
+                screen = _guest_screen(row, text, body)
+                if screen is not None:
+                    row.update(_row(dict(job, suitability=screen), display, file_check))
+                    required_letters.add(url)
+            row["profile_match"] = summary
+            approved = mailapply.prepare(rules, local, [job], [row], [(body, url)])
+            if route in rules:
+                # A refused email must never fall through to a form.
+                if approved.get(url) != rules[route]:
+                    if row["status"] != "skipped":
+                        row.update(status="held", next_step="Review the approved email route.")
+                    continue
+                emails[url] = rules[route]
+            matches[url] = local, match
+            descriptions[url] = body
+        except Exception as error:
+            approval._propagate_interrupt(error)
+            if row["status"] == "recommended":
+                row.update(status="held", next_step="Review the verified posting and profile match locally.")
+    return rows, matches, descriptions, emails, required_letters
 
 
 def _document(file, *, original=None):
@@ -192,12 +266,16 @@ def _version(label, data):
     return plans.version(dict(path=label, sha256=sha256(data).hexdigest()))
 
 
-def _actions(report, plan, track, text, attachment, active, guard, *, emails, profile=None, descriptions=None,
-             required_letters=()):
+def _actions(report, plan, base, text, attachment, active, guard, *, emails, profile=None, descriptions=None,
+             required_letters=(), matches=None):
     def pinned():
         try:
-            return plans.read_cv(track) == (text, attachment)
-        except (ValueError, OSError):
+            if plans.read_cv(base) != (text, attachment):
+                return False
+            if "auto_profile" in base:
+                _catalog(base["auto_profile"])
+            return True
+        except (ValueError, OSError, ImportError):
             return False
 
     def current():
@@ -213,6 +291,11 @@ def _actions(report, plan, track, text, attachment, active, guard, *, emails, pr
     for row in report["jobs"]:
         if row["status"] != "recommended":
             continue
+        track = base
+        if "auto_profile" in base:
+            if not matches or row["url"] not in matches or base.get("tailor") != plans.TAILOR:
+                continue
+            track, match = matches[row["url"]]
         email = emails.get(row["url"])
         try:
             info = apply._target(row["url"], False)
@@ -245,7 +328,11 @@ def _actions(report, plan, track, text, attachment, active, guard, *, emails, pr
         packet = None
         if "tailor" in track and kind != "outreach":
             try:
-                packet = _select(row, text, attachment, track, profile, descriptions, email,
+                proof = profile
+                if "auto_profile" in base:
+                    from . import profile_match
+                    proof = profile_match.focus(text, track["title"], match)
+                packet = _select(row, text, attachment, track, proof, descriptions, email,
                                  screen_requires_letter=row["url"] in required_letters,
                                  guest_form=kind == "application" and provider != "lever")
                 if not current():
@@ -409,11 +496,28 @@ def once(expected=None):
     tracks = plan["tracks"]
     index = slot % len(tracks)
     track = working["tracks"][index]
-    rules = mailapply.for_track(working, track)
-    display = mailapply.report_track(track) if rules or "tailor" in track else track
+    catalog = None
+    role, rotation = track["search"], len(tracks)
+    if "auto_profile" in track:
+        if (len(tracks) != 1 or type(slot) is not int or slot < 0 or plan["outreach"]
+                or ((plan["apply"] or plan.get("email_applications")) and track.get("tailor") != plans.TAILOR)):
+            raise ValueError
+        catalog = _catalog(track["auto_profile"])
+        families = catalog.grant["families"]
+        if (not families or track["title"] != families[0] or role != families[0]
+                or any(family not in resume.ROLE_TITLES for family in families)):
+            raise ValueError
+        rotation = len(families)
+        role = families[slot % rotation]
+        display = mailapply.report_track(track)
+        workday_tenants = {r["company"] for r in working.get("email_applications", ()) if r["provider"] == "workday"}
+    else:
+        rules = mailapply.for_track(working, track)
+        display = mailapply.report_track(track) if rules or "tailor" in track else track
+        workday_tenants = {company for provider, company in rules if provider == "workday"}
     report = _blank("automatic" if plan["apply"] or plan["outreach"] or plan.get("email_applications") else "review")
     report["next_check"] = due
-    report["target"] = track["title"]
+    report["target"] = role if catalog is not None else track["title"]
     report["recommendations"].append("CV | " + plans.version(display["cv"]))
     if track["letter"]:
         report["recommendations"].append("Letter for manual review | " + plans.version(display["letter"]))
@@ -432,6 +536,7 @@ def once(expected=None):
         raise ValueError("Check the saved report.") from None
     evidence, gaps, verified, emails = [], [], [], {}
     descriptions, required_letters = {}, set()
+    matches = None
     research = {}
     if "research_providers" in plan:
         research = dict(research_providers=plan["research_providers"], unavailable=[])
@@ -440,7 +545,6 @@ def once(expected=None):
             raise ValueError
         enrolled = platforms.enrollment(plan.get("platforms", ["lever"])) if plan["apply"] else []
         crawl = hunt.find_spec("crawlee") is not None
-        workday_tenants = {company for provider, company in rules if provider == "workday"}
 
         def verify_workday(tenant, url):
             return ("workday" in enrolled or tenant in workday_tenants) and active()
@@ -449,10 +553,10 @@ def once(expected=None):
         if "search_providers" in plan:
             search = dict(providers=plan["search_providers"], board_ids=plan["fallback_boards"], active=active)
             if "directory" in plan["search_providers"]:
-                search["directory_round"] = slot // len(tracks)
+                search["directory_round"] = slot // rotation
         workday = verify_workday if "workday" in enrolled or workday_tenants else None
-        result = hunt.report(text, role=track["search"], crawl=crawl,
-                             limit=50, evidence=evidence, confirmed=profiles.confirmed(track),
+        confirmed = () if catalog is not None else profiles.confirmed(track)
+        result = hunt.report(text, role=role, crawl=crawl, limit=50, evidence=evidence, confirmed=confirmed,
                              verify_workday=workday, **search)
         report["coverage"], limited = _coverage(result, plan.get("search_providers"))
         if "directory" in report["coverage"] and "directory" in result:
@@ -466,23 +570,27 @@ def once(expected=None):
             report["attribution"] = reports.HIMALAYAS
         report["errors"].extend(result["errors"])
         file_check = ats.assess(text, attachment=attachment)
-        rows = [_row(job, display, file_check) for job in result["jobs"]]
         if not crawl:
             evidence = []
-        elif track.get("tailor") == plans.TAILOR:
-            by_url = {row["url"]: row for row in rows}
-            for job, body, account in _verified_postings(result["jobs"], evidence):
-                provider, url = job["provider"], job["url"]
-                descriptions[url] = body
-                # A mail rule owns its route even if mail preparation later refuses it.
-                if provider == "lever" or provider not in enrolled or (provider, account) in rules:
-                    continue
-                row = by_url[url]
-                screen = _guest_screen(row, text, body)
-                if screen is not None:
-                    row.update(_row(dict(job, suitability=screen), display, file_check))
-                    required_letters.add(url)
-        emails = mailapply.prepare(rules, track, result["jobs"], rows, evidence)
+        if catalog is not None:
+            rows, matches, descriptions, emails, required_letters = _profile_rows(
+                result["jobs"], evidence, catalog, working, track, text, file_check, enrolled)
+        else:
+            rows = [_row(job, display, file_check) for job in result["jobs"]]
+            if crawl and track.get("tailor") == plans.TAILOR:
+                by_url = {row["url"]: row for row in rows}
+                for job, body, account in _verified_postings(result["jobs"], evidence):
+                    provider, url = job["provider"], job["url"]
+                    descriptions[url] = body
+                    # A mail rule owns its route even if mail preparation later refuses it.
+                    if provider == "lever" or provider not in enrolled or (provider, account) in rules:
+                        continue
+                    row = by_url[url]
+                    screen = _guest_screen(row, text, body)
+                    if screen is not None:
+                        row.update(_row(dict(job, suitability=screen), display, file_check))
+                        required_letters.add(url)
+            emails = mailapply.prepare(rules, track, result["jobs"], rows, evidence)
         report["jobs"] = rows
         if crawl:
             verified = result["jobs"]
@@ -497,11 +605,14 @@ def once(expected=None):
     except (boards.BoardError, ValueError, OSError):
         limited = True
         report["errors"].append("Could not complete discovery. Check your network and installation.")
+    if catalog is not None:
+        research["refresh_library"] = False
     profile = profiles.refresh(text, track, active=active, limited=limited, jobs=verified,
                                prospects=plan.get("prospects"), guard=guard,
                                postings=evidence, gaps=gaps, errors=report["errors"], **research)
     report["research"] = {kind: profile[kind]["status"] for kind in ("past", "prospective")}
-    report["recommendations"].extend(profile["focus"][:1])
+    if catalog is None:
+        report["recommendations"].extend(profile["focus"][:1])
     if profile["questions"]:
         report["recommendations"].append("Review possible missing responsibilities locally with profile --review.")
     if profile["confirmed"]:
@@ -510,6 +621,8 @@ def once(expected=None):
         selection = {}
         if "tailor" in track:
             selection = dict(profile=profile, descriptions=descriptions, required_letters=required_letters)
+            if catalog is not None:
+                selection["matches"] = matches
         _actions(report, working, track, text, attachment, active, guard, emails=emails, **selection)
     except KeyboardInterrupt:
         report["errors"].append("Interrupted. Check the local record before taking another action.")
@@ -593,6 +706,8 @@ def arguments(commands):
     document.add_argument("cv", type=Path, nargs="?")
     document.add_argument("--cv", dest="cv_path", type=Path, metavar="FILE", help="local CV for setup")
     setup.add_argument("--title")
+    setup.add_argument("--auto-profile", action="store_true",
+                       help="review separate approval to rotate saved profile families and match verified jobs")
     setup.add_argument("--location")
     search = setup.add_mutually_exclusive_group()
     search.add_argument("--plan", type=Path, help="JSON plan with optional search_providers and fallback_boards. "
@@ -611,6 +726,9 @@ def arguments(commands):
                        help="repeat in order for separate research without Exa. Review exact queries in setup")
     setup.add_argument("--prospect-board", action="append", default=[], metavar="ACCOUNT",
                        help="repeat for public employer accounts to review for separate research")
+    inventory = sub.add_parser("profiles", allow_abbrev=False,
+                               help="preview registered profile keys and public search families locally")
+    inventory.add_argument("--json", action="store_true")
     for name in ("run", "demo", "report", "status", "stop"):
         item = sub.add_parser(name, allow_abbrev=False)
         if name == "run":
@@ -688,7 +806,11 @@ def command(args):
             return profiles.command(args)
         if args.action == "inbox":
             return _inbox(args)
+        if args.action == "profiles":
+            return _inventory(args.json)
         if args.action == "setup":
+            if args.auto_profile and args.title is not None:
+                raise ValueError
             return plans.setup(args)
         if args.action == "stop":
             return plans.stop()
@@ -708,7 +830,12 @@ def command(args):
     except (storage.UpgradeRequired, plans.TailoringRequiresDocx) as exc:
         print(str(exc), file=sys.stderr)
         return 2
-    except (ValueError, KeyError, IndexError, TypeError, OSError, sqlite3.Error, engine.Blocked,
+    except (ValueError, KeyError, IndexError, TypeError, OSError, sqlite3.Error, engine.Blocked, ImportError,
             RecursionError, EOFError, KeyboardInterrupt):
-        print("JobHawk stopped. Check your files, private directory and setup. See docs/autopilot.md.", file=sys.stderr)
+        message = "JobHawk stopped. Check your files, private directory and setup."
+        if getattr(args, "action", None) in ("profiles", "run") or getattr(args, "auto_profile", False):
+            message += " For automatic selection, check the profile library and reapprove changes in setup."
+        else:
+            message += " See docs/autopilot.md."
+        print(message, file=sys.stderr)
         return 2
