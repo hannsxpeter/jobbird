@@ -252,8 +252,9 @@ and final period as shown. An unclear title note stops the receipt check,
 so an abbreviation cannot be mistaken for the whole title. Never guess one
 from a message's position in a thread. A generic acknowledgment, a message
 asking you to finish an application, an email you sent or an unmatched
-receipt cannot confirm a role. Check late receipts manually. A missing
-email never makes it safe to reapply.
+receipt cannot confirm a role. For later acknowledgments, rejections and
+interview requests, use [Autopilot inbox checks](autopilot.md#track-employer-replies).
+A missing email never makes it safe to reapply.
 
 #### Local connector workflow
 

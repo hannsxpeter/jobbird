@@ -166,6 +166,9 @@ def _rows(db, entries):
     rows = []
     for entry, p in entries:
         key = p.provider, p.key
+        for event in entry.outcomes:
+            if ledger._outcome_target(db, event.digest) != (*key, entry.day, event.kind, event.at):
+                raise application_log.Invalid(entry.line)
         status = entry.status
         if status == "unconfirmed" or entry.used:
             prior = db.execute(
@@ -215,28 +218,41 @@ def _changes(db, rows, matches, count):
             continue
         if digest in used or by_line[line]["status"] != "unconfirmed":
             raise ValueError
-        if ledger._receipt_target(db, digest) is not None:
+        if ledger._receipt_target(db, digest) or ledger._outcome_target(db, digest):
             continue
         used.add(digest)
         changes[line] = digest
     return changes
 
 
-def _annotate(data, provider, changes):
+def _annotate(data, provider, changes, outcomes=()):
     # Keep the BOM, mixed line endings, padding and all other cells verbatim.
     lines = data.decode("utf-8").split("\n")
-    for number, digest in changes.items():
+
+    def append(number, render, item):
         fields = lines[number - 1].split("|")
         result = fields[6].rstrip()
-        marker = application_log.receipt_marker(provider, digest, fields[1].strip(), fields[2].strip(),
-                                                fields[3].strip(), result.strip())
+        marker = render(provider, item, fields[1].strip(), fields[2].strip(), fields[3].strip(), result.strip())
         fields[6] = result + marker + fields[6][len(result):]
         lines[number - 1] = "|".join(fields)
+
+    for number, digest in changes.items():
+        append(number, application_log.receipt_marker, digest)
+    for number, event in outcomes:
+        append(number, application_log.outcome_marker, event)
     payload = "\n".join(lines).encode()
     if len(payload) > application_log._MAX_BYTES:
         raise ValueError
-    application_log.parse(payload.decode("utf-8-sig"))
-    return payload
+    entries, _ = application_log.parse(payload.decode("utf-8-sig"))
+    return payload, entries
+
+
+def _confirm(db, entry, p, digest):
+    ledger._bind_receipt(db, entry, p, digest)
+    if db.execute(
+            "UPDATE applications SET status='confirmed' WHERE provider=? AND job=? "
+            "AND mode='log' AND status='unconfirmed'", (p.provider, p.key)).rowcount != 1:
+        raise ValueError
 
 
 def _publish(source, directory, payload, verify_binding):
@@ -309,7 +325,7 @@ def mail(folder, provider, *, plan, dry_run):
         rows = _rows(db, entries)
         changes = _changes(db, rows, mail_receipts.match(rows, provider, evidence), len(evidence))
         if changes:
-            payload = _annotate(source.data, provider, changes)
+            payload, _ = _annotate(source.data, provider, changes)
         source.verify()
         if changes and not dry_run:
             _, directory, parent = location
@@ -318,11 +334,7 @@ def mail(folder, provider, *, plan, dry_run):
             for entry, p in entries:
                 if entry.line not in changes:
                     continue
-                ledger._bind_receipt(db, entry, p, changes[entry.line])
-                if db.execute(
-                        "UPDATE applications SET status='confirmed' WHERE provider=? AND job=? "
-                        "AND mode='log' AND status='unconfirmed'", (p.provider, p.key)).rowcount != 1:
-                    raise ValueError
+                _confirm(db, entry, p, changes[entry.line])
             # Publish first. A crash before commit leaves a bound, replayable
             # marker for the next normal ledger refresh, with no change to waits.
             _publish(source, directory, payload, verify_binding)

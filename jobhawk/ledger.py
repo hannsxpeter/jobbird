@@ -133,6 +133,15 @@ _RECEIPT_SCHEMA = """CREATE TABLE log_receipts (
     digest TEXT NOT NULL PRIMARY KEY, provider TEXT NOT NULL, job TEXT NOT NULL, day TEXT NOT NULL
 )"""
 
+_OUTCOME_SCHEMA = (
+    """CREATE TABLE log_outcomes (
+        digest TEXT NOT NULL PRIMARY KEY, provider TEXT NOT NULL, job TEXT NOT NULL, day TEXT NOT NULL,
+        kind TEXT NOT NULL, at INTEGER NOT NULL, UNIQUE(provider,job,day,kind,at)
+    )""",
+    "CREATE UNIQUE INDEX single_stage ON log_outcomes(provider,job,day,kind) WHERE kind!='interview_requested'",
+)
+_LOG_VERSIONS = (2, 3, 4)
+
 
 def _version(db):
     return db.execute("PRAGMA user_version").fetchone()[0]
@@ -166,12 +175,14 @@ def _valid(provider, job, company, alias, when, retry, mode, status):
 
 def _verify(db):
     version = _version(db)
-    expected = _SCHEMA + (_LOG_SCHEMA if version in (2, 3) else ())
-    if version == 3:
+    expected = _SCHEMA + (_LOG_SCHEMA if version in _LOG_VERSIONS else ())
+    if version in (3, 4):
         expected += (_RECEIPT_SCHEMA,)
+    if version == 4:
+        expected += _OUTCOME_SCHEMA
     schema = db.execute("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY rowid LIMIT ?",
                         (len(expected) + 1,))
-    if (version not in (1, 2, 3) or tuple(row[0] for row in schema) != expected
+    if (version not in (1, *_LOG_VERSIONS) or tuple(row[0] for row in schema) != expected
             or db.execute("PRAGMA integrity_check(1)").fetchone() != ("ok",)):
         raise Blocked(_UNAVAILABLE)
     # Read-only SQLite integrity checks can skip CHECK constraints. Validate
@@ -217,8 +228,8 @@ def _verify(db):
     if db.execute("SELECT 1 FROM applications a LEFT JOIN logged l USING(provider,job) "
                   "WHERE mode='log' AND l.day IS NULL LIMIT 1").fetchone():
         raise Blocked(_UNAVAILABLE)
-    if version == 3:
-        if not db.execute("SELECT 1 FROM log_receipts LIMIT 1").fetchone():
+    if version in (3, 4):
+        if version == 3 and not db.execute("SELECT 1 FROM log_receipts LIMIT 1").fetchone():
             raise Blocked(_UNAVAILABLE)
         # A later attempt can advance the logged day and change its status.
         # The original receipt stays consumed against the earlier day.
@@ -229,6 +240,19 @@ def _verify(db):
                     or not isinstance(day, str) or not "1970-01-01" <= day < "9999-12-31"
                     or datetime.fromisoformat(day).date().isoformat() != day or latest is None
                     or mode == "log" and (day > latest or day == latest and status != "confirmed")):
+                raise Blocked(_UNAVAILABLE)
+    if version == 4:
+        if not db.execute("SELECT 1 FROM log_outcomes LIMIT 1").fetchone():
+            raise Blocked(_UNAVAILABLE)
+        for digest, kind, at, day, latest, rejected, collision in db.execute(
+                "SELECT o.digest,o.kind,o.at,o.day,l.day,t.at,"
+                "r.digest IS NOT NULL AND (o.kind!='application_received' OR "
+                "(r.provider,r.job,r.day)!=(o.provider,o.job,o.day)) FROM log_outcomes o "
+                "LEFT JOIN logged l USING(provider,job) LEFT JOIN log_receipts r USING(digest) "
+                "LEFT JOIN log_outcomes t ON (t.provider,t.job,t.day)=(o.provider,o.job,o.day) AND t.kind='rejected'"):
+            if (not application_log.Outcome(digest, kind, at).valid(day) or latest is None or day > latest
+                    or collision or kind == "interview_requested" and rejected is not None
+                    and (type(rejected) is not int or at >= rejected)):
                 raise Blocked(_UNAVAILABLE)
     return config[0]
 
@@ -326,7 +350,7 @@ def _journal(folder, *, write=False, posting=None, refresh=True, create=False, r
             # read, the transaction below must see either v1 or a writer lock.
             preview = not write and _REHEARSAL.get()
             if refresh and not write and not preview:
-                write = _version(db) in (2, 3)
+                write = _version(db) in _LOG_VERSIONS
             if write:
                 db.execute("PRAGMA synchronous=EXTRA")
                 db.execute("PRAGMA fullfsync=ON")
@@ -406,7 +430,7 @@ def _read_log(path, parent=None):
 
 def _receipt_binding(folder, db):
     """Pin both halves of enrollment across stdin and before publishing the log."""
-    if db is None or _version(db) not in (2, 3):
+    if db is None or _version(db) not in _LOG_VERSIONS:
         raise Blocked(_UNAVAILABLE)
     source = db.execute("SELECT path,parent FROM log_sync").fetchone()
     if not source[0]:
@@ -419,7 +443,7 @@ def _receipt_binding(folder, db):
 
 
 def _receipt_target(db, digest):
-    if _version(db) == 3:
+    if _version(db) in (3, 4):
         return db.execute("SELECT provider,job,day FROM log_receipts WHERE digest=?", (digest,)).fetchone()
     return None
 
@@ -430,12 +454,79 @@ def _bind_receipt(db, entry, posting, digest, *, preview=False):
     prior = _receipt_target(db, digest)
     if prior is not None and prior != target:
         raise application_log.Invalid(entry.line)
-    if prior is not None or preview:
+    if prior is not None:
+        return
+    if _outcome_target(db, digest):
+        raise application_log.Invalid(entry.line)
+    if preview:
         return
     if _version(db) == 2:
         db.execute(_RECEIPT_SCHEMA)
         db.execute("PRAGMA user_version=3")
     db.execute("INSERT INTO log_receipts VALUES (?,?,?,?)", (digest, *target))
+
+
+def _outcome_target(db, digest):
+    if _version(db) == 4:
+        return db.execute("SELECT provider,job,day,kind,at FROM log_outcomes WHERE digest=?", (digest,)).fetchone()
+
+
+def _outcomes(db, target):
+    if _version(db) != 4:
+        return {}
+    return dict(db.execute("SELECT kind,max(at) FROM log_outcomes WHERE provider=? AND job=? AND day=? "
+                           "GROUP BY kind", target))
+
+
+def _reservation_floor(when, status, date_only):
+    # Confirmation can replace the native reservation clock. A date-only time
+    # is the following midnight, never an exact attempt time.
+    return when // 1_000_000 if status == "unconfirmed" and not date_only else 0
+
+
+def _same_attempt(db, entry, p, company, alias, day, when, date_only):
+    # Independent native confirmation can move the reservation clock. A previous
+    # binding still proves the original application day for that exact posting.
+    if (company, alias, day) != (p.company, p.alias, entry.day):
+        return False
+    return bool(date_only or datetime.fromtimestamp(when // 1_000_000).date().isoformat() == day
+                or _outcomes(db, (p.provider, p.key, day)))
+
+
+def _bind_outcome(db, entry, posting, event, *, attempt=None):
+    """Bind each message once. Only a paired confirmation can share a receipt digest."""
+    target = posting.provider, posting.key, entry.day
+    record = *target, event.kind, event.at
+    prior = _outcome_target(db, event.digest)
+    if prior is not None:
+        if prior != record:
+            raise application_log.Invalid(entry.line)
+        return
+    if attempt:
+        company, alias, when, _, mode, status, day, date_only, _, _ = attempt
+        if mode != "log" and not _same_attempt(db, entry, posting, company, alias, day, when, date_only):
+            raise application_log.Invalid(entry.line)
+        if event.at < _reservation_floor(when, status, date_only):
+            raise application_log.Invalid(entry.line)
+    receipt = _receipt_target(db, event.digest)
+    stages = _outcomes(db, target)
+    if receipt and (receipt != target or event.kind != "application_received" or entry.used != event.digest):
+        raise application_log.Invalid(entry.line)
+    if event.kind == "interview_requested":
+        if "rejected" in stages or event.at <= stages.get(event.kind, -1):
+            raise application_log.Invalid(entry.line)
+    elif event.kind in stages:
+        raise application_log.Invalid(entry.line)
+    stages[event.kind] = event.at
+    if stages.get("interview_requested", -1) >= stages.get("rejected", _UTC_END):
+        raise application_log.Invalid(entry.line)
+    if _version(db) == 2:
+        db.execute(_RECEIPT_SCHEMA)
+    if _version(db) != 4:
+        for statement in _OUTCOME_SCHEMA:
+            db.execute(statement)
+        db.execute("PRAGMA user_version=4")
+    db.execute("INSERT INTO log_outcomes VALUES (?,?,?,?,?,?)", (event.digest, *record))
 
 
 def _import(db, table, days, *, preview=False):
@@ -450,6 +541,8 @@ def _import(db, table, days, *, preview=False):
             "SELECT a.company,a.alias,time,next_allowed,mode,status,l.day,l.date_only,l.extra_day,l.extra_until "
             "FROM applications a "
             "LEFT JOIN logged l USING(provider,job) WHERE a.provider=? AND a.job=?", key).fetchone()
+        for event in entry.outcomes:
+            _bind_outcome(db, entry, p, event, attempt=prior)
         # Even a stale or same-day observation may supply a new employer name.
         names = db.executemany("INSERT INTO log_employers VALUES (?,?,?) ON CONFLICT DO NOTHING",
                                [(*key, name) for name in (p.company, p.alias) if name])
@@ -475,8 +568,8 @@ def _import(db, table, days, *, preview=False):
             if entry.used and mode == "log" and day == entry.day and (
                     status == "sent" or (company, alias) != (p.company, p.alias)):
                 raise application_log.Invalid(entry.line)
-            receipt = (not entry.used and mode == "browser" and status == "unconfirmed" and bound > when
-                       and entry.status == "confirmed" and company == p.company
+            receipt = (not entry.used and mode == "browser" and status == "unconfirmed"
+                       and bound > when and entry.status == "confirmed" and company == p.company
                        and (alias is None or alias in (p.company, p.alias)))
             later = (mode != "log" and entry.day > latest and entry.day > (day if date_only else
                      datetime.fromtimestamp(when // 1_000_000).date().isoformat()))
@@ -561,14 +654,14 @@ def sync_log(folder, path, *, days=7, dry_run=False):
 def stop_log_sync(folder):
     """Disable future reads even if the source is missing. Retain all evidence."""
     with _journal(folder, write=True, refresh=False) as db:
-        if db is not None and _version(db) in (2, 3):
+        if db is not None and _version(db) in _LOG_VERSIONS:
             db.execute("UPDATE log_sync SET path='', parent=''")
 
 
 def _conflict(db, posting, now, *, own=None):
     key = posting.provider, posting.key
     row = db.execute("SELECT * FROM applications WHERE provider=? AND job=?", key).fetchone()
-    synced = _version(db) in (2, 3)
+    synced = _version(db) in _LOG_VERSIONS
     if row != own or (own and synced and db.execute(
             "SELECT 1 FROM logged WHERE provider=? AND job=?", key).fetchone()):
         return _DUPLICATE
@@ -680,7 +773,7 @@ def recent(folder: Path, limit=20) -> list[dict]:
     with _journal(folder) as db:
         if db is None:
             return []
-        dates = _version(db) in (2, 3)
+        dates = _version(db) in _LOG_VERSIONS
         columns = "max(a.next_allowed,coalesce(l.extra_until,0)),l.day,l.date_only" if dates else "a.next_allowed,NULL,NULL"
         join = "LEFT JOIN logged l USING(provider,job)" if dates else ""
         rows = db.execute(f"SELECT a.time,a.provider,a.company,a.job,a.status,a.mode,{columns} "
@@ -688,6 +781,15 @@ def recent(folder: Path, limit=20) -> list[dict]:
         return [
             {"provider": provider, "company": company, "job": job.rsplit(":", 1)[-1],
              "status": status, "mode": mode, "next_allowed": _utc(retry),
-             **({"time": day, "precision": "date"} if date_only else {"time": _utc(when)})}
+             **({"time": day, "precision": "date"} if date_only else {"time": _utc(when)}),
+             **_latest_outcome(db, (provider, job, day))}
             for when, provider, company, job, status, mode, retry, day, date_only in rows
         ]
+
+
+def _latest_outcome(db, target):
+    stages = _outcomes(db, target)
+    for kind in ("rejected", "interview_requested", "application_received"):
+        if kind in stages:
+            return dict(outcome=kind, outcome_at=stages[kind])
+    return {}

@@ -1,7 +1,7 @@
 """Read one local application table. No link is ever opened or returned to the CLI."""
 
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from hashlib import sha256
 import os
 from pathlib import Path
@@ -50,7 +50,12 @@ _RECEIPTS = {"jobs.lever.co": "/thanks", "boards.greenhouse.io": "/confirmation"
              "job-boards.greenhouse.io": "/confirmation"}
 _MARKER = re.compile(r" Confirmed by (?:Gmail|Outlook)\. <!-- jobhawk-receipt:"
                      r"(gmail|outlook):([0-9a-f]{64}):[0-9a-f]{32} -->\Z")
-_MARKER_HINT = re.compile(r"jobhawk-receipt:|<!--\s*jobhawk-receipt\b", re.I)
+_LABELS = {"application_received": "Application received", "interview_requested": "Interview requested",
+           "rejected": "Rejected"}
+_OUTCOME = re.compile(r" (?:Application received|Interview requested|Rejected) via (?:Gmail|Outlook) "
+                      r"on [0-9-]{10} [0-9:]{8} UTC\. <!-- jobhawk-outcome:(gmail|outlook):"
+                      r"([a-z_]{1,24}):([0-9]{1,12}):([0-9a-f]{64}):[0-9a-f]{32} -->\Z")
+_MARKER_HINT = re.compile(r"jobhawk-(?:receipt|outcome):|<!--\s*jobhawk-(?:receipt|outcome)\b", re.I)
 
 
 class Invalid(ValueError):
@@ -239,6 +244,24 @@ def web_job(info):
 
 
 @dataclass(frozen=True)
+class Outcome:
+    digest: str
+    kind: str
+    at: int
+
+    def valid(self, day):
+        if (type(self.digest) is not str or not re.fullmatch("[0-9a-f]{64}", self.digest)
+                or type(self.kind) is not str or self.kind not in _LABELS
+                or type(self.at) is not int or not 0 <= self.at <= time.time()
+                or type(day) is not str or not "1970-01-01" <= day < "9999-12-31"):
+            return False
+        # A saved local calendar day must survive a change of time zone.
+        logged = date.fromisoformat(day)
+        utc = datetime.fromtimestamp(self.at, timezone.utc).date()
+        return logged.isoformat() == day and -1 <= (utc - logged).days <= 181
+
+
+@dataclass(frozen=True)
 class Entry:
     line: int
     day: str
@@ -251,6 +274,11 @@ class Entry:
     title: str
     result: str = field(repr=False)
     used: str = ""
+    outcomes: tuple = ()
+
+    @property
+    def screened_out(self):
+        return _LINK.sub(r"\1", self.result).strip().casefold().startswith("rejected at screening")
 
 
 def receipt_marker(provider, digest, day, title, route, result):
@@ -259,6 +287,47 @@ def receipt_marker(provider, digest, day, title, route, result):
     raw = "\0".join((provider, digest, day, title, route, result, visible))
     tag = sha256(raw.encode()).hexdigest()[:32]
     return f"{visible} <!-- jobhawk-receipt:{provider}:{digest}:{tag} -->"
+
+
+def outcome_marker(provider, event, day, title, route, result):
+    if not event.valid(day):
+        raise ValueError
+    stamp = datetime.fromtimestamp(event.at, timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    visible = f" {_LABELS[event.kind]} via {provider.capitalize()} on {stamp}."
+    record = f"{provider}:{event.kind}:{event.at}:{event.digest}"
+    tag = sha256("\0".join((record, day, title, route, result, visible)).encode()).hexdigest()[:32]
+    return f"{visible} <!-- jobhawk-outcome:{record}:{tag} -->"
+
+
+def _markers(day, title, route, result):
+    # Each suffix checks its exact prefix, including older annotations.
+    # The standalone receipt workflow may run before or after an inbox pass.
+    used = receipt_provider = ""
+    outcomes, seen = [], {}
+    while _MARKER_HINT.search(result):
+        if marker := _OUTCOME.search(result):
+            provider, kind, at, digest = marker.groups()
+            event = Outcome(digest, kind, int(at))
+            # Reading backwards, each older invitation must strictly precede
+            # the next round. Other kinds can occur only once.
+            if kind in seen and (kind != "interview_requested" or event.at >= seen[kind]):
+                raise ValueError
+            seen[kind] = event.at
+            outcomes.append((provider, event))
+            result = result[:marker.start()]
+            expected = outcome_marker(provider, event, day, title, route, result)
+        elif not used and (marker := _MARKER.search(result)):
+            receipt_provider, used = marker.groups()
+            result = result[:marker.start()]
+            expected = receipt_marker(receipt_provider, used, day, title, route, result)
+        else:
+            raise ValueError
+        if marker[0] != expected:
+            raise ValueError
+    for provider, event in outcomes:
+        if event.digest == used and (event.kind != "application_received" or provider != receipt_provider):
+            raise ValueError
+    return result, used, tuple(event for _, event in reversed(outcomes))
 
 
 def _destinations(text):
@@ -297,18 +366,9 @@ def _urls(title, route, result):
 
 def _entry(line, fields, today):
     day, title, route, _, _, result, _, _ = fields
-    used = ""
     if any(_MARKER_HINT.search(cell) for cell in fields[:5] + fields[6:]):
         raise ValueError
-    if _MARKER_HINT.search(result):
-        marker = _MARKER.search(result)
-        if not marker:
-            raise ValueError
-        provider, used = marker.groups()
-        result = result[:marker.start()]
-        if (_MARKER_HINT.search(result) or
-                marker[0] != receipt_marker(provider, used, day, title, route, result)):
-            raise ValueError
+    result, used, outcomes = _markers(day, title, route, result)
     if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", day):
         raise ValueError
     logged = date.fromisoformat(day)
@@ -324,7 +384,7 @@ def _entry(line, fields, today):
     if aggregate and not confirmed:
         plain = re.sub(r"(\bexisting(?: [\w-]+){0,5}) submission(?=\.|$)", r"\1", plain, flags=re.I)
     if aggregate or _SKIP.match(plain) or _NON_ACTION.search(plain):
-        if used:
+        if used or outcomes:
             raise ValueError
         remainder = plain if confirmed else _NON_ACTION.sub(" ", _SKIP.sub("", plain))
         if re.search(r"\?|\b(?:sent|submitted|submission|applied|confirmed|attempted|failed|uncertain|"
@@ -355,7 +415,7 @@ def _entry(line, fields, today):
             raise ValueError
         status = "confirmed"
     return Entry(line, day, int(bound) * 1_000_000, company, fingerprint, tuple(_urls(title, route, result)),
-                 status, name.strip(), display, result, used)
+                 status, name.strip(), display, result, used, outcomes)
 
 
 def parse(text):
@@ -391,7 +451,11 @@ def parse(text):
                     raise ValueError
                 stage = 3
             elif entry := _entry(number, fields, today):
-                if entry.used:
+                for event in entry.outcomes:
+                    if event.digest in used:
+                        raise ValueError
+                    used.add(event.digest)
+                if entry.used and not any(e.digest == entry.used for e in entry.outcomes):
                     if entry.used in used:
                         raise ValueError
                     used.add(entry.used)

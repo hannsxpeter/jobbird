@@ -56,6 +56,11 @@ def _arguments(argv):
             # Even the root parser can quote paths after a misplaced flag.
             mode = argv[0] if argv and argv[0] in commands.choices else next(
                 (arg for arg in argv if arg in _GUIDANCE_ERRORS), None)
+            if mode in (None, "autopilot") and "autopilot" in argv and "inbox" in argv:
+                message = "Check the Autopilot inbox options."
+                if "--json" in argv:
+                    print(json.dumps({"error": message}))
+                    self.exit(2)
             if mode == "applications":
                 message = "Check the applications options."
                 if "--json" in argv:
@@ -193,6 +198,10 @@ def _arguments(argv):
         command.add_argument("--new", action="store_true", help="skip jobs previously shown from this directory")
         command.add_argument("--limit", type=_limit, default=20, help="show 1 to 100 jobs (default 20)")
     args = parser.parse_args(argv)
+    if args.mode == "autopilot" and args.action == "inbox":
+        if (len(args.plan or args.sync) != 1 or args.json != 1 or args.dry_run > 1
+                or args.plan and args.dry_run):
+            parser.error("Invalid inbox options.")
     if args.mode == "applications":
         mail = args.receipt_plan or args.sync_receipts
         if mail and (len(mail) != 1 or not args.json or args.receipt_plan and args.dry_run

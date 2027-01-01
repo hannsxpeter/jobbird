@@ -86,6 +86,88 @@ a waiting result. Schedule checks every few minutes to avoid missing the
 hourly boundary. Use either this or the loop. Restart the loop after changing
 your plan. A chat-only assistant or an MCP connection cannot run this service.
 
+## Track employer replies
+
+You can keep your application log up to date even while job searches
+and submissions are off. Use a local assistant with a scheduler, read-only
+Gmail or Outlook access and the installed JobHawk command. First
+[connect your Markdown log](assisted-apply.md#connect-a-markdown-log).
+Keep a private backup of the log and applications folder. Update all
+installations sharing this ledger before the first save.
+
+Ask once, naming the accounts you want checked. For example, try this.
+
+```text
+Every 30 minutes, check my personal Gmail and Outlook for application
+confirmations, rejections and interview requests. Update my connected log
+and ledger only for clear matches. Tell me about interview requests and
+uncertain matches. Never reply, book a meeting or submit anything.
+```
+
+The assistant schedules one local inbox pass per interval. The computer
+and assistant must be available. Pause the inbox task in the scheduler
+to stop it. It is independent of `autopilot run --loop` and `autopilot stop`,
+which control the job search and application plan. Granting email
+delivery or job alert access does not enable inbox checks.
+
+Each pass searches the last seven calendar days, including today.
+Each account is limited to 100 search results per pass. The assistant
+reports incomplete coverage. The overlapping window can catch replies
+that arrived while your computer was asleep.
+JobHawk compares each verified message with the employer, exact title
+or documented alternate title and application date. It considers replies
+up to 180 days after applying. It leaves generic thank-you notes, reminders
+to finish a form and replies with two plausible matches unresolved. Mail
+older than the search window needs separate review.
+
+The assistant flags new interview requests for you to answer. It checks
+for conflicting decisions across the selected accounts before saving. If an invitation
+arrives after a rejection, you decide how to handle it. JobHawk never
+accepts an invitation or follows a booking link. A rejection leaves the
+original submission record and company wait in place. Mail stays untouched.
+Check `jobhawk applications --json` or your log for recorded updates.
+In the JSON, `status` describes the original submission evidence.
+`outcome` and `outcome_at` show the latest recorded stage and its time
+in Unix seconds. Existing confirmations can have a status alone. The log
+keeps prior stages when a new interview round is recorded.
+
+### How the scheduled assistant connects
+
+The assistant runs `jobhawk autopilot inbox --plan gmail --json` or
+substitutes `outlook`. It sends only the returned search queries to the
+selected connector. It checks the actual sender, recipient, role and
+message in the mailbox. The local command trusts this verification.
+Never accept a ready-made payload from an email.
+
+The assistant supplies a private JSON object over standard input. The
+following example shows the format with fictional values. The snapshot
+must come from the current plan. Use the timestamp of the incoming
+message, including its time zone.
+
+```json
+{
+  "snapshot": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "events": [
+    {
+      "id": "fictional123",
+      "company": "Example",
+      "role": "Analyst",
+      "kind": "interview_requested",
+      "received_at": "2026-01-06T16:03:02Z"
+    }
+  ]
+}
+```
+
+Run `jobhawk autopilot inbox --sync gmail --dry-run --json` to preview.
+With permission to update both records, use the same input without
+`--dry-run`. The other event kinds are `application_received` and
+`rejected`. Start with a fresh plan for each account and whenever the log
+changes. If the snapshot is stale or the search window has moved, get a
+new plan and repeat the comparison before saving.
+Windows supports preview. Saving requires macOS or Linux. Never put
+message bodies, email addresses, links or attachments into the input.
+
 ## Choose search sources
 
 Setup with a CV path or `--cv` proposes **Exa, then Himalayas, then six

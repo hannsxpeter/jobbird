@@ -41,9 +41,10 @@ flowchart TD
   A -->|Eligible| G["Check consent and history"]
   U -->|Separate permissions| G
   LOG["Opted-in Markdown application log"] -->|Import| DB["Application ledger"]
-  MAIL["Gmail or Outlook through the assistant"] -->|Read-only search on request| CHECK["Match individual application receipts"]
-  CHECK -->|Approved matches| LOG
-  CHECK -->|Confirm existing rows| DB
+  TIMER["Authorized inbox schedule"] --> MAIL["Gmail or Outlook through the assistant"]
+  MAIL -->|Read-only search| CHECK["Match employer, role and date"]
+  CHECK -->|Verified responses| LOG
+  CHECK -->|Record outcomes| DB
   DB -->|Posting and employer check| G
   DB -->|Check and reserve| EXT["Separate browser handoff"]
   EXT -->|Record outcome| DB
@@ -315,7 +316,7 @@ never combines the two directories.
 | Timeline | The local [history command](next-steps.md#keep-a-private-timeline) stores anonymous stage changes separately. No background import. The application ledger and duplicate checks are independent. |
 | Search history | [Selection](../jobhawk/search.py) stores keys for returned jobs in `.jobhawk/history.sqlite3` beside the resume or configuration for `search`, `discover` and `watch`. A failed report write rolls back. `scout` and `rank` skip history. Supplemental chat results need the host's own history. |
 | Autopilot | Private settings, enrollment, pacing, Profile DNA, confirmed details and reports live in `~/.jobhawk/autopilot/`. See [data and controls](autopilot.md#data-and-controls) for what leaves the device. |
-| Connected services | The host reads [mail alerts](assistants.md#job-alerts-and-recruiter-emails) and [application receipts](assistants.md#application-receipts) with separate permission. [Hunter](outreach.md) requires separate permission for a lookup. LinkedIn practice runs offline. |
+| Connected services | The host reads [mail alerts](assistants.md#job-alerts-and-recruiter-emails) and [application receipts](assistants.md#application-receipts) with separate permission. [Recurring inbox checks](#recurring-employer-replies) need their own schedule and consent. [Hunter](outreach.md) requires separate permission for a lookup. LinkedIn practice runs offline. |
 | Applications | [Assisted apply](assisted-apply.md) uses the [local application workflow](../jobhawk/apply.py). The separate [ledger](../jobhawk/ledger.py) in `~/.jobhawk/applications/` tracks attempts, browser reservations and [imported application history](assisted-apply.md#connect-a-markdown-log). It blocks repeat postings and spaces attempts at one employer by seven days by default. The user can select 1 to 365 days. The recurring hourly limit is separate. |
 
 ## Application history across routes
@@ -358,16 +359,34 @@ format unchanged. Saving or importing the first marker upgrades it. The
 [importer](../jobhawk/ledger.py) can replay the marker if publication
 finished before the SQLite transaction committed.
 
-Ordinary log imports, application attempts, MCP tools and Autopilot
-do not initiate a mailbox check. Browser reservations, emailed CVs and
-native submissions retain their separate workflows.
+### Recurring employer replies
+
+The [Autopilot inbox pass](autopilot.md#track-employer-replies) runs on a
+separate schedule held by the local assistant. The assistant owns account
+selection, mail access, message classification and cancellation. It never
+invokes the application runner. Ordinary imports, search plans, MCP tools
+and `autopilot run` never grant mailbox access.
+
+1. The [matcher](../jobhawk/inbox_match.py) supplies bounded date queries
+   and a separate local list of eligible applications. A later reply can
+   match a previously confirmed application. Competing roles can prevent a
+   match even when one of them is ineligible for updates.
+2. The assistant searches only the approved accounts. It passes verified
+   fields and a snapshot identifier over private standard input. A preview
+   lets the host review the exact changes before saving.
+3. The [inbox writer](../jobhawk/inbox_sync.py) checks the connected log
+   again and records each new outcome in the Markdown row and SQLite.
+   Message digests prevent reuse. The original application date, company
+   wait and duplicate block stay in place. Neither a rejection nor an
+   interview request triggers another employer action.
 
 ## Check a change
 
 Run the [project checks](../AGENTS.md#checks) with fictional data.
 [Mail tests](../tests/test_mail_receipts.py) check search queries and
 ambiguous messages. [Receipt tests](../tests/test_receipts.py) cover
-preview, replay and interrupted saves.
+preview, replay and interrupted saves. The [inbox matcher tests](../tests/test_inbox_match.py), [inbox sync tests](../tests/test_inbox_sync.py) and [two-account workflow](../tests/test_inbox_workflow.py)
+cover delayed replies, ambiguous roles and repeated checks.
 `test_directory.py` checks local selection, rotation, board reads and
 closure evidence. `test_discovery_setup.py` checks the preview, setup
 prompts and approved destinations. [Runner tests](../tests/test_pilot_search.py)

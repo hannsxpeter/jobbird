@@ -219,8 +219,9 @@ def history(args):
                 print("No applications in this log. Older duplicate markers still apply.")
             else:
                 for row in rows:
+                    result = application_log._LABELS[row["outcome"]] + " | " if "outcome" in row else ""
                     print("{time} | {provider} | {company} | {job} | {mode} | {status} | "
-                          "company eligible {next_allowed}".format(**row))
+                          "{result}company eligible {next_allowed}".format(result=result, **row))
             return 0
         if not url or args.json or (args.check and args.cooldown_days != 7):
             print("Use --json for the list. Use --company with a job and --cooldown-days with --record.")

@@ -77,6 +77,13 @@ instead. A chat without local access can report possible matches, but it
 cannot update the files. Search, alert and sending permissions never enable
 receipt checks. Repeated checks need separate permission.
 
+For [Autopilot inbox checks](autopilot.md#track-employer-replies), use
+an assistant with a local scheduler, access to the installed CLI and
+read-only access to the selected accounts. Name the accounts, interval
+and permission to update both records once. Each pass uses the local
+[JobHawk instructions](../skills/jobhawk/SKILL.md#track-employer-replies-on-a-schedule).
+A hosted chat that cannot reach your computer cannot save these updates.
+
 ## Job alerts and recruiter emails
 
 Enable the mail integration in your assistant and select the account.

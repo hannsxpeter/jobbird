@@ -414,6 +414,15 @@ def arguments(commands):
     profile.add_argument("--json", action="store_true")
     parser = commands.add_parser("autopilot", help="configure a private local runner", allow_abbrev=False)
     sub = parser.add_subparsers(dest="action", required=True)
+    inbox = sub.add_parser("inbox", allow_abbrev=False,
+                           help="plan or reconcile local status updates for an authorized mailbox host")
+    action = inbox.add_mutually_exclusive_group(required=True)
+    action.add_argument("--plan", choices=("gmail", "outlook"), action="append",
+                        help="print fixed searches and a private local checklist")
+    action.add_argument("--sync", choices=("gmail", "outlook"), action="append",
+                        help="read the snapshot and verified events from private stdin")
+    inbox.add_argument("--dry-run", action="count", default=0, help="preview --sync without saving")
+    inbox.add_argument("--json", action="count", required=True)
     setup = sub.add_parser("setup", allow_abbrev=False,
                            description="With a CV, review recurring discovery through Exa, Himalayas, "
                                        "then public boards by default. Discovery sends only a generic role to indexes.")
@@ -447,6 +456,43 @@ def arguments(commands):
             item.add_argument("--json", action="store_true")
 
 
+def _inbox_input(provider):
+    from . import inbox_match
+
+    def reject(number):
+        raise ValueError
+
+    if sys.stdin is None or sys.stdin.isatty():
+        raise ValueError
+    limit = 512 * 1024
+    data = getattr(sys.stdin, "buffer", sys.stdin).read(limit + 1)
+    if isinstance(data, str):
+        data = data.encode()
+    if type(data) is not bytes or len(data) > limit:
+        raise ValueError
+    payload = json.loads(data.decode("utf-8"), object_pairs_hook=plans._unique,
+                         parse_constant=reject, parse_float=reject, parse_int=reject)
+    if (type(payload) is not dict or payload.keys() != {"snapshot", "events"}
+            or type(payload["snapshot"]) is not str or not re.fullmatch("[0-9a-f]{64}", payload["snapshot"])):
+        raise ValueError
+    inbox_match._claims(payload["events"], provider)
+    return payload
+
+
+def _inbox(args):
+    try:
+        provider = (args.plan or args.sync)[0]
+        payload = _inbox_input(provider) if args.sync else None
+        from . import inbox_sync
+        report = inbox_sync.run(apply._folder(), provider, payload, dry_run=bool(args.dry_run))
+        print(json.dumps(report, allow_nan=False))
+        return 0
+    except (ledger.Blocked, ValueError, TypeError, OSError, OverflowError, RecursionError,
+            sqlite3.Error, ImportError, KeyboardInterrupt, EOFError):
+        print(json.dumps({"error": "Could not verify inbox updates. Check the input and request a fresh plan."}))
+        return 2
+
+
 def _run(args):
     token = plans.current()[0]
     if not token:
@@ -475,6 +521,8 @@ def command(args):
     try:
         if args.mode == "profile":
             return profiles.command(args)
+        if args.action == "inbox":
+            return _inbox(args)
         if args.action == "setup":
             return plans.setup(args)
         if args.action == "stop":
