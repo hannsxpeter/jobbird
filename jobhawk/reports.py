@@ -63,18 +63,24 @@ def _selected_versions(raw):
     return cv
 
 
-def _profile_summary(match):
+def _profile_summary(match, *, document=False):
     """Explain a local choice without copying profile text from the report."""
     if type(match) is not dict:
         return ""
     key, family = match.get("key"), match.get("family")
     counts = [match.get(field) for field in ("duties", "skills", "signals")]
-    if (type(key) is not str or not re.fullmatch(r"P[0-9]{3}", key)
-            or type(family) is not str or family not in resume.ROLE_TITLES
-            or any(type(n) is not int or not 0 <= n <= 100000 for n in counts)):
+    if any(type(n) is not int or not 0 <= n <= 100000 for n in counts) or type(key) is not str:
         return ""
+    if document:
+        if not re.fullmatch(r"R[0-9]{3}", key) or not 1 <= int(key[1:]) <= 128:
+            return ""
+        label = f"Resume | {key}"
+    else:
+        if not re.fullmatch(r"P[0-9]{3}", key) or type(family) is not str or family not in resume.ROLE_TITLES:
+            return ""
+        label = f"Profile DNA | {key} | {family}"
     duties, skills, _ = counts
-    return (f"Profile DNA | {key} | {family} | {duties} shared {'duty' if duties == 1 else 'duties'}"
+    return (f"{label} | {duties} shared {'duty' if duties == 1 else 'duties'}"
             f" | {skills} shared {'skill' if skills == 1 else 'skills'}")
 
 
@@ -101,6 +107,8 @@ def _snapshot(report, *, local=False):
                 job["salary"] = raw["salary"]
             if summary := _profile_summary(raw.get("profile_match")):
                 job["profile_summary"] = summary
+            if source := _profile_summary(raw.get("resume_match"), document=True):
+                job["resume_summary"] = source
             if versions := _selected_versions(raw):
                 job["versions"] = versions
         jobs.append(job)
@@ -143,6 +151,8 @@ def _details(job):
         lines.append(" | ".join(facts))
     if "profile_summary" in job:
         lines.append(job["profile_summary"])
+    if "resume_summary" in job:
+        lines.append(job["resume_summary"])
     if "versions" in job:
         lines.append("Selected | " + job["versions"])
     if job["reason"]:

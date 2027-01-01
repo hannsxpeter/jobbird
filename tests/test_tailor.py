@@ -92,6 +92,56 @@ class TailorTests(unittest.TestCase):
         self.assertEqual(inputs, original)
         self.assertEqual(tailor.select(*inputs, SALES), sales)
 
+    def test_library_rebuilds_even_on_a_tie_and_never_exposes_the_source_filename(self):
+        from jobhawk import profile_match
+        from test_profile_match import catalog, profile
+
+        text, file, track, _ = fixture(parts={"docProps/core.xml": b"<private>Old account</private>"})
+        file["name"] = track["cv"]["path"] = "Former-Client-Resume.docx"
+        library = catalog(profile(1, STOCK))
+        match = profile_match.choose(library, TITLE, STOCK)
+        focused = profile_match.focus(text, TITLE, match)
+        track.update(auto_profile=library.grant, resume_library={"files": [track["cv"].copy()]})
+        packet = tailor.select(text, file, track, focused, STOCK)
+        self.verify(packet, STOCK, MASTER, "tailored")
+        self.assertEqual(packet.attachment["name"], "Resume.docx")
+        with ZipFile(BytesIO(packet.attachment["buffer"])) as archive:
+            self.assertNotIn("docProps/core.xml", archive.namelist())
+        track["resume_library"]["files"][0]["sha256"] = "0" * 64
+        self.held((text, file, track, focused), STOCK)
+
+    def test_library_can_reuse_an_already_ordered_classic_export(self):
+        from jobhawk import profile_match
+        from test_profile_match import catalog, profile
+
+        raw = cv_render.render(cv.build(MASTER)[0], "classic", "docx")[0]
+        text, file, track, _ = fixture(raw=raw)
+        library = catalog(profile(1, STOCK))
+        match = profile_match.choose(library, TITLE, STOCK)
+        focused = profile_match.focus(text, TITLE, match)
+        track.update(auto_profile=library.grant, resume_library={"files": [track["cv"].copy()]})
+        packet = tailor.select(text, file, track, focused, STOCK)
+        self.verify(packet, STOCK, text, "tailored")
+        self.assertNotEqual(packet.attachment["buffer"], raw)
+
+    def test_library_never_dispatches_the_bytes_of_a_different_source(self):
+        from jobhawk import profile_match
+        from test_profile_match import catalog, profile
+
+        text, file, track, _ = fixture()
+        library = catalog(profile(1, STOCK))
+        focused = profile_match.focus(text, TITLE, profile_match.choose(library, TITLE, STOCK))
+        pins = [track["cv"].copy()]
+        track.update(auto_profile=library.grant, resume_library={"files": pins})
+        documents = [cv_render.render(cv.build(text)[0], style, "docx")[0] for style in ("classic", "compact")]
+        classic, compact = documents
+        pins.append(dict(path="Classic-CV.docx", sha256=sha256(classic).hexdigest()))
+        packet = tailor.select(text, file, track, focused, STOCK)
+        self.verify(packet, STOCK, text, "tailored")
+        self.assertEqual(packet.attachment["buffer"], compact)
+        pins.append(dict(path="Compact-CV.docx", sha256=sha256(compact).hexdigest()))
+        self.held((text, file, track, focused), STOCK)
+
     def test_reordering_stops_at_each_dated_job_and_keeps_inline_values(self):
         middle = "Data Analyst | Bay Lab | 2019 to 2020"
         end = END.replace("Skills\n", "Skills: ")

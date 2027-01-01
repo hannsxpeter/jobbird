@@ -86,7 +86,93 @@ a waiting result. Schedule checks every few minutes to avoid missing the
 hourly boundary. Use either this or the loop. Restart the loop after changing
 your plan. A chat-only assistant or an MCP connection cannot run this service.
 
+## Let JobHawk choose the resume
+
+Already have different resumes for different kinds of work? You can
+approve a folder once and skip both the job title and the master CV.
+You need [registered Profile DNA](profile-dna.md#refresh-saved-profiles)
+and Word resumes for the same person. Preview both lists locally.
+
+```sh
+jobhawk autopilot profiles
+jobhawk autopilot resumes "$HOME/Documents/resumes"
+```
+
+The second command checks the folder and its subfolders for DOCX files
+with `resume`, `résumé` or `CV` in the filename as a separate word.
+A Word resume can have a matching PDF. Only the Word file enters the
+comparison. The preview reads files locally without starting a plan.
+Use a dedicated folder with up to 128 eligible resumes and 32 MB of
+candidate files. The scan skips hidden folders, drafts, templates,
+cover letters and exact duplicates. Keep pay preferences out of the
+documents. JobHawk skips recognizable pay requests and stops setup if
+it detects a minimum pay constraint. Resolve any differences in contact
+details or remote work requirements before setup.
+Check the list, including older versions. Keep only resumes you would
+use today. Remove outdated facts, references to a specific vacancy and
+private notes before approving the list. JobHawk cannot spot every
+reference to a previous employer.
+
+To review matches without applying, use this setup.
+
+```sh
+jobhawk autopilot setup --resume-library "$HOME/Documents/resumes" \
+  --location "Remote" --discover-companies
+```
+
+For automatic applications, choose the location and sites you approve.
+The following example includes all five supported form platforms.
+
+```sh
+jobhawk autopilot setup --resume-library "$HOME/Documents/resumes" \
+  --location "Remote" --discover-companies --apply \
+  --platform lever --platform greenhouse --platform ashby \
+  --platform workable --platform workday
+```
+
+Review `RESUMES` for the exact files and `PROFILES` for the job families.
+Only you can approve these prompts, tailoring and the application routes.
+Run `jobhawk autopilot run --loop` to start. Use `jobhawk autopilot stop`
+to revoke the plan.
+
+### How JobHawk selects a file
+
+1. **Choose a profile.** Each pass searches one family. JobHawk compares
+   each verified opening against the whole approved Profile DNA library.
+2. **Compare resumes.** It looks for the job's duties, requirements and
+   skills in each resume, giving priority to examples supported by the
+   selected profile. An analyst role might favor a resume with dashboard
+   results. A delivery role might favor the version with a rollout example.
+   The source filename has no weight in the choice.
+3. **Check and tailor.** JobHawk uses just the winning resume for the CV
+   and letter. It rebuilds the Word file to remove old filenames and
+   metadata. Forms get `Resume.docx`. The email connector gets `CV.docx`.
+   If the new file matches any approved file byte for byte, JobHawk tries
+   the compact layout. If both layouts match approved files, the job waits
+   for review. JobHawk checks the file, fit, ATS readiness, permissions
+   and application history before sending. Unclear matches or missing
+   evidence stay on hold.
+4. **Inspect the result.** The local report pairs the profile ID with the
+   resume ID and shared evidence counts. Use `jobhawk autopilot report --json`
+   for `profile_match` and `resume_match`. IDs refer to the approved lists.
+   The attachment fingerprint identifies the actual version sent.
+
+Approval covers the exact files listed in setup. New files wait for fresh
+setup. Editing, removing or moving an approved file also requires setup
+again. Keep one consistent name, email and phone number across versions.
+The files stay on your computer until you authorize a delivery route.
+
+The [review-only example](../autopilot.resumes.example.json) uses one
+track with `resume_library` relative to the plan. Omit `cv`, `title` and
+`search`. Profile selection is automatic. Discovery still uses your
+approved sources. This mode skips online company and history research.
+It supports [CV email rules](#apply-by-email) with exact destinations and
+job titles. Text-only outreach needs a fixed plan. Old plans keep their
+original permissions.
+
 ## Choose a profile automatically
+
+The instructions below use a single resume. For more than one, [let JobHawk choose the resume](#let-jobhawk-choose-the-resume).
 
 If you have [registered saved profiles](profile-dna.md#refresh-saved-profiles),
 you can skip the job title. Preview the profiles and job families on your
@@ -144,8 +230,10 @@ and recipient. Use a fixed plan for text-only outreach.
 
 ## Tailor each application
 
-Prefer a different resume for each job? Add `--tailor` to the form setup
-command. Start with a master CV you would be happy to send unchanged.
+[Resume library plans](#let-jobhawk-choose-the-resume) already include
+tailoring when you approve applications. The steps here describe a
+fixed role with one CV. Add `--tailor` to the form setup command and
+start with a CV you would be happy to send unchanged.
 Tailoring needs a DOCX with standard headings, clear dates, your name,
 email and phone near the top, and separate bullets for accomplishments.
 Keep notes out of the file. Follow [first setup](#first-setup) to install
@@ -520,7 +608,8 @@ emailed summaries or spreadsheet rows.
 A version label normally shows the filename and the first ten
 characters of its SHA-256 digest. For roles with CV email rules or
 tailoring enabled, the report hides personal filenames. The run summary
-identifies the master. The local digest shows selected versions for the
+identifies the master for a single-file plan. A library plan shows the
+selected source on the job row. The local digest shows selected versions for the
 tailored applications it lists. Check the job row in the full report
 for the selected CV and any letter used. `Cover letter.txt` identifies the plain text sent as an email
 body. Generated documents stay in memory apart from the temporary copy

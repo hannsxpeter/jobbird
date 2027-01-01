@@ -57,7 +57,9 @@ Without the flag, `scout` searches the web through Exa. [Compare sources and see
 
 **[Let JobHawk choose the role](docs/autopilot.md#choose-a-profile-automatically).** Already have saved profiles? Run `jobhawk autopilot profiles` to see which ones are registered. With `--auto-profile`, Autopilot searches across their job families and picks the best match for each verified opening. You can skip the job title.
 
-**[Tailor each application](docs/autopilot.md#tailor-each-application).** Approve a master resume once. For each eligible job, Profile DNA helps JobHawk put relevant experience first. It checks the selected resume for ATS readability and can send a matching cover letter where the employer accepts one. Missing evidence or an unsupported requirement puts the job on hold.
+**[Let JobHawk choose the resume](docs/autopilot.md#let-jobhawk-choose-the-resume).** With `--resume-library`, approve a folder of Word resumes once. JobHawk compares them against each job description and its matching Profile DNA. You can skip both the job title and the master CV.
+
+**[Tailor each application](docs/autopilot.md#tailor-each-application).** Use one approved resume per job. For each eligible job, Profile DNA helps JobHawk put relevant experience first. It checks the selected resume for ATS readability and can send a matching cover letter where the employer accepts one. Missing evidence or an unsupported requirement puts the job on hold.
 
 [Supported forms](docs/platforms.md#what-jobhawk-can-verify-and-submit) and [email applications](docs/autopilot.md#apply-by-email) each need your approval. The [report](docs/autopilot.md#reports) separates confirmed submissions, emails sent and steps that need you.
 

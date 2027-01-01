@@ -141,6 +141,14 @@ import before making a new master.
   files, JobHawk state directories and filesystems without hard links may
   prevent a save. Avoid a folder that syncs to a cloud service.
 
+## Choose among saved versions
+
+[Automatic resume selection](autopilot.md#let-jobhawk-choose-the-resume)
+uses registered profiles and an approved folder of Word resumes. The
+runner selects one document for each verified job. It rebuilds the Word
+file and uses `Resume.docx` for forms and `CV.docx` for the email connector.
+Source files stay unchanged.
+
 ## Reuse a master in Autopilot
 
 For [hands-off applications](autopilot.md#tailor-each-application),

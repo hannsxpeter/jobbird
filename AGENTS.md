@@ -74,12 +74,16 @@ searches or schedules. Test Hunter with fictional, mocked calls only.
   from this workflow. Keep MCP review inline. A draft never changes an
   approved application file, profile or plan. Only a separate interactive
   Autopilot tailoring grant can authorize per-job derivatives in memory.
-  Keep applicant claims tied to the approved master and check the selected
+  Keep applicant claims tied to one approved resume and check the selected
   file and verified posting before dispatch. Test with fictional data only.
 - Keep [automatic profile selection](docs/autopilot.md#choose-a-profile-automatically)
   local, opt-in and read-only against the approved registered library.
   Never broaden a fixed plan, infer an email destination, copy claims from
   stored profiles or send profile evidence to discovery providers.
+- Require separate approval of the exact DOCX files for
+  [automatic resume selection](docs/autopilot.md#let-jobhawk-choose-the-resume).
+  Recheck approved files before disclosure. Never combine claims across
+  resumes or attach old files from the folder directly.
 - Practice and pipeline reports are offline and read-only. Never count
   emailed CVs as confirmed applications. Skill trends cannot change fit
   scores or application eligibility. Keep CV comparisons local. Only

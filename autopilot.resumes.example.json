@@ -1,0 +1,10 @@
+{
+  "apply": false,
+  "search_providers": ["directory", "himalayas", "boards"],
+  "fallback_boards": ["greenhouse:gitlab", "ashby:linear", "lever:waabi"],
+  "hours": 1,
+  "days": 7,
+  "tracks": [
+    {"resume_library": "resumes", "location": "Remote"}
+  ]
+}

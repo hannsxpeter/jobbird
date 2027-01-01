@@ -17,7 +17,9 @@ For continuing applications, explain [local Autopilot](autopilot.md).
 Explain the separate [tailoring option](autopilot.md#tailor-each-application)
 if they want a job-specific CV and cover letter. With registered profiles,
 explain [automatic selection](autopilot.md#choose-a-profile-automatically)
-instead of requiring a title. Only the applicant
+instead of requiring a title. If the applicant already has several Word
+resumes, show the [folder option](autopilot.md#let-jobhawk-choose-the-resume).
+They can skip choosing a master. Only the applicant
 enables and starts it. Read a completed report when
 the person shares it. Separate form receipts from emailed CVs and introductions. Summarize uncertain
 attempts, missed requirements and which version of each file to use.

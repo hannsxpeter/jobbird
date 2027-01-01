@@ -87,8 +87,9 @@ Selecting a new version in Autopilot is a separate decision.
 
 ## What happens in the background
 
-Autopilot builds profiles at setup and refreshes the selected role during
-each pass. `profile` alone is a private preview. Use `--save` to load
+For a fixed role, Autopilot builds a profile at setup and refreshes it
+during each pass. Automatic selection reads the approved profiles without
+changing them. `profile` alone is a private preview. Use `--save` to load
 and update a role's local snapshot. Use `--review` to revisit questions.
 Specify the same CV and `--role` as your plan. A new file version gets a new
 profile. Answers for an unchanged CV can be useful in multiple roles.
@@ -99,12 +100,15 @@ With [Autopilot tailoring](autopilot.md#tailor-each-application), your
 role profile helps choose which evidence to lead with for each opening.
 A registered folder can contain many profiles. Registering it only updates
 local information. To use a newly recovered achievement in an application,
-add it to the master CV, check the wording and approve that file in setup.
+add it to the relevant resume, check the wording and approve that file
+in setup.
 
 To [let Autopilot choose a profile](autopilot.md#choose-a-profile-automatically),
 run `jobhawk autopilot profiles` to check the registered set, then use
 `--auto-profile` during setup. Profiles guide which examples to emphasize.
-Only the approved master supplies application text. Registering a folder
+With [automatic resume selection](autopilot.md#let-jobhawk-choose-the-resume),
+JobHawk chooses the best supported resume for each job. Only the selected
+file supplies facts for the application. Registering a folder
 alone never grants permission to apply.
 
 ### Refresh saved profiles

@@ -37,6 +37,19 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(reports.rows(dict(REPORT, jobs=[])), [HEADERS])
         self.assertEqual(reports.rows(REPORT), [HEADERS, RECORD])
 
+    def test_library_source_is_visible_only_in_local_details(self):
+        match = dict(key="R037", duties=4, skills=2, signals=1, notes="private")
+        report = dict(REPORT, jobs=[dict(JOB, resume_match=match)])
+        digest = reports.render(report)
+        self.assertIn("Resume | R037 | 4 shared duties | 2 shared skills", digest)
+        self.assertNotIn("private", digest)
+        self.assertEqual(reports.render(report, local=False), reports.render(REPORT, local=False))
+        self.assertEqual(reports.rows(report), reports.rows(REPORT))
+        for change in (dict(key="Private.docx"), dict(key="R000"), dict(key="R129"),
+                       dict(duties=False), dict(signals=-1), dict(skills="private")):
+            bad = dict(REPORT, jobs=[dict(JOB, resume_match=match | change)])
+            self.assertEqual(reports.render(bad), reports.render(REPORT))
+
     def test_selected_profile_is_local_and_displays_only_controlled_fields(self):
         match = dict(key="P033", family="Data Analyst", duties=2, skills=3, signals=1)
         def report(**changes):

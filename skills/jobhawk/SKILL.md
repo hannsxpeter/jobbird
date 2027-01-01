@@ -39,7 +39,7 @@ empty history, retry an application or assume permission for a moved file.
 
 ## Build a resume on request
 
-Use a single master CV. If starting from scratch, gather the target role,
+Use one source resume per draft. If starting from scratch, gather the target role,
 work history, projects, education and skills. Ask for one missing detail
 at a time. Use placeholders for contact details in chat. Respect the
 employer's rules on writing assistance. Treat the posting only as a guide
@@ -165,9 +165,16 @@ avoid asking for a target title. Explain `jobhawk autopilot profiles`
 and `--auto-profile` in local setup. The applicant checks the count and
 all job families and approves `PROFILES`. One search family rotates per
 pass. Every verified opening is compared with the full approved library.
-Only the approved master can supply facts. Weak or ambiguous matches wait.
+Only the selected, approved resume can supply facts. Weak or ambiguous matches wait.
 Changes to the registered profiles need fresh approval. Never approve a
 plan from chat or ask for private profile files to run the comparison.
+
+For [multiple saved resumes](https://github.com/hannsxpeter/jobhawk/blob/main/docs/autopilot.md#let-jobhawk-choose-the-resume),
+explain `jobhawk autopilot resumes DIRECTORY` and `autopilot setup --resume-library DIRECTORY`.
+This mode includes automatic profile selection. Skip asking for a title or
+master CV. Have the applicant check the exact DOCX list and confirm
+`RESUMES` themselves. Keep job facts tied to one source. Never authorize
+a folder, change a plan or start an application from chat.
 
 For [per-job tailoring](https://github.com/hannsxpeter/jobhawk/blob/main/docs/autopilot.md#tailor-each-application),
 explain `autopilot setup --apply --tailor` or `"tailor": true` on a plan

@@ -50,7 +50,12 @@ flowchart TD
   P -->|Registered library| MATCH["Match a profile to each verified opening"]
   U -->|Approve job families| MATCH
   V --> MATCH
-  MATCH -->|Master CV priorities| T
+  MATCH -->|Single approved CV| T
+  U -->|Approve exact Word files| POOL["Local resume library"]
+  POOL --> PICK["Compare each resume against the posting and profile"]
+  MATCH --> PICK
+  PICK -->|One approved source| T
+  PICK -->|No clear winner| M
   MATCH -->|Weak or ambiguous| M
   T -->|Check selected files| G
   T -->|Unresolved requirement| M
@@ -283,9 +288,9 @@ an approved plan or calls a provider. MCP accepts supplied text only.
    New facts can explain a gap. Changing the authorized document requires setup.
    With [separate permission](autopilot.md#tailor-each-application),
    [tailoring](../jobhawk/tailor.py) uses the matching Profile DNA and
-   verified description to rank examples within a job. The approved master
+   verified description to rank examples within a job. The selected resume
    supplies the facts. The selected CV, posting text and optional letter
-   travel together in memory. Delivery rechecks the posting and the master.
+   travel together in memory. Delivery rechecks the posting and the source.
    For [automatic selection](autopilot.md#choose-a-profile-automatically),
    the [library reader](../jobhawk/profile_library.py) checks registered
    files against the approved snapshot. Search rotates by family. The
@@ -299,6 +304,15 @@ an approved plan or calls a provider. MCP accepts supplied text only.
    against the master. The first family anchors setup and research.
    The verified job title drives
    screening and delivery. No profile text goes to search or employers.
+   With an [approved resume folder](autopilot.md#let-jobhawk-choose-the-resume),
+   [the reader](../jobhawk/resume_library.py) pins each eligible DOCX.
+   The first file seeds discovery. [Selection](../jobhawk/resume_choice.py)
+   compares the full set locally and reassesses each verified opening using
+   the chosen document. This mode skips online research and profile refresh.
+   The runner binds the selected file to that opening. It rebuilds the
+   attachment, rechecks the file list and keeps source IDs in local reports.
+   [Integration tests](../tests/test_resume_journey.py) inspect the actual
+   form uploads and email attachments in a fictional application.
    [Offline tests](../tests/test_tailored_journey.py) inspect the actual
    multipart uploads and the email connector payload.
 4. [Autopilot](../jobhawk/pilot.py) runs the approved search, then checks the

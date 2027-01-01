@@ -424,6 +424,9 @@ def _select(text, attachment, track, profile, description):
     original = _master(text, attachment, track)
     title = track["title"]
     automatic = "auto_profile" in track
+    library = "resume_library" in track
+    if library and (not automatic or track["cv"] not in track["resume_library"]["files"]):
+        raise ValueError
     letter_title = title
     if automatic:
         from .profile_match import approved_family
@@ -456,6 +459,13 @@ def _select(text, attachment, track, profile, description):
     if not _ready(screen):
         raise ValueError
     data, receipt = cv_render.render(document, "classic", "docx")
+    if library:
+        # Either layout may already be in the approved folder under a different name.
+        sources = {pin["sha256"] for pin in track["resume_library"]["files"]}
+        if sha256(data).hexdigest() in sources:
+            data, receipt = cv_render.render(document, "compact", "docx")
+            if sha256(data).hexdigest() in sources:
+                raise ValueError
     proposed = _file("Resume.docx", data)
     extracted = resume._docx(data).strip()
     readings = extracted.splitlines()
@@ -466,7 +476,11 @@ def _select(text, attachment, track, profile, description):
     checked = ats.assess(extracted, description, attachment=proposed)
     evaluated = suitability.assess(extracted, title, qualifications)
     variant = "original"
-    if (source["status"] != "ready" or gain > 0) and checked["status"] == "ready" and _ready(evaluated):
+    # Rebuild even an unchanged library winner. The old filename and Word
+    # metadata may identify a previous employer or application.
+    if library and (gain < 0 or checked["status"] != "ready" or not _ready(evaluated)):
+        raise ValueError
+    if (library or source["status"] != "ready" or gain > 0) and checked["status"] == "ready" and _ready(evaluated):
         text, original, variant, source, screen = extracted, proposed, "tailored", checked, evaluated
     if source["status"] != "ready":
         raise ValueError

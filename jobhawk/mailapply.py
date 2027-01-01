@@ -1,6 +1,7 @@
 """Explicitly approved CV emails for verified openings in the local runner only."""
 
 from contextlib import contextmanager
+from hashlib import sha256
 from pathlib import Path
 import re
 import time
@@ -66,16 +67,23 @@ def _rule_track(plan, title):
 
 
 def _bound(plan, track):
-    """The runner removes private pay settings and substitutes only the verified title."""
+    """Permit only the verified title and, when enrolled, one exact source pin."""
     from . import plans
 
     enrolled = plans._profile_track(plan)
     if enrolled is None:
         return track in plan["tracks"]
+    if "auto_profile" not in track:
+        return False
     # Dict equality alone would accept a float or boolean in place of a signed count.
     plans._profile_families(track.get("auto_profile"))
+    expected = pay.without_salary(enrolled)
+    if "resume_library" in enrolled:
+        if track.get("cv") not in enrolled["resume_library"]["files"]:
+            return False
+        expected["cv"] = track["cv"]
     return (_tailored(enrolled) and _in_family(enrolled, track["title"])
-            and track == dict(pay.without_salary(enrolled), title=track["title"]))
+            and track == dict(expected, title=track["title"]))
 
 
 def enroll(rules, plan):
@@ -126,8 +134,12 @@ def confirm(plan, ask):
             print(f"Use Composio {mail['service']} account {mail['account']} once per approved rule for a verified "
                   "opening on the listed board with the approved title and location. This replaces the form. "
                   "No follow-up.")
-            print("Tailored tracks may send the pinned CV or a version tailored locally to the posting. "
-                  "Other tracks send the pinned CV. Only one CV is attached. Saved letters stay local.")
+            if "resume_library" in plan["tracks"][0]:
+                print("Regenerate Resume.docx locally from one approved source selected for the opening. "
+                      "Email attachments use CV.docx. Original files and filenames stay local.")
+            else:
+                print("Tailored tracks may send the pinned CV or a version tailored locally to the posting. "
+                      "Other tracks send the pinned CV. Only one CV is attached. Saved letters stay local.")
             if any(a["body"] == _LETTER for a in rules):
                 print("Only a body of {{cover_letter}} authorizes a generated plain-text cover letter "
                       "in the email body. Other bodies and all subjects stay exactly as approved.")
@@ -149,7 +161,8 @@ def confirm(plan, ask):
 def for_track(plan, track):
     rules = {(a["provider"], a["company"]): a for a in plan.get("email_applications", ())
              if a["title"] == track["title"]}
-    if rules and "auto_profile" in track and not _bound(plan, track):
+    if rules and ("auto_profile" in track or "resume_library" in track
+                  or "resume_library" in plan["tracks"][0]) and not _bound(plan, track):
         return {}
     return rules
 
@@ -158,6 +171,7 @@ def report_track(track):
     """Keep version fingerprints, omitting names that could identify the applicant."""
     public = track.copy()
     public.pop("auto_profile", None)
+    public.pop("resume_library", None)
     for field in ("cv", "letter"):
         if track[field]:
             public[field] = dict(track[field], path=field.upper())
@@ -259,7 +273,7 @@ def _eligible(action, job, text, attachment, *, selected=False):
     return _ready(action, decision, suitability.assess(text, job.title, job.description), parsing)
 
 
-def _selected(package, action, job, text, attachment):
+def _selected(package, action, job, text, attachment, *, library=None):
     if (type(package.description) is not str or package.description != job.description
             or package.variant not in ("original", "tailored")
             or type(package.ats) is not dict or package.ats["status"] != "ready" or package.ats.get("missing")
@@ -270,6 +284,14 @@ def _selected(package, action, job, text, attachment):
     if type(selected) is not str or type(file) is not dict or file.keys() != {"name", "mimeType", "buffer"}:
         raise ValueError
     file = file.copy()
+    if library is not None:
+        if (package.variant != "tailored" or file["name"] != "Resume.docx"
+                or file["mimeType"] != apply._TYPES[".docx"] or type(file["buffer"]) is not bytes
+                or not 0 < len(file["buffer"]) <= resume._MAX_FILE):
+            raise ValueError
+        digest = sha256(file["buffer"]).hexdigest()
+        if any(pin["sha256"] == digest for pin in library["files"]):
+            raise ValueError
     if (type(file["buffer"]) is not bytes
             or (package.variant == "original" and (selected != text or file["buffer"] != attachment["buffer"]))
             or not _eligible(action, job, selected, file, selected=True)):
@@ -293,6 +315,10 @@ def send(row, info, action, plan, track, text, attachment, *, active, guard, fol
         return (_bound(plan, track) and action in plan["email_applications"]
                 and action["title"] == track["title"])
 
+    def pinned():
+        plans._check_resumes(track)
+        return plans.read_cv(track) == (text, attachment)
+
     @contextmanager
     def authorize():
         nonlocal authorized, history, reservation
@@ -301,8 +327,7 @@ def send(row, info, action, plan, track, text, attachment, *, active, guard, fol
             return
         with guard() as enabled:
             if (enabled is not True or engine.pending(folder, ticket, recipient=action["to"]) is not True
-                    or not bound()
-                    or plans.read_cv(track) != (text, attachment) or time.time() >= due):
+                    or not bound() or not pinned() or time.time() >= due):
                 yield False
                 return
             provider, number, company = ledger.identity(row["url"])
@@ -320,8 +345,7 @@ def send(row, info, action, plan, track, text, attachment, *, active, guard, fol
         authorized = False
         authorized = (engine.pending(folder, ticket, recipient=action["to"]) is True
                       and ledger.reserved(history, job.url, None, reservation, email=True) is True
-                      and bound()
-                      and plans.read_cv(track) == (text, attachment)
+                      and bound() and pinned()
                       and ("auto_profile" not in track
                            or plans._load_profile_grant(track["auto_profile"]) == track["auto_profile"])
                       and time.time() < due)
@@ -344,7 +368,7 @@ def send(row, info, action, plan, track, text, attachment, *, active, guard, fol
             return "held", _HELD
         body, cv = action["body"], attachment
         if package is not None:
-            body, cv = _selected(package, action, job, text, attachment)
+            body, cv = _selected(package, action, job, text, attachment, library=track.get("resume_library"))
         if active() is not True:
             return "held", _HELD
         mail = plan["mail"]
