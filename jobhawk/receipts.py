@@ -1,13 +1,17 @@
-"""Compare one explicit local file with short CV labels in an Autopilot report."""
+"""Local CV comparison and explicit receipt reconciliation for a connected log."""
 
+from collections import Counter
+from contextlib import nullcontext
 from hashlib import sha256
 import json
 import math
 import os
 import re
+import secrets
 import stat
+import sys
 
-from . import dna, localfiles, pipeline, plans, platforms, resume
+from . import application_log, dna, ledger, localfiles, pipeline, plans, platforms, resume
 
 
 _GUIDANCE = "Short CV version comparison only. A match cannot prove file identity, submission or employer receipt."
@@ -126,3 +130,200 @@ def command(args) -> int:
         return 2
     print(text)
     return 0
+
+
+_INPUT_LIMIT = 512 * 1024
+_ALIASES = (
+    re.compile(r"\bdisplayed Application received for (.{1,160}?) on CATS requisition [0-9]{1,24}\b", re.I),
+    re.compile(r"\bat (?:0?[1-9]|1[0-2]):[0-5][0-9] [ap]\.m\. "
+               r"(?:Newfoundland|Atlantic|Eastern|Central|Mountain|Pacific|UTC) uses (.{1,160}?)\. "
+               r"This is the same submission\.(?=\s|$)", re.I),
+)
+_TITLE_FIELD = re.compile(r"Receipt\s+title\s*:", re.I)
+_TITLE_NOTE = re.compile(r"(?:^|(?<=[.!;]) +)Receipt title: \[([^\[\]]{1,160})\]\.(?=\s|$)", re.I)
+
+
+def _aliases(result):
+    titles = {}
+    for pattern in _ALIASES:
+        for match in pattern.finditer(result):
+            title = match[1].strip()
+            if (re.fullmatch(r"[\w &'’(),+#-]+", title.replace(" / ", " "))
+                    and any(c.isalpha() for c in title)):
+                titles[title] = None
+    # Dropping even one malformed field could hide a competing application.
+    if fields := _TITLE_FIELD.findall(result):
+        from .mail_receipts import _safe
+        explicit = _TITLE_NOTE.findall(result)
+        if len(explicit) != len(fields) or any(title != title.strip() or not _safe(title) for title in explicit):
+            raise ValueError
+        titles.update(dict.fromkeys(explicit))
+    return list(titles)
+
+
+def _rows(db, entries):
+    counts = Counter((p.provider, p.key) for _, p in entries)
+    rows = []
+    for entry, p in entries:
+        key = p.provider, p.key
+        status = entry.status
+        if status == "unconfirmed" or entry.used:
+            prior = db.execute(
+                "SELECT company,alias,day,mode,status FROM applications JOIN logged USING(provider,job) "
+                "WHERE provider=? AND job=?", key).fetchone()
+            eligible = prior == (p.company, p.alias, entry.day, "log", "unconfirmed")
+            if entry.used and (eligible or ledger._receipt_target(db, entry.used) != (*key, entry.day)):
+                # An interrupted publication or older log needs a normal refresh
+                # to recover its binding before processing more evidence.
+                raise application_log.Invalid(entry.line)
+            if status == "unconfirmed" and (not eligible or counts[key] != 1):
+                status = "ineligible"
+        rows.append(dict(line=entry.line, company=entry.name, role=entry.title, day=entry.day,
+                         aliases=_aliases(entry.result), status=status, used=entry.used))
+    return rows
+
+
+def _evidence():
+    def reject(number):
+        raise ValueError
+
+    if sys.stdin is None or sys.stdin.isatty():
+        raise ValueError
+    data = getattr(sys.stdin, "buffer", sys.stdin).read(_INPUT_LIMIT + 1)
+    if isinstance(data, str):
+        data = data.encode()
+    if not isinstance(data, bytes) or len(data) > _INPUT_LIMIT:
+        raise ValueError
+    items = json.loads(data.decode("utf-8"), object_pairs_hook=plans._unique,
+                       parse_constant=reject, parse_float=reject, parse_int=reject)
+    if type(items) is not list:
+        raise ValueError
+    return items
+
+
+def _changes(db, rows, matches, count):
+    by_line = {row["line"]: row for row in rows}
+    used = {row["used"] for row in rows if row["used"]}
+    changes = {}
+    if type(matches) is not dict or len(matches) > count:
+        raise ValueError
+    for line, digest in matches.items():
+        if (type(line) is not int or line not in by_line or type(digest) is not str
+                or not re.fullmatch("[a-f0-9]{64}", digest)):
+            raise ValueError
+        if by_line[line]["used"] == digest:
+            continue
+        if digest in used or by_line[line]["status"] != "unconfirmed":
+            raise ValueError
+        if ledger._receipt_target(db, digest) is not None:
+            continue
+        used.add(digest)
+        changes[line] = digest
+    return changes
+
+
+def _annotate(data, provider, changes):
+    # Keep the BOM, mixed line endings, padding and all other cells verbatim.
+    lines = data.decode("utf-8").split("\n")
+    for number, digest in changes.items():
+        fields = lines[number - 1].split("|")
+        result = fields[6].rstrip()
+        marker = application_log.receipt_marker(provider, digest, fields[1].strip(), fields[2].strip(),
+                                                fields[3].strip(), result.strip())
+        fields[6] = result + marker + fields[6][len(result):]
+        lines[number - 1] = "|".join(fields)
+    payload = "\n".join(lines).encode()
+    if len(payload) > application_log._MAX_BYTES:
+        raise ValueError
+    application_log.parse(payload.decode("utf-8-sig"))
+    return payload
+
+
+def _publish(source, directory, payload, verify_binding):
+    name = ".jobhawk-" + secrets.token_hex(16) + ".tmp"
+    fd = os.open(name, os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=directory)
+    owned = None
+    published = False
+    try:
+        owned = os.fstat(fd)
+        with os.fdopen(fd, "w+b", closefd=False) as stream:
+            os.fchmod(fd, 0o600)
+            stream.write(payload)
+            stream.flush()
+            os.fsync(fd)
+            ready = application_log._snapshot(os.fstat(fd))
+            stream.seek(0)
+            if stream.read(len(payload) + 1) != payload:
+                raise ValueError
+            verify_binding()
+            source.verify()
+            staged = os.stat(name, dir_fd=directory, follow_symlinks=False)
+            if application_log._snapshot(staged) != ready or stat.S_IMODE(staged.st_mode) != 0o600:
+                raise ValueError
+            os.replace(name, source.path.name, src_dir_fd=directory, dst_dir_fd=directory)
+            published = True
+            os.fsync(directory)
+        current, _ = application_log.read(source.path, source.parent)
+        if current.snapshot[:2] != (owned.st_dev, owned.st_ino) or current.data != payload:
+            raise ValueError
+    finally:
+        try:
+            if not published:
+                # If the initial fstat failed, establish ownership before unlinking.
+                if owned is None:
+                    owned = os.fstat(fd)
+                if os.path.samestat(owned, os.stat(name, dir_fd=directory, follow_symlinks=False)):
+                    os.unlink(name, dir_fd=directory)
+        finally:
+            os.close(fd)
+
+
+def mail(folder, provider, *, plan, dry_run):
+    """Never open a mailbox. Only the host supplies verified individual assertions."""
+    from . import mail_receipts
+
+    if provider not in ("gmail", "outlook") or plan and dry_run:
+        raise ValueError
+    with ledger._journal(folder, refresh=False, read_only=True) as db:
+        binding = ledger._receipt_binding(folder, db)
+        original, (entries, _) = ledger._read_log(*binding[0])
+        if plan:
+            report = mail_receipts.plan(_rows(db, entries), provider)
+            original.verify()
+            return report
+
+    # Do not hold either lock while waiting for the host's bounded input.
+    if not dry_run and os.name != "posix":
+        raise ValueError
+    evidence = _evidence()
+    lock = nullcontext() if dry_run else dna._locked(original.path.parent)
+    with lock as location, ledger._journal(folder, write=not dry_run, refresh=False, read_only=dry_run) as db:
+        def verify_binding():
+            if ledger._receipt_binding(folder, db) != binding:
+                raise ValueError
+
+        verify_binding()
+        source, (entries, _) = ledger._read_log(*binding[0])
+        if original != source:
+            raise ValueError
+        rows = _rows(db, entries)
+        changes = _changes(db, rows, mail_receipts.match(rows, provider, evidence), len(evidence))
+        if changes:
+            payload = _annotate(source.data, provider, changes)
+        source.verify()
+        if changes and not dry_run:
+            _, directory, parent = location
+            if directory is None or source.parent != f"{parent.st_dev}:{parent.st_ino}":
+                raise ValueError
+            for entry, p in entries:
+                if entry.line not in changes:
+                    continue
+                ledger._bind_receipt(db, entry, p, changes[entry.line])
+                if db.execute(
+                        "UPDATE applications SET status='confirmed' WHERE provider=? AND job=? "
+                        "AND mode='log' AND status='unconfirmed'", (p.provider, p.key)).rowcount != 1:
+                    raise ValueError
+            # Publish first. A crash before commit leaves a bound, replayable
+            # marker for the next normal ledger refresh, with no change to waits.
+            _publish(source, directory, payload, verify_binding)
+    return dict(provider=provider, dry_run=dry_run, matched=len(changes), rows=sorted(changes))

@@ -129,6 +129,14 @@ _LOG_SCHEMA = (
     "CREATE INDEX logged_employer ON log_employers(name)",
 )
 
+_RECEIPT_SCHEMA = """CREATE TABLE log_receipts (
+    digest TEXT NOT NULL PRIMARY KEY, provider TEXT NOT NULL, job TEXT NOT NULL, day TEXT NOT NULL
+)"""
+
+
+def _version(db):
+    return db.execute("PRAGMA user_version").fetchone()[0]
+
 
 def _valid(provider, job, company, alias, when, retry, mode, status):
     if (not isinstance(company, str) or not re.fullmatch("[a-z0-9]{1,100}", company)
@@ -157,16 +165,18 @@ def _valid(provider, job, company, alias, when, retry, mode, status):
 
 
 def _verify(db):
-    version, = db.execute("PRAGMA user_version").fetchone()
-    expected = _SCHEMA + (_LOG_SCHEMA if version == 2 else ())
+    version = _version(db)
+    expected = _SCHEMA + (_LOG_SCHEMA if version in (2, 3) else ())
+    if version == 3:
+        expected += (_RECEIPT_SCHEMA,)
     schema = db.execute("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY rowid LIMIT ?",
                         (len(expected) + 1,))
-    if (version not in (1, 2) or tuple(row[0] for row in schema) != expected
+    if (version not in (1, 2, 3) or tuple(row[0] for row in schema) != expected
             or db.execute("PRAGMA integrity_check(1)").fetchone() != ("ok",)):
         raise Blocked(_UNAVAILABLE)
     # Read-only SQLite integrity checks can skip CHECK constraints. Validate
     # every record, including ones a malformed employer key would hide from a lookup.
-    if not all(_valid(*row) and (version == 2 or row[6] != "log")
+    if not all(_valid(*row) and (version != 1 or row[6] != "log")
                for row in db.execute("SELECT * FROM applications")):
         raise Blocked(_UNAVAILABLE)
     if version == 1:
@@ -207,6 +217,19 @@ def _verify(db):
     if db.execute("SELECT 1 FROM applications a LEFT JOIN logged l USING(provider,job) "
                   "WHERE mode='log' AND l.day IS NULL LIMIT 1").fetchone():
         raise Blocked(_UNAVAILABLE)
+    if version == 3:
+        if not db.execute("SELECT 1 FROM log_receipts LIMIT 1").fetchone():
+            raise Blocked(_UNAVAILABLE)
+        # A later attempt can advance the logged day and change its status.
+        # The original receipt stays consumed against the earlier day.
+        for digest, day, latest, mode, status in db.execute(
+                "SELECT r.digest,r.day,l.day,a.mode,a.status FROM log_receipts r "
+                "LEFT JOIN logged l USING(provider,job) LEFT JOIN applications a USING(provider,job)"):
+            if (not isinstance(digest, str) or not re.fullmatch("[a-f0-9]{64}", digest)
+                    or not isinstance(day, str) or not "1970-01-01" <= day < "9999-12-31"
+                    or datetime.fromisoformat(day).date().isoformat() != day or latest is None
+                    or mode == "log" and (day > latest or day == latest and status != "confirmed")):
+                raise Blocked(_UNAVAILABLE)
     return config[0]
 
 
@@ -260,8 +283,10 @@ def rehearsal():
 
 
 @contextmanager
-def _journal(folder, *, write=False, posting=None, refresh=True, create=False):
+def _journal(folder, *, write=False, posting=None, refresh=True, create=False, read_only=False):
     try:
+        if read_only and (write or refresh or create):
+            raise Blocked(_UNAVAILABLE)
         # Approval can hold this path across form review. Check again on each open.
         if folder.parent.name == storage.NAME:
             storage.directory(folder.parent.parent)
@@ -291,9 +316,9 @@ def _journal(folder, *, write=False, posting=None, refresh=True, create=False):
         # Bound the integrity check on this local journal. Never prune attempts.
         if not stat.S_ISREG(file.st_mode) or not 0 < file.st_size <= _MAX_BYTES:
             raise Blocked(_UNAVAILABLE)
-        # Even a reader may need SQLite to roll back an interrupted write.
-        # mode=rw never creates a database if it disappeared after the stat.
-        uri = path.absolute().as_uri() + "?mode=rw"
+        # Ordinary reads may need SQLite to roll back an interrupted write.
+        # Strict previews must refuse when that would require a write.
+        uri = path.absolute().as_uri() + ("?mode=ro" if read_only else "?mode=rw")
         with closing(sqlite3.connect(uri, uri=True, timeout=5)) as db, db, ExitStack() as stack:
             db.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 4096)
             db.execute("PRAGMA trusted_schema=OFF")
@@ -301,7 +326,7 @@ def _journal(folder, *, write=False, posting=None, refresh=True, create=False):
             # read, the transaction below must see either v1 or a writer lock.
             preview = not write and _REHEARSAL.get()
             if refresh and not write and not preview:
-                write = db.execute("PRAGMA user_version").fetchone() == (2,)
+                write = _version(db) in (2, 3)
             if write:
                 db.execute("PRAGMA synchronous=EXTRA")
                 db.execute("PRAGMA fullfsync=ON")
@@ -331,7 +356,7 @@ def _journal(folder, *, write=False, posting=None, refresh=True, create=False):
                 elif not write:
                     raise Blocked(_UNAVAILABLE)
                 source, table = _read_log(config[0], config[1])
-                _import(db, table, config[2])
+                _import(db, table, config[2], preview=preview)
             if not marked:
                 yield db
             if source:
@@ -379,11 +404,47 @@ def _read_log(path, parent=None):
     return source, ([(entry, _historical(entry)) for entry in entries], skipped)
 
 
-def _import(db, table, days):
+def _receipt_binding(folder, db):
+    """Pin both halves of enrollment across stdin and before publishing the log."""
+    if db is None or _version(db) not in (2, 3):
+        raise Blocked(_UNAVAILABLE)
+    source = db.execute("SELECT path,parent FROM log_sync").fetchone()
+    if not source[0]:
+        raise Blocked(_UNAVAILABLE)
+    journal = application_log.private_journal(folder / "ledger.sqlite3")
+    enrolled = application_log.private_journal(folder / "log-sync.enrolled")
+    if enrolled.st_size:
+        raise Blocked(_UNAVAILABLE)
+    return source, (journal.st_dev, journal.st_ino, enrolled.st_dev, enrolled.st_ino, enrolled.st_ctime_ns)
+
+
+def _receipt_target(db, digest):
+    if _version(db) == 3:
+        return db.execute("SELECT provider,job,day FROM log_receipts WHERE digest=?", (digest,)).fetchone()
+    return None
+
+
+def _bind_receipt(db, entry, posting, digest, *, preview=False):
+    """Keep a message bound to its original posting and day across source changes."""
+    target = posting.provider, posting.key, entry.day
+    prior = _receipt_target(db, digest)
+    if prior is not None and prior != target:
+        raise application_log.Invalid(entry.line)
+    if prior is not None or preview:
+        return
+    if _version(db) == 2:
+        db.execute(_RECEIPT_SCHEMA)
+        db.execute("PRAGMA user_version=3")
+    db.execute("INSERT INTO log_receipts VALUES (?,?,?,?)", (digest, *target))
+
+
+def _import(db, table, days, *, preview=False):
     """Historical evidence never grants permission. Keep a single row per job."""
     entries, skipped = table
     rows = dict(imported=[], reconciled=[], unchanged=[], skipped=skipped)
     for entry, p in entries:
+        if entry.used:
+            _bind_receipt(db, entry, p, entry.used, preview=preview)
         key = p.provider, p.key
         prior = db.execute(
             "SELECT a.company,a.alias,time,next_allowed,mode,status,l.day,l.date_only,l.extra_day,l.extra_until "
@@ -409,7 +470,12 @@ def _import(db, table, days):
                 continue
             # A stale note or sent email cannot supply a receipt. Do not
             # confirm a native in-flight attempt behind the browser's back.
-            receipt = (mode == "browser" and status == "unconfirmed" and bound > when
+            # Mail markers can replay a log-only update after an interrupted
+            # commit. They are never evidence for a browser reservation.
+            if entry.used and mode == "log" and day == entry.day and (
+                    status == "sent" or (company, alias) != (p.company, p.alias)):
+                raise application_log.Invalid(entry.line)
+            receipt = (not entry.used and mode == "browser" and status == "unconfirmed" and bound > when
                        and entry.status == "confirmed" and company == p.company
                        and (alias is None or alias in (p.company, p.alias)))
             later = (mode != "log" and entry.day > latest and entry.day > (day if date_only else
@@ -469,13 +535,13 @@ def sync_log(folder, path, *, days=7, dry_run=False):
 
     def sync(db):
         source.verify()
-        if db.execute("PRAGMA user_version").fetchone() == (1,):
+        if _version(db) == 1:
             for sql in _LOG_SCHEMA:
                 db.execute(sql)
             db.execute("PRAGMA user_version=2")
         db.execute("DELETE FROM log_sync")
         db.execute("INSERT INTO log_sync VALUES (?,?,?)", (str(source.path), source.parent, days))
-        result = _import(db, table, days)
+        result = _import(db, table, days, preview=dry_run)
         source.verify()
         return dict(result, dry_run=dry_run)
 
@@ -495,14 +561,14 @@ def sync_log(folder, path, *, days=7, dry_run=False):
 def stop_log_sync(folder):
     """Disable future reads even if the source is missing. Retain all evidence."""
     with _journal(folder, write=True, refresh=False) as db:
-        if db is not None and db.execute("PRAGMA user_version").fetchone() == (2,):
+        if db is not None and _version(db) in (2, 3):
             db.execute("UPDATE log_sync SET path='', parent=''")
 
 
 def _conflict(db, posting, now, *, own=None):
     key = posting.provider, posting.key
     row = db.execute("SELECT * FROM applications WHERE provider=? AND job=?", key).fetchone()
-    synced = db.execute("PRAGMA user_version").fetchone() == (2,)
+    synced = _version(db) in (2, 3)
     if row != own or (own and synced and db.execute(
             "SELECT 1 FROM logged WHERE provider=? AND job=?", key).fetchone()):
         return _DUPLICATE
@@ -614,7 +680,7 @@ def recent(folder: Path, limit=20) -> list[dict]:
     with _journal(folder) as db:
         if db is None:
             return []
-        dates = db.execute("PRAGMA user_version").fetchone() == (2,)
+        dates = _version(db) in (2, 3)
         columns = "max(a.next_allowed,coalesce(l.extra_until,0)),l.day,l.date_only" if dates else "a.next_allowed,NULL,NULL"
         join = "LEFT JOIN logged l USING(provider,job)" if dates else ""
         rows = db.execute(f"SELECT a.time,a.provider,a.company,a.job,a.status,a.mode,{columns} "

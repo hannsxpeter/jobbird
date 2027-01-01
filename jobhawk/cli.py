@@ -152,15 +152,20 @@ def _arguments(argv):
     action.add_argument("--sync-log", metavar="ABSOLUTE_PATH",
                         help="import one local Markdown log and refresh it on future checks")
     action.add_argument("--stop-log-sync", action="store_true", help="stop reading the log and keep history")
+    action.add_argument("--receipt-plan", choices=("gmail", "outlook"), action="append",
+                        help="print read-only search queries for the connected log (requires --json)")
+    action.add_argument("--sync-receipts", choices=("gmail", "outlook"), action="append",
+                        help="read sanitized receipt assertions from stdin for the connected log (requires --json)")
     action.add_argument("--reserve-browser", metavar="URL",
                         help="reserve locally before an authorized outside application, requires --company")
     action.add_argument("--confirm-browser", metavar="URL",
                         help="record a verified receipt for your browser reservation, requires --company")
-    log.add_argument("--dry-run", action="store_true", help="preview --sync-log without saving or registering")
+    log.add_argument("--dry-run", action="store_true", help="preview --sync-log or --sync-receipts without saving")
     log.add_argument("--json", action="store_true", help="print history or a log sync summary as JSON")
-    log.add_argument("--limit", type=_limit, default=20, help="list the latest 1 to 100 entries")
+    log.add_argument("--limit", type=_limit, help="list the latest 1 to 100 entries")
     for cmd in (apply, log):
-        cmd.add_argument("--cooldown-days", type=_days, default=7, help="days to wait after this attempt (1 to 365)")
+        cmd.add_argument("--cooldown-days", type=_days, default=7 if cmd is apply else None,
+                         help="days to wait after this attempt (1 to 365)")
         cmd.add_argument("--company", help="shared company alias for one posting, required for LinkedIn")
     inspect.add_argument("--resume", type=Path, help="optional resume to compare")
     for command in (inspect, prepare):
@@ -188,6 +193,13 @@ def _arguments(argv):
         command.add_argument("--new", action="store_true", help="skip jobs previously shown from this directory")
         command.add_argument("--limit", type=_limit, default=20, help="show 1 to 100 jobs (default 20)")
     args = parser.parse_args(argv)
+    if args.mode == "applications":
+        mail = args.receipt_plan or args.sync_receipts
+        if mail and (len(mail) != 1 or not args.json or args.receipt_plan and args.dry_run
+                     or args.company is not None or args.limit is not None or args.cooldown_days is not None):
+            parser.error("Invalid receipt options.")
+        args.limit = args.limit or 20
+        args.cooldown_days = args.cooldown_days or 7
     if getattr(args, "discover_companies", False):
         if args.provider or getattr(args, "plan", None) or getattr(args, "index", None):
             parser.error("--discover-companies cannot be combined with --provider, --plan or --index")

@@ -166,6 +166,18 @@ def _folder():
 
 def history(args):
     """Manage local records without reading a resume or visiting any provider."""
+    mail = args.receipt_plan or args.sync_receipts
+    if mail:
+        from . import receipts
+        try:
+            report = receipts.mail(_folder(), mail[0], plan=bool(args.receipt_plan), dry_run=args.dry_run)
+            print(json.dumps(report, allow_nan=False))
+            return 0
+        except (ledger.Blocked, ValueError, TypeError, OSError, OverflowError, RecursionError,
+                ImportError, KeyboardInterrupt, EOFError):
+            print(json.dumps({"error": "Could not verify receipts. Check the input and refresh the connected log.",
+                              "rows": []}))
+            return 2
     syncing = args.sync_log is not None or args.stop_log_sync
     try:
         if args.dry_run and args.sync_log is None:

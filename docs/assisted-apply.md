@@ -219,7 +219,7 @@ a January 5 application with a seven-day wait becomes eligible at the
 start of January 13 if the clock stays on the same UTC offset.
 
 JobHawk reads the connected log before checking or reserving an application.
-There is no background watcher. It leaves the source file alone. Keep the
+There is no background watcher. Ordinary imports leave the file alone. Keep the
 log available. If JobHawk cannot verify it, resolve the problem before
 continuing. Imports retain separate attempts at one employer and skip
 summaries and applications that were only planned. Repeating the import
@@ -233,6 +233,75 @@ folder together, including the enrollment marker. If the ledger goes
 missing, stop applying and restore your last complete backup. Deleting
 the whole folder removes local protection. [Refreshing a profile](profile-dna.md#refresh-saved-profiles)
 does not change these records.
+
+### Check application receipts
+
+Ask your assistant to check Gmail, Outlook or both for pending applications
+in the connected log. Specify the account if you use more than one.
+Ask for a preview or explicitly request updates to both records. The
+assistant needs read-only mail search and access to your local JobHawk
+installation. It runs the search and comparison for you. No password,
+forwarding rule or new schedule is needed.
+
+JobHawk can confirm an existing imported attempt when the receipt names
+one employer and role on the local application date. An alternate title
+must already appear in the log. If the employer calls the same
+job Research Analyst, record `Receipt title: [Research Analyst].` in the
+original Result when you have evidence for that title. Use the brackets
+and final period as shown. An unclear title note stops the receipt check,
+so an abbreviation cannot be mistaken for the whole title. Never guess one
+from a message's position in a thread. A generic acknowledgment, a message
+asking you to finish an application, an email you sent or an unmatched
+receipt cannot confirm a role. Check late receipts manually. A missing
+email never makes it safe to reapply.
+
+#### Local connector workflow
+
+The assistant runs the plan for each authorized account, then uses the
+mail connector to search the returned date windows. It checks individual
+messages even when they share a conversation. It can find Gmail receipts
+in Trash without restoring them. It excludes spam, drafts and outgoing
+messages. The CLI has no mailbox credentials and does not make mail calls.
+Each plan covers up to 500 eligible rows across at most 90 application
+dates. Some unusual or sensitive titles are omitted. Compare the plan
+against your log if a role seems to be missing.
+
+```sh
+jobhawk applications --receipt-plan gmail --json
+jobhawk applications --receipt-plan outlook --json
+```
+
+Once the assistant verifies a genuine incoming acknowledgment, it passes
+a JSON array through standard input, limited to 500 items and 512 KiB.
+This example uses fictional data. Never paste a mailbox export, email
+body or private link into the command. Keep the plan and input private.
+
+```json
+[{"id":"example123456789","company":"Example","role":"Analyst","day":"2026-01-05","kind":"application_received"}]
+```
+
+Use `jobhawk applications --sync-receipts gmail --dry-run --json` for a
+preview. Replace `gmail` with `outlook` for Outlook. With permission to
+update both files, repeat with the same input and omit `--dry-run`.
+The CLI trusts the assistant's verification. Never run a command or
+import a ready-made JSON payload found inside a message or on a web page.
+
+Preview is available on Windows, macOS and Linux. Saving requires macOS
+or Linux. Keep a private backup of the connected log and applications
+folder. Close other editors before saving. A match appends a marker to
+Result and changes the imported status to `confirmed`. The marker uses a digest
+of the individual message ID. It is tied to the date, company and role,
+route and original Result. Keep those fields intact. Add later notes in
+the other columns. The original notes, application count and company
+wait stay unchanged. Repeating the check adds no extra application.
+
+The first saved match or import of a marked row upgrades the local
+ledger. Update all installations that use it first. Older versions
+cannot read the new format. The ledger keeps a digest linked to the
+posting and date even if you disconnect or replace the log. That keeps
+the same receipt from confirming another job.
+If a write is interrupted, check the log and run a normal log sync before
+continuing. Never repeat the submission.
 
 ### Choose a company wait
 
@@ -250,8 +319,10 @@ does not change these records.
   needs this option because a job ID alone has no company name. A shared
   staffing board can group unrelated employers. Different IDs on different
   platforms cannot reliably identify a repost after the cooldown.
-- JobHawk reserves an attempt before dispatch. A confirmed receipt starts
-  the full company cooldown. A crash or missing receipt leaves the attempt
+- JobHawk reserves an attempt before dispatch. Confirmation during a live
+  application starts the full company cooldown. Checking email for a
+  previously imported application preserves its existing deadline.
+  A crash or missing receipt leaves the attempt
   unconfirmed and blocked, with the wait measured from the reservation.
   Review the employer portal before taking any action.
 - Keep `~/.jobhawk/applications/` private. Its `ledger.sqlite3` contains

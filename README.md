@@ -44,6 +44,8 @@ Without the flag, `scout` searches the web through Exa. [Compare sources and see
 
 **Avoid repeat applications.** JobHawk waits seven days between applications to the same employer by default. You can choose 1 to 365 days. [Connect an existing application log](docs/assisted-apply.md#connect-a-markdown-log) and [reserve a job before using a separate browser](docs/assisted-apply.md#apply-in-a-separate-browser). JobHawk cannot see clicks in unrelated tabs.
 
+**Check receipts.** Ask your assistant to [check Gmail or Outlook](docs/assisted-apply.md#check-application-receipts) and update your connected log and JobHawk history. It can match individual roles without you pasting emails. Unclear matches stay pending and still block a repeat application.
+
 ## What to do next
 
 - [See how jobs are ranked](docs/decision-tree.md) and [improve your CV](docs/profile-dna.md).

@@ -1,6 +1,6 @@
 """Read one local application table. No link is ever opened or returned to the CLI."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from hashlib import sha256
 import os
@@ -48,6 +48,9 @@ _PRIVATE = ("google.com", "googlemail.com", "outlook.com", "office.com", "office
             "live.com", "proton.me", "icloud.com", "mail.yahoo.com")
 _RECEIPTS = {"jobs.lever.co": "/thanks", "boards.greenhouse.io": "/confirmation",
              "job-boards.greenhouse.io": "/confirmation"}
+_MARKER = re.compile(r" Confirmed by (?:Gmail|Outlook)\. <!-- jobhawk-receipt:"
+                     r"(gmail|outlook):([0-9a-f]{64}):[0-9a-f]{32} -->\Z")
+_MARKER_HINT = re.compile(r"jobhawk-receipt:|<!--\s*jobhawk-receipt\b", re.I)
 
 
 class Invalid(ValueError):
@@ -115,6 +118,7 @@ def private_journal(path):
             if not os.path.samestat(info, os.fstat(stream.fileno())):
                 raise Invalid()
             windows_acl.check_file(stream.fileno())
+    return info
 
 
 def mark_enrolled(path):
@@ -148,6 +152,7 @@ class Source:
     path: Path
     parent: str
     snapshot: tuple
+    data: bytes = field(repr=False)
 
     def verify(self):
         info = _parent(self.path.parent)
@@ -167,11 +172,11 @@ def read(value, expected=None):
             raise Invalid()
         name = path if directory is None else path.name
         before = os.stat(name, dir_fd=directory, follow_symlinks=False)
-        source = Source(path, identity, _snapshot(before))
+        snapshot = _snapshot(before)
         flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0)
         with os.fdopen(os.open(name, flags, dir_fd=directory), "rb") as stream:
             opened = _snapshot(os.fstat(stream.fileno()))
-            if opened[:4] != source.snapshot[:4]:
+            if opened[:4] != snapshot[:4]:
                 raise Invalid()
             if os.name == "nt":
                 # Use the outer directory ACL policy for the user-owned source:
@@ -180,6 +185,7 @@ def read(value, expected=None):
             data = stream.read(before.st_size + 1)
             if len(data) != before.st_size or _snapshot(os.fstat(stream.fileno())) != opened:
                 raise Invalid()
+    source = Source(path, identity, snapshot, data)
     source.verify()
     return source, parse(data.decode("utf-8-sig"))
 
@@ -241,6 +247,18 @@ class Entry:
     role: str
     urls: tuple
     status: str
+    name: str
+    title: str
+    result: str = field(repr=False)
+    used: str = ""
+
+
+def receipt_marker(provider, digest, day, title, route, result):
+    # Line order, confidence, interview odds and follow-up notes can change.
+    visible = f" Confirmed by {provider.capitalize()}."
+    raw = "\0".join((provider, digest, day, title, route, result, visible))
+    tag = sha256(raw.encode()).hexdigest()[:32]
+    return f"{visible} <!-- jobhawk-receipt:{provider}:{digest}:{tag} -->"
 
 
 def _destinations(text):
@@ -279,6 +297,18 @@ def _urls(title, route, result):
 
 def _entry(line, fields, today):
     day, title, route, _, _, result, _, _ = fields
+    used = ""
+    if any(_MARKER_HINT.search(cell) for cell in fields[:5] + fields[6:]):
+        raise ValueError
+    if _MARKER_HINT.search(result):
+        marker = _MARKER.search(result)
+        if not marker:
+            raise ValueError
+        provider, used = marker.groups()
+        result = result[:marker.start()]
+        if (_MARKER_HINT.search(result) or
+                marker[0] != receipt_marker(provider, used, day, title, route, result)):
+            raise ValueError
     if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", day):
         raise ValueError
     logged = date.fromisoformat(day)
@@ -294,6 +324,8 @@ def _entry(line, fields, today):
     if aggregate and not confirmed:
         plain = re.sub(r"(\bexisting(?: [\w-]+){0,5}) submission(?=\.|$)", r"\1", plain, flags=re.I)
     if aggregate or _SKIP.match(plain) or _NON_ACTION.search(plain):
+        if used:
+            raise ValueError
         remainder = plain if confirmed else _NON_ACTION.sub(" ", _SKIP.sub("", plain))
         if re.search(r"\?|\b(?:sent|submitted|submission|applied|confirmed|attempted|failed|uncertain|"
                      r"not sure|rejected at screening)\b", remainder, re.I):
@@ -311,18 +343,25 @@ def _entry(line, fields, today):
     company = re.sub("[^a-z0-9]", "", unicodedata.normalize("NFKD", name.casefold()))
     if not 1 <= len(company) <= 100 or company.isdecimal():
         raise ValueError
+    display = role.strip()
     role = " ".join(role.casefold().split())
     fingerprint = sha256(f"{day}\n{company}\n{role}".encode()).hexdigest()
     bound = datetime.combine(logged + timedelta(days=1), datetime.min.time()).timestamp()
     status = "confirmed" if _CONFIRMED.fullmatch(plain) else "unconfirmed"
     if plain.casefold().startswith("sent "):
         status = "sent"
-    return Entry(line, day, int(bound) * 1_000_000, company, fingerprint, tuple(_urls(title, route, result)), status)
+    if used:
+        if status != "unconfirmed":
+            raise ValueError
+        status = "confirmed"
+    return Entry(line, day, int(bound) * 1_000_000, company, fingerprint, tuple(_urls(title, route, result)),
+                 status, name.strip(), display, result, used)
 
 
 def parse(text):
     today = datetime.fromtimestamp(time.time()).date()
     entries, skipped = [], []
+    used = set()
     stage = 0
     for number, raw in enumerate(text.split("\n", 12000), 1):
         line = raw.strip()
@@ -337,6 +376,8 @@ def parse(text):
                 stage = 1
                 continue
             if stage == 1 and "|" not in line:
+                if _MARKER_HINT.search(line):
+                    raise ValueError
                 continue
             fields = tuple(part.strip() for part in line[1:-1].split("|"))
             if not line.startswith("|") or not line.endswith("|") or len(fields) != len(_HEADER):
@@ -350,6 +391,10 @@ def parse(text):
                     raise ValueError
                 stage = 3
             elif entry := _entry(number, fields, today):
+                if entry.used:
+                    if entry.used in used:
+                        raise ValueError
+                    used.add(entry.used)
                 entries.append(entry)
             else:
                 skipped.append(number)

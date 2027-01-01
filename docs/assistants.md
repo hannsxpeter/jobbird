@@ -59,6 +59,24 @@ into the client's skills directory. The expected path ends in
 `jobhawk/SKILL.md`. The skill includes the search procedure. Python is
 needed only for the local commands or MCP server.
 
+## Application receipts
+
+With a [connected application log](assisted-apply.md#connect-a-markdown-log),
+an assistant that can run the local CLI and search your chosen mailbox
+can check receipts for you. Try this request.
+
+```text
+Check Gmail and Outlook for receipts for pending applications in my connected log.
+Update both records for clear matches only. Tell me what still needs review.
+Leave my mail untouched.
+```
+
+The [receipt workflow](assisted-apply.md#check-application-receipts) uses
+read-only mail tools and a separate local write. You can ask for a preview
+instead. A chat without local access can report possible matches, but it
+cannot update the files. Search, alert and sending permissions never enable
+receipt checks. Repeated checks need separate permission.
+
 ## Job alerts and recruiter emails
 
 Enable the mail integration in your assistant and select the account.

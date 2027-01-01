@@ -40,7 +40,10 @@ flowchart TD
   Q -->|Himalayas leads| M
   A -->|Eligible| G["Check consent and history"]
   U -->|Separate permissions| G
-  LOG["Opted-in Markdown application log"] -->|One-way local sync| DB["Application ledger"]
+  LOG["Opted-in Markdown application log"] -->|Import| DB["Application ledger"]
+  MAIL["Gmail or Outlook through the assistant"] -->|Read-only search on request| CHECK["Match individual application receipts"]
+  CHECK -->|Approved matches| LOG
+  CHECK -->|Confirm existing rows| DB
   DB -->|Posting and employer check| G
   DB -->|Check and reserve| EXT["Separate browser handoff"]
   EXT -->|Record outcome| DB
@@ -312,7 +315,7 @@ never combines the two directories.
 | Timeline | The local [history command](next-steps.md#keep-a-private-timeline) stores anonymous stage changes separately. No background import. The application ledger and duplicate checks are independent. |
 | Search history | [Selection](../jobhawk/search.py) stores keys for returned jobs in `.jobhawk/history.sqlite3` beside the resume or configuration for `search`, `discover` and `watch`. A failed report write rolls back. `scout` and `rank` skip history. Supplemental chat results need the host's own history. |
 | Autopilot | Private settings, enrollment, pacing, Profile DNA, confirmed details and reports live in `~/.jobhawk/autopilot/`. See [data and controls](autopilot.md#data-and-controls) for what leaves the device. |
-| Connected services | The host reads [mail alerts](assistants.md#job-alerts-and-recruiter-emails) only on request. [Hunter](outreach.md) requires separate permission for a lookup. LinkedIn practice runs offline. |
+| Connected services | The host reads [mail alerts](assistants.md#job-alerts-and-recruiter-emails) and [application receipts](assistants.md#application-receipts) with separate permission. [Hunter](outreach.md) requires separate permission for a lookup. LinkedIn practice runs offline. |
 | Applications | [Assisted apply](assisted-apply.md) uses the [local application workflow](../jobhawk/apply.py). The separate [ledger](../jobhawk/ledger.py) in `~/.jobhawk/applications/` tracks attempts, browser reservations and [imported application history](assisted-apply.md#connect-a-markdown-log). It blocks repeat postings and spaces attempts at one employer by seven days by default. The user can select 1 to 365 days. The recurring hourly limit is separate. |
 
 ## Application history across routes
@@ -336,9 +339,35 @@ the existing ledger. The separate enrollment marker tells JobHawk to stop
 if a registered database disappears. Keep it with the database during
 backups and upgrades. Profile refresh and the interview timeline stay separate.
 
+### Email confirmation
+
+An assistant with an authorized mailbox runs the local
+`applications --receipt-plan` command and searches the selected provider. The assistant
+verifies the sender, incoming message and acknowledgment. It supplies
+only selected fields to `--sync-receipts` over standard input. The CLI
+cannot authenticate the message itself. The [matcher](../jobhawk/mail_receipts.py)
+checks the local date, employer and exact role, including explicit alternate
+titles. A shared thread or a second opening at the same company can never
+substitute for a role match.
+
+The [local write](assisted-apply.md#check-application-receipts) adds
+evidence to the existing Result and updates the matching imported ledger
+status. The ledger remembers which posting and date used each provider's
+message digest even after the log is replaced. Preview leaves the database
+format unchanged. Saving or importing the first marker upgrades it. The
+[importer](../jobhawk/ledger.py) can replay the marker if publication
+finished before the SQLite transaction committed.
+
+Ordinary log imports, application attempts, MCP tools and Autopilot
+do not initiate a mailbox check. Browser reservations, emailed CVs and
+native submissions retain their separate workflows.
+
 ## Check a change
 
 Run the [project checks](../AGENTS.md#checks) with fictional data.
+[Mail tests](../tests/test_mail_receipts.py) check search queries and
+ambiguous messages. [Receipt tests](../tests/test_receipts.py) cover
+preview, replay and interrupted saves.
 `test_directory.py` checks local selection, rotation, board reads and
 closure evidence. `test_discovery_setup.py` checks the preview, setup
 prompts and approved destinations. [Runner tests](../tests/test_pilot_search.py)
